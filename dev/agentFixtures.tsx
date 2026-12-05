@@ -155,9 +155,50 @@ export function previewChangeSheet(): AgentChange {
   };
 }
 
+const EXPLAIN_SUM = {
+  blocks: [
+    { type: 'text', text: 'Use the first equation of motion:', label: '', meta: '' },
+    { type: 'formula', text: 'v = u + at', label: '', meta: '' },
+    { type: 'step', text: 'u = 0 m/s · a = 4 m/s² · t = 5 s', label: 'Write what you know', meta: '' },
+    { type: 'step', text: 'v = 0 + 4 × 5', label: 'Put them in', meta: '' },
+    { type: 'step', text: 'v = 20', label: 'Work it out', meta: '' },
+    { type: 'answer', text: 'v = 20 m/s', label: '', meta: '' },
+    { type: 'tip', text: 'Always write the unit. “v = 20” on its own can lose you a mark.', label: '', meta: '' },
+  ],
+  keywords: [],
+  suggestions: ['Try another sum', 'Why v = u + at?'],
+};
+
+const EXPLAIN_DEFINITION = {
+  blocks: [
+    { type: 'definition', text: 'Osmosis is the movement of water molecules from a dilute solution to a concentrated solution through a partially permeable membrane.', label: '', meta: '' },
+    { type: 'text', text: 'Think of a raisin in a glass of water. The inside of the raisin is more concentrated, so water moves in and it swells up.', label: '', meta: '' },
+    { type: 'mistake', text: 'Osmosis is only about water. Don’t write “particles move”.', label: '', meta: '' },
+  ],
+  keywords: [
+    { word: 'partially permeable membrane', meaning: 'A thin layer that lets water through but stops bigger things, like sugar.' },
+    { word: 'concentrated', meaning: 'Has a lot of something dissolved in it.' },
+  ],
+  suggestions: ['Simpler, please', 'Show an example', 'Osmosis vs diffusion'],
+};
+
+const EXPLAIN_REACTION = {
+  blocks: [
+    { type: 'text', text: 'When you change a reaction at equilibrium, it shifts to undo the change. Your teacher’s example:', label: '', meta: '' },
+    { type: 'formula', text: 'N₂ + 3H₂ ⇌ 2NH₃', label: '', meta: 'ΔH = −92 kJ · gives out heat' },
+    { type: 'text', text: 'Heat it and it moves left, because making ammonia gives out heat. Add more N₂ and it moves right to use it up.', label: '', meta: '' },
+    { type: 'tip', text: 'Say which way it shifts AND why. The reason carries the mark.', label: '', meta: '' },
+  ],
+  keywords: [{ word: 'equilibrium', meaning: 'When the forward and backward reactions go at the same speed.' }],
+  suggestions: ['Simpler, please', '3 more examples'],
+};
+
 function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
+  if (/osmosis|define|kya hai|simpler/.test(s)) return { intent: 'explain', explain: EXPLAIN_DEFINITION, change: null };
+  if (/how fast|velocity|speeds up|sum/.test(s)) return { intent: 'explain', explain: EXPLAIN_SUM, change: null };
+  if (/explain|chatelier|equilibrium|example|why/.test(s)) return { intent: 'explain', explain: EXPLAIN_REACTION, change: null };
   if (/write|essay|solve|answer/.test(s)) {
     return { intent: 'refuse', reply: "I won't write it for you, but I can plan time to do it.", suggestions: ['Plan 1 hour for it tonight', "What's due?"], change: null };
   }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { ChangeCard } from '../components/agent/ChangeCard';
+import { AskLoader, ExplainCard, StopMark } from '../components/agent/ExplainCard';
 import { AgentMark, CircleButton, ErrorLine, F, Glyph } from '../components/agent/parts';
-import { PressScale, useReduceMotion } from '../components/home/homeMotion';
+import { PressScale } from '../components/home/homeMotion';
 import { useNavigation } from '../state/NavigationProvider';
 import { AgentChange, askAgent, AskResult, clearAgentNotice, showAgentNotice } from '../state/studyAgent';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -13,22 +14,26 @@ import { colors, gradients, look } from '../theme';
 
 type Turn =
   | { id: number; who: 'me'; text: string }
-  | { id: number; who: 'agent'; result: AskResult }
+  | { id: number; who: 'agent'; result: AskResult; ms: number }
   | { id: number; who: 'error'; text: string }
+  | { id: number; who: 'stopped' }
   | { id: number; who: 'typing' };
 
-const SUGGESTIONS = ["What's due?", 'Add a test', 'I missed class', 'Free time today'];
+const SUGGESTIONS = ["What's due?", 'Explain a topic', 'Add a test', 'I missed class', 'Free time today'];
 const MAX_CHARS = 300;
 
 /** Kept for the app session, so stepping out to an exam and back keeps the talk. */
 let saved: Turn[] = [];
 let nextId = 1;
+/** The last subject question explained, sent along so "Simpler, please" knows what it follows. */
+let lastExplained: { question: string; followUps: string[] } | null = null;
 
 /**
  * Board AAsk: the ask box. The student says what changed ("Physics test on
  * Monday, units 1 to 3", "I'm free only after 9 tonight"); the agent makes
- * the change and shows it as a card with Undo. It plans time; it never
- * writes school work.
+ * the change and shows it as a card with Undo. Since 6 Dec it also explains
+ * a subject question (ExplainCard: formula panel, steps, answer box,
+ * definition, key words, exam tip); it still never writes work to hand in.
  */
 export function AskScreen() {
   const insets = useSafeAreaInsets();
@@ -36,7 +41,12 @@ export function AskScreen() {
   const [turns, setTurns] = useState<Turn[]>(saved);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  // Only the answer that just arrived comes in part by part.
+  const [fresh, setFresh] = useState<number | null>(null);
   const scroll = useRef<ScrollView>(null);
+  const input = useRef<TextInput>(null);
+  // Bumped by Stop: an answer for an older request is dropped.
+  const request = useRef(0);
   useHardwareBackHandler(() => closeAgent());
 
   useEffect(() => {
@@ -48,18 +58,39 @@ export function AskScreen() {
     if (!said || sending) return;
     setText('');
     setSending(true);
+    const mine = ++request.current;
+    const t0 = Date.now();
     setTurns((t) => [...t, { id: nextId++, who: 'me', text: said }, { id: nextId++, who: 'typing' }]);
-    const { result, error } = await askAgent(said);
+    const { result, error } = await askAgent(said, lastExplained?.question);
+    if (mine !== request.current) return; // stopped
     setSending(false);
+    if (result?.type === 'explain') {
+      // A tapped follow-up keeps pointing at the question it follows.
+      const followed = lastExplained?.followUps.includes(said) ? lastExplained.question : said;
+      lastExplained = { question: followed, followUps: result.explain.suggestions };
+    }
+    const id = nextId++;
+    setFresh(id);
     setTurns((t) => {
       const rest = t.filter((x) => x.who !== 'typing');
-      if (error || !result) return [...rest, { id: nextId++, who: 'error', text: error?.message ?? "Couldn't reach GroupMate. Try again." }];
-      return [...rest, { id: nextId++, who: 'agent', result }];
+      if (error || !result) return [...rest, { id, who: 'error', text: error?.message ?? "Couldn't reach GroupMate. Try again." }];
+      return [...rest, { id, who: 'agent', result, ms: Date.now() - t0 }];
     });
     if (result?.type === 'change' && result.change.status === 'applied') showAgentNotice(result.change);
   }
 
+  function stop() {
+    request.current++;
+    setSending(false);
+    setTurns((t) => [...t.filter((x) => x.who !== 'typing'), { id: nextId++, who: 'stopped' }]);
+  }
+
   function suggestion(s: string) {
+    if (s === 'Explain a topic') {
+      setText('Explain ');
+      input.current?.focus();
+      return;
+    }
     if (s === 'Add a test') {
       openAgent({ name: 'examAdd' });
       return;
@@ -109,7 +140,14 @@ export function AskScreen() {
               </View>
             );
           }
-          if (t.who === 'typing') return <Typing key={t.id} />;
+          if (t.who === 'typing') return <AskLoader key={t.id} />;
+          if (t.who === 'stopped') {
+            return (
+              <Text key={t.id} style={styles.stopped}>
+                Stopped
+              </Text>
+            );
+          }
           if (t.who === 'error') {
             return (
               <View key={t.id} style={styles.it}>
@@ -118,6 +156,9 @@ export function AskScreen() {
             );
           }
           const r = t.result;
+          if (r.type === 'explain') {
+            return <ExplainCard key={t.id} explain={r.explain} thoughtMs={t.ms} animate={t.id === fresh} onFollowUp={(s) => void send(s)} />;
+          }
           if (r.type === 'change') {
             return (
               <ChangeCard
@@ -174,6 +215,7 @@ export function AskScreen() {
 
       <View style={[styles.bar, { marginBottom: Math.max(insets.bottom, 0) + 24 }]}>
         <TextInput
+          ref={input}
           value={text}
           onChangeText={setText}
           placeholder="Tell me anything"
@@ -186,15 +228,15 @@ export function AskScreen() {
           accessibilityLabel="Tell me anything"
         />
         <PressScale
-          onPress={() => void send(text)}
-          disabled={!text.trim() || sending}
+          onPress={() => (sending ? stop() : void send(text))}
+          disabled={!sending && !text.trim()}
           accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !text.trim() || sending }}
-          style={[styles.send, (!text.trim() || sending) && styles.sendOff]}
+          accessibilityLabel={sending ? 'Stop' : 'Send'}
+          accessibilityState={{ disabled: !sending && !text.trim() }}
+          style={[styles.send, !sending && !text.trim() && styles.sendOff]}
         >
           <LinearGradient colors={gradients.purpleDeep} style={styles.sendFill}>
-            <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />
+            {sending ? <StopMark spinning /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
           </LinearGradient>
         </PressScale>
       </View>
@@ -207,39 +249,6 @@ function Sug({ label, onPress }: { label: string; onPress: () => void }) {
     <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.sug}>
       <Text style={styles.sugText}>{label}</Text>
     </PressScale>
-  );
-}
-
-/** Three dots while the agent works (still under reduce-motion). */
-function Typing() {
-  const reduce = useReduceMotion();
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduce) return;
-    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 900, useNativeDriver: true }));
-    loop.start();
-    return () => loop.stop();
-  }, [reduce, v]);
-  return (
-    <View style={[styles.it, styles.typing]} accessible accessibilityLabel="Working on it">
-      {[0, 1, 2].map((i) => (
-        <Animated.View
-          key={i}
-          style={[
-            styles.dot,
-            reduce
-              ? null
-              : {
-                  opacity: v.interpolate({
-                    inputRange: [0, 0.33 * i, 0.33 * i + 0.2, 1],
-                    outputRange: [0.35, 0.35, 1, 0.35],
-                    extrapolate: 'clamp',
-                  }),
-                },
-          ]}
-        />
-      ))}
-    </View>
   );
 }
 
@@ -332,22 +341,19 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginBottom: 2,
   },
+  stopped: {
+    alignSelf: 'flex-start',
+    fontFamily: F.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    paddingLeft: 2,
+  },
   answerLine: {
     fontFamily: F.regular,
     fontSize: 13.5,
     lineHeight: 19,
     color: colors.muted,
-  },
-  typing: {
-    flexDirection: 'row',
-    gap: 5,
-    paddingVertical: 16,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: look.soft,
   },
   sugRow: {
     flexGrow: 0,

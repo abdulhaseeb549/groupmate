@@ -114,9 +114,15 @@ export type PlanResult = { change: AgentChange; sessions: PlannedSession[] };
 
 export type AskAnswer = { kind: string; title: string; lines: string[] };
 
+/** A subject question explained (6 Dec): typed blocks the app draws one by one. */
+export type ExplainBlockType = 'text' | 'formula' | 'step' | 'answer' | 'definition' | 'tip' | 'mistake';
+export type ExplainBlock = { type: ExplainBlockType; text: string; label: string; meta: string };
+export type Explain = { blocks: ExplainBlock[]; keywords: { word: string; meaning: string }[]; suggestions: string[] };
+
 export type AskResult =
   | { type: 'change'; intent: string; change: AgentChange }
   | { type: 'answer'; intent: string; answer: AskAnswer }
+  | { type: 'explain'; intent: string; explain: Explain }
   | { type: 'reply'; intent: string; reply: string; suggestions: string[] };
 
 export type AgentError = { message: string; code: string };
@@ -202,14 +208,29 @@ export async function planExam(examId: string): Promise<{ plan: PlanResult | nul
   return { plan: { change: data.change, sessions: data.sessions ?? [] }, error: null };
 }
 
-export async function askAgent(text: string): Promise<{ result: AskResult | null; error: AgentError | null }> {
+export async function askAgent(text: string, previous?: string | null): Promise<{ result: AskResult | null; error: AgentError | null }> {
   // Never autoApply: an ask comes back as a proposed change card, and only
   // the student's Apply tap changes their plan (Undo stays after that).
-  const { data, error } = await invokeAgent<any>({ action: 'ask', text: text.slice(0, 300) });
+  const { data, error } = await invokeAgent<any>({ action: 'ask', text: text.slice(0, 300), ...(previous ? { previous: previous.slice(0, 300) } : {}) });
   if (error || !data) return { result: null, error: error ?? { message: NETWORK, code: 'server' } };
   const intent = String(data.intent ?? '');
   if (data.change) return { result: { type: 'change', intent, change: data.change as AgentChange }, error: null };
   if (data.answer) return { result: { type: 'answer', intent, answer: data.answer as AskAnswer }, error: null };
+  if (data.explain && Array.isArray(data.explain.blocks) && data.explain.blocks.length) {
+    const ex = data.explain;
+    return {
+      result: {
+        type: 'explain',
+        intent,
+        explain: {
+          blocks: ex.blocks,
+          keywords: Array.isArray(ex.keywords) ? ex.keywords : [],
+          suggestions: Array.isArray(ex.suggestions) ? ex.suggestions : [],
+        },
+      },
+      error: null,
+    };
+  }
   return {
     result: {
       type: 'reply',
