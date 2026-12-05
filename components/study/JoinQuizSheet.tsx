@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GradientButton } from '../GradientButton';
-import { Icon } from '../Icon';
 import { Sheet } from '../Sheet';
 import { joinQuiz } from '../../state/studyQuiz';
-import { colors, type } from '../../theme';
+import { colors, look } from '../../theme';
+import { font, Glyph, PrimaryButton } from './ui';
 
 type Props = {
   visible: boolean;
@@ -51,13 +50,13 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
             <Text style={styles.h2} accessibilityRole="header">
               Join a quiz
             </Text>
-            <Text style={styles.m}>Type the code your friend sent.</Text>
           </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.circle} hitSlop={4}>
-            <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
+            <Glyph name="close" size={18} color={colors.ink} strokeWidth={2.2} />
           </Pressable>
         </View>
         <View style={styles.body}>
+          <Text style={styles.lab}>Your friend's code</Text>
           <TextInput
             value={clean}
             onChangeText={setCode}
@@ -66,13 +65,14 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
             autoFocus
             maxLength={6}
             placeholder="ABC123"
-            placeholderTextColor={colors.faint}
+            placeholderTextColor={look.soft}
+            selectionColor={colors.purple}
             style={styles.input}
             accessibilityLabel="Quiz code"
             onSubmitEditing={join}
           />
           {error ? <Text style={[styles.m, styles.error]}>{error}</Text> : null}
-          <GradientButton label={busy ? 'Joining…' : 'Join'} onPress={join} loading={busy} disabled={clean.length !== 6 || busy} />
+          <PrimaryButton label={busy ? 'Joining…' : 'Join'} onPress={join} loading={busy} disabled={clean.length !== 6 || busy} />
         </View>
       </View>
     </Sheet>
@@ -82,25 +82,30 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
 const styles = StyleSheet.create({
   head: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
-    paddingTop: 18,
+    paddingTop: 14,
     paddingHorizontal: 20,
-    paddingBottom: 8,
   },
   headText: {
     flex: 1,
-    gap: 4,
   },
   h2: {
-    fontFamily: type.pageTitle.fontFamily,
+    fontFamily: font.display,
     fontSize: 26,
     lineHeight: 30,
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
     color: colors.ink,
   },
+  lab: {
+    marginHorizontal: 2,
+    fontFamily: font.semiBold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.muted,
+  },
   m: {
-    fontFamily: type.caption.fontFamily,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 18,
     color: colors.muted,
@@ -115,20 +120,21 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: 20,
-    paddingTop: 12,
-    gap: 14,
+    paddingTop: 18,
+    gap: 10,
   },
   input: {
     height: 64,
-    borderRadius: 18,
-    backgroundColor: 'rgba(21,21,26,0.04)',
+    borderRadius: 20,
+    backgroundColor: look.field,
     textAlign: 'center',
-    fontFamily: 'CabinetGrotesk-Extrabold',
+    fontFamily: font.display,
     fontSize: 30,
     letterSpacing: 6,
     color: colors.ink,
+    marginBottom: 6,
   },
   error: {
     color: colors.redText,
-  },
+  }
 });

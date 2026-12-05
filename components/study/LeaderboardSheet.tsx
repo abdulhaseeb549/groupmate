@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GradientButton } from '../GradientButton';
-import { Icon } from '../Icon';
 import { Sheet } from '../Sheet';
 import { fetchLeaderboard, formatDuration, LeaderRow, shareQuiz } from '../../state/studyQuiz';
-import { colors, type } from '../../theme';
+import { colors, look } from '../../theme';
+import { card, font, Glyph, PrimaryButton, tint } from './ui';
 
 type Props = {
   /** Null = closed. */
@@ -54,21 +53,19 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
         <View style={{ paddingBottom: Math.max(insets.bottom, 0) + 24 }}>
           <View style={styles.head}>
             <View style={styles.headText}>
-              <Text style={styles.eyebrow}>Leaderboard</Text>
               <Text style={styles.h2} numberOfLines={2} accessibilityRole="header">
                 {quiz.title}
               </Text>
-              <Text style={styles.m}>First try counts. Score, then time.</Text>
             </View>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.circle} hitSlop={4}>
-              <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
+              <Glyph name="close" size={18} color={colors.ink} strokeWidth={2.2} />
             </Pressable>
           </View>
 
           {!quiz.joined ? (
             <View style={styles.codeCard}>
               <View style={styles.codeText}>
-                <Text style={styles.eyebrow}>Quiz code</Text>
+                <Text style={styles.lab}>Quiz code</Text>
                 {code ? (
                   <Text style={styles.code} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
                     {code}
@@ -77,16 +74,20 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
                   <ActivityIndicator color={colors.purple} style={styles.codeLoading} />
                 )}
               </View>
-              <GradientButton
+              <PrimaryButton
                 label="Challenge"
                 onPress={share}
                 disabled={!code}
-                leading={<Icon name="share" size={16} color="#FFFFFF" strokeWidth={2} />}
+                leading={<Glyph name="share" size={17} color="#FFFFFF" strokeWidth={2.1} />}
                 style={styles.challenge}
               />
             </View>
           ) : null}
 
+          <View style={styles.labRow}>
+            <Text style={styles.lab}>Friends on this quiz</Text>
+            {rows && rows.length > 0 ? <Text style={styles.lab}>{rows.length} played</Text> : null}
+          </View>
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
             {error ? (
               <Text style={[styles.m, styles.error]}>{error}</Text>
@@ -95,25 +96,17 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
             ) : rows.length === 0 ? (
               <View style={styles.empty}>
                 <Text style={styles.t}>No scores yet</Text>
-                <Text style={styles.m}>Finish the quiz, then send the code to your friends.</Text>
               </View>
             ) : (
-              rows.map((r, i) => (
-                <View key={r.userId}>
-                  {i > 0 ? <View style={styles.hair} /> : null}
-                  <View style={[styles.row, r.isMe && styles.rowMe]}>
-                    <View style={[styles.rank, r.rank === 1 && styles.rankFirst]}>
-                      {r.rank === 1 ? (
-                        <Icon name="trophy" size={16} color={colors.yellowText} strokeWidth={1.9} />
-                      ) : (
-                        <Text style={styles.rankText}>{r.rank}</Text>
-                      )}
-                    </View>
+              <View style={styles.board}>
+                {rows.map((r, i) => (
+                  <View key={r.userId} style={[styles.row, i > 0 && styles.rule, r.isMe && styles.rowMe]}>
+                    <Text style={[styles.rank, r.isMe && { color: colors.purple }]}>{r.rank}</Text>
                     <View style={[styles.face, { backgroundColor: r.avatarBg ?? colors.purpleSoft }]}>
                       <Text style={[styles.faceText, { color: r.avatarFg ?? colors.purple }]}>{r.initials}</Text>
                     </View>
                     <View style={styles.who}>
-                      <Text style={styles.t} numberOfLines={1}>
+                      <Text style={[styles.t, r.isMe && styles.tMe]} numberOfLines={1}>
                         {r.isMe ? 'You' : r.name}
                       </Text>
                       <Text style={styles.m}>
@@ -126,8 +119,8 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
                       <Text style={styles.scoreOf}>/{r.total}</Text>
                     </Text>
                   </View>
-                </View>
-              ))
+                ))}
+              </View>
             )}
           </ScrollView>
         </View>
@@ -139,42 +132,49 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
 const styles = StyleSheet.create({
   head: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
-    paddingTop: 18,
+    paddingTop: 14,
     paddingHorizontal: 20,
-    paddingBottom: 14,
+    paddingBottom: 16,
   },
   headText: {
     flex: 1,
-    gap: 4,
-  },
-  eyebrow: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
   },
   h2: {
-    fontFamily: type.pageTitle.fontFamily,
+    fontFamily: font.display,
     fontSize: 26,
     lineHeight: 30,
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
     color: colors.ink,
   },
   t: {
-    fontFamily: type.taskTitle.fontFamily,
+    fontFamily: font.medium,
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     color: colors.ink,
   },
+  tMe: {
+    fontFamily: font.semiBold,
+  },
   m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
+    fontFamily: font.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.muted,
+  },
+  lab: {
+    fontFamily: font.semiBold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.muted,
+  },
+  labRow: {
+    marginTop: 18,
+    marginBottom: 10,
+    marginHorizontal: 22,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   circle: {
     width: 44,
@@ -186,11 +186,10 @@ const styles = StyleSheet.create({
   },
   codeCard: {
     marginHorizontal: 20,
-    marginBottom: 8,
     padding: 14,
     paddingLeft: 16,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceMuted,
+    borderRadius: 24,
+    backgroundColor: look.lavender,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -200,7 +199,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   code: {
-    fontFamily: 'CabinetGrotesk-Extrabold',
+    fontFamily: font.display,
     fontSize: 30,
     lineHeight: 34,
     letterSpacing: 3,
@@ -211,14 +210,18 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   challenge: {
-    width: 140,
+    width: 150,
   },
   list: {
     maxHeight: 420,
   },
   listContent: {
     paddingHorizontal: 20,
-    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  board: {
+    ...card,
+    overflow: 'hidden',
   },
   loading: {
     marginVertical: 28,
@@ -231,61 +234,54 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     gap: 4,
   },
-  hair: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: 84,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 4,
-    borderRadius: 14,
+    minHeight: 64,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 14,
+  },
+  rule: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: look.hairline,
   },
   rowMe: {
     backgroundColor: colors.purpleSoft,
   },
   rank: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rankFirst: {
-    backgroundColor: colors.yellowSoft,
-  },
-  rankText: {
-    fontFamily: type.button.fontFamily,
-    fontSize: 15,
-    color: colors.muted,
+    width: 22,
+    textAlign: 'center',
+    fontFamily: font.display,
+    fontSize: 16,
+    lineHeight: 20,
+    color: tint.rank,
   },
   face: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
   faceText: {
-    fontFamily: type.avatarInitials.fontFamily,
-    fontSize: 13,
+    fontFamily: font.semiBold,
+    fontSize: 14,
+    lineHeight: 18,
   },
   who: {
     flex: 1,
     gap: 1,
   },
   score: {
-    fontFamily: 'CabinetGrotesk-Bold',
-    fontSize: 22,
-    lineHeight: 26,
+    fontFamily: font.display,
+    fontSize: 18,
+    lineHeight: 22,
     color: colors.ink,
   },
   scoreOf: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    color: colors.muted,
-  },
+    fontSize: 13,
+    color: look.soft,
+  }
 });

@@ -21,9 +21,14 @@ import {
 import { Directory, File, Paths } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canFadeShadowed } from '../components/fadeLayer';
-import { Avatar } from '../components/Avatar';
+import { PdfGlyph, TeamHeaderArt } from '../components/chat/ChatArt';
+import { ChatFace } from '../components/chat/ChatFace';
+import { isReduceMotion } from '../components/chat/chatMotion';
+import { TeamPresence } from '../components/chat/TeamPresence';
+import { PressScale } from '../components/home/homeMotion';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Glass, GlassButton, GlassScene, GlassTarget } from '../components/Glass';
 import { Icon, IconName } from '../components/Icon';
@@ -59,7 +64,7 @@ import { useChatHub, useChatUnread } from '../state/chatUnread';
 import { notifyMessage } from '../state/pushNotifications';
 import { pickDocument, pickMedia } from '../utils/filePicker';
 import { useProject } from '../state/ProjectRepository';
-import { colors, gradients, layout, radius, type } from '../theme';
+import { colors, gradients, layout, look, radius, type } from '../theme';
 import { formatTime } from '../utils/dates';
 
 type Props = {
@@ -176,7 +181,7 @@ function dayLabel(iso: string): string {
 
 export function ChatScreen({ conversation, onBack }: Props) {
   const insets = useSafeAreaInsets();
-  const { project, tasks, members, membersById, claimTask, onlineUserIds } = useProject();
+  const { project, tasks, members, membersById, claimTask, onlineUserIds, schedule } = useProject();
   const { session, profile } = useAuth();
   const hub = useChatHub();
   const { markRead } = useChatUnread();
@@ -606,6 +611,9 @@ export function ChatScreen({ conversation, onBack }: Props) {
   }
 
   const title = conversation.type === 'group' ? 'Team chat' : (membersById[conversation.otherUserId]?.name ?? 'Direct message');
+  // The board's buttons sit 16px from the top of a screen drawn without a
+  // status bar; here they get 8px of air under the real one.
+  const headerTop = Math.max(insets.top, 24) + 8;
   const hereNow = members.filter((m) => m.id !== currentUserId && onlineUserIds.has(m.id)).length;
   // The capsule's faces: the other person in a DM; in the group, up to three
   // teammates, the ones here now first.
@@ -726,6 +734,9 @@ export function ChatScreen({ conversation, onBack }: Props) {
       const first = !sameGroup(prevItem, item);
       const last = !sameGroup(item, nextItem);
       const sharedTask = item.sharedTaskId ? (tasksById.get(item.sharedTaskId) ?? null) : null;
+      // The task's day, as Home shows it: the schedule's latest safe finish.
+      const sharedDue =
+        sharedTask && sharedTask.status !== 'completed' ? (schedule.byTaskId[sharedTask.id]?.latestFinish ?? null) : null;
       const row = (
         <MessageRow
           message={item}
@@ -733,8 +744,9 @@ export function ChatScreen({ conversation, onBack }: Props) {
           author={membersById[item.authorId]}
           first={first}
           last={last}
-          spacing={index === 0 ? 0 : first ? 14 : 3}
+          spacing={index === 0 ? 0 : first ? 16 : 3}
           sharedTask={sharedTask}
+          sharedDue={sharedDue}
           membersById={membersById}
           onClaim={stableClaim}
           onOpen={setOpenTaskId}
@@ -768,7 +780,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
         </View>
       );
     },
-    [messages, tasksById, currentUserId, membersById, stableClaim, handleClaimed, reactionsByMessage, toggleReaction, markSettled, seenStatus]
+    [messages, tasksById, schedule, currentUserId, membersById, stableClaim, handleClaimed, reactionsByMessage, toggleReaction, markSettled, seenStatus]
   );
 
   const handleContentSizeChange = useStableCallback(() => {
@@ -807,7 +819,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
   });
 
   const listContentStyle = useMemo(
-    () => [styles.list, { paddingTop: headerHeight + 8, paddingBottom: composerHeight + 12 }],
+    () => [styles.list, { paddingTop: headerHeight + 12, paddingBottom: composerHeight + 12 }],
     [headerHeight, composerHeight]
   );
 
@@ -825,6 +837,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
 
   return (
     <>
+      <StatusBar style="light" />
       <KeyboardAvoider style={styles.screen}>
         <GlassScene>
           {/* The messages fill the whole screen and slide under the glass header
@@ -857,9 +870,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
                 </View>
                 <Text style={[type.taskTitle, styles.ink]}>No messages yet</Text>
                 <Text style={[type.caption, styles.muted, styles.centerText]}>
-                  {conversation.type === 'group'
-                    ? 'Say hello, or share a task from its detail view so your team can claim it.'
-                    : `Say hello to ${title}.`}
+                  {conversation.type === 'group' ? 'Say hi to your team' : `Say hi to ${firstName(title)}`}
                 </Text>
               </View>
             ) : (
@@ -889,60 +900,60 @@ export function ChatScreen({ conversation, onBack }: Props) {
             )}
           </GlassTarget>
 
-          {/* Messages fade out before they reach the back button and the gaps
-              around the title, instead of showing through between them. */}
+          {/* Messages fade out just under the colour header (board's fadeT),
+              so they don't show through around its round corners. */}
           <LinearGradient
             pointerEvents="none"
             colors={[colors.bg, colors.bg, 'rgba(250,249,247,0)']}
-            locations={[0, 0.6, 1]}
-            style={[styles.topFade, { height: headerHeight + 18 }]}
+            locations={[0, 0.8, 1]}
+            style={[styles.topFade, { height: headerHeight + 40 }]}
           />
 
+          {/* The periwinkle header with its drawing (board RTeamChat), for the
+              team thread and DMs alike: the project on top, the thread's
+              name, then the faces and who's here or typing. */}
           <View
-            pointerEvents="box-none"
-            style={[styles.header, { paddingTop: Math.max(insets.top, 40) + 6 }]}
+            style={[styles.header, { paddingTop: headerTop }]}
             onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
           >
-            <GlassButton label="Back to chats" onPress={onBack}>
-              <Icon name="chevronLeft" size={20} color={colors.ink} strokeWidth={2} />
-            </GlassButton>
-            {/* Heavier wash than the tab bar: this glass sits over text. */}
-            <Glass radius={26} wash={0.74} style={styles.titleCapsule}>
-              <View style={[styles.titleInner, headerFaces.length === 0 && styles.titleInnerBare]}>
-                {conversation.type === 'dm' && headerFaces[0] ? (
-                  <View>
-                    <Avatar {...headerFaces[0]} size={36} borderColor={colors.surface} />
-                    {otherOnline ? <View style={styles.headerOnlineDot} /> : null}
-                  </View>
-                ) : headerFaces.length > 0 ? (
-                  <View style={styles.headerFaces}>
-                    {headerFaces.map((m, i) => (
-                      <Avatar key={m.id} {...m} size={34} borderColor={colors.surface} style={i > 0 ? styles.headerFaceOverlap : undefined} />
-                    ))}
-                  </View>
-                ) : null}
-                <View style={styles.titleText}>
-                  <Text style={[styles.ink, styles.headerTitle]} numberOfLines={1}>
-                    {title}
-                  </Text>
-                  <HeaderStatus
-                    hub={hub}
-                    conversation={conversation}
-                    currentUserId={currentUserId}
-                    membersById={membersById}
-                    memberCount={members.length}
-                    hereNow={hereNow}
-                    otherOnline={otherOnline}
-                  />
-                </View>
-              </View>
-            </Glass>
+            <View style={[styles.headerArt, { top: headerTop + 22 }]} pointerEvents="none">
+              <TeamHeaderArt />
+            </View>
+            <View style={styles.headerButtons}>
+              <PressScale
+                onPress={onBack}
+                accessibilityRole="button"
+                accessibilityLabel="Back to chats"
+                to={0.94}
+                style={styles.circleBtn}
+              >
+                <Icon name="chevronLeft" size={20} color="#fff" strokeWidth={2.2} />
+              </PressScale>
+            </View>
+            <Text style={styles.headerKicker} numberOfLines={1}>
+              {project.name}
+            </Text>
+            <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
+              {title}
+            </Text>
+            <View style={styles.headerPresence}>
+              <HeaderStatus
+                hub={hub}
+                conversation={conversation}
+                currentUserId={currentUserId}
+                membersById={membersById}
+                memberCount={members.length}
+                hereNow={hereNow}
+                otherOnline={otherOnline}
+                faces={headerFaces}
+              />
+            </View>
           </View>
 
           <LinearGradient
             pointerEvents="none"
             colors={['rgba(250,249,247,0)', colors.bg, colors.bg]}
-            locations={[0, 0.35, 1]}
+            locations={[0, 0.55, 1]}
             style={[styles.bottomFade, { height: composerHeight + 18 }]}
           />
 
@@ -1132,7 +1143,7 @@ function useTypingUser(hub: ChatHub | null, conversation: Conversation, currentU
   return typingUserId;
 }
 
-/** The capsule's second line: who's here, or who's typing. Mint only when someone is actually here. */
+/** The header's bottom line: faces, then who's here or who's typing. The mint dot only when someone is actually here. */
 function HeaderStatus({
   hub,
   conversation,
@@ -1141,6 +1152,7 @@ function HeaderStatus({
   memberCount,
   hereNow,
   otherOnline,
+  faces,
 }: {
   hub: ChatHub | null;
   conversation: Conversation;
@@ -1149,6 +1161,7 @@ function HeaderStatus({
   memberCount: number;
   hereNow: number;
   otherOnline: boolean;
+  faces: Member[];
 }) {
   const typingUserId = useTypingUser(hub, conversation, currentUserId);
   const typingName = typingUserId ? firstName(membersById[typingUserId]?.name ?? 'Someone') : null;
@@ -1167,11 +1180,8 @@ function HeaderStatus({
   }
 
   return (
-    <View style={styles.headerSubRow}>
-      {live ? <View style={styles.liveDot} /> : null}
-      <Text style={[styles.headerSub, live ? styles.liveText : styles.muted]} numberOfLines={1}>
-        {subtitle}
-      </Text>
+    <View accessibilityLiveRegion="polite">
+      <TeamPresence faces={faces} label={subtitle} live={live} />
     </View>
   );
 }
@@ -1182,9 +1192,11 @@ function firstName(name: string) {
 
 /** Three dots pulsing in a stagger, inside the typing bubble. */
 function TypingDots() {
-  const values = useRef([0, 1, 2].map(() => new Animated.Value(0.45))).current;
+  // At rest the board's fading trio (1, .7, .45); with reduce motion on they stay that way.
+  const values = useRef([1, 0.7, 0.45].map((v) => new Animated.Value(v))).current;
 
   useEffect(() => {
+    if (isReduceMotion()) return;
     const loops = values.map((v, i) =>
       Animated.loop(
         Animated.sequence([
@@ -1231,7 +1243,7 @@ function TypingBubble({
   if (!typingUserId) return null;
   return (
     <View style={[styles.line, styles.typingLine]} accessibilityLabel={`${typer?.name ?? 'Someone'} is typing`}>
-      {typer ? <Avatar {...typer} size={AVATAR} /> : <View style={styles.avatarSpacer} />}
+      {typer ? <BubbleFace member={typer} /> : <View style={styles.avatarSpacer} />}
       <View style={[styles.bubbleOther, styles.typingBubble, bubbleCorners(false, true)]}>
         <TypingDots />
       </View>
@@ -1239,18 +1251,28 @@ function TypingBubble({
   );
 }
 
-const PRIORITY: Record<Priority, { label: string; text: string; bg: string }> = {
-  high: { label: 'High', text: colors.redText, bg: colors.redSoft },
-  medium: { label: 'Medium', text: colors.yellowText, bg: colors.yellowSoft },
-  low: { label: 'Low', text: colors.muted, bg: GREY_PILL },
+const PRIORITY: Record<Priority, { label: string; text: string; bg: string; dot: string }> = {
+  high: { label: 'High', text: colors.redText, bg: colors.redSoft, dot: colors.red },
+  medium: { label: 'Medium', text: colors.yellowText, bg: colors.yellowSoft, dot: colors.amber },
+  low: { label: 'Low', text: colors.muted, bg: GREY_PILL, dot: colors.faint },
 };
 
+/** The 32px rounded-square face beside someone else's bubbles (board `.av`). */
+function BubbleFace({ member }: { member: Member }) {
+  return <ChatFace {...member} size={AVATAR} radius={11} fontSize={11} weight="700" />;
+}
+
 /** Fades and lifts a newly-arrived message into place. Existing history renders at rest, so scrolling never re-animates it. */
-function MessageEntry({ animate, onSettled, children }: { animate: boolean; onSettled: () => void; children: ReactNode }) {
+function MessageEntry({ animate: wantsAnimate, onSettled, children }: { animate: boolean; onSettled: () => void; children: ReactNode }) {
+  // Decided once, at mount: reduce motion means it simply appears.
+  const animate = useRef(wantsAnimate && !isReduceMotion()).current;
   const progress = useRef(new Animated.Value(animate ? 0 : 1)).current;
 
   useEffect(() => {
-    if (!animate) return;
+    if (!animate) {
+      if (wantsAnimate) onSettled();
+      return;
+    }
     Animated.timing(progress, { toValue: 1, duration: 240, useNativeDriver: true }).start(onSettled);
     // Mount-only on purpose: this animates a message's arrival, not every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1275,29 +1297,25 @@ function MessageEntry({ animate, onSettled, children }: { animate: boolean; onSe
  * speaker's side all the way down.
  */
 function bubbleCorners(isOwn: boolean, first: boolean) {
+  // Board classes .of/.om (yours) and .if/.im (theirs): 22 round, 8 tight.
   if (isOwn) {
     return first
-      ? { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 }
-      : { borderTopLeftRadius: 20, borderTopRightRadius: 6, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 };
+      ? { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderBottomRightRadius: 8, borderBottomLeftRadius: 22 }
+      : { borderTopLeftRadius: 22, borderTopRightRadius: 8, borderBottomRightRadius: 8, borderBottomLeftRadius: 22 };
   }
   return first
-    ? { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomRightRadius: 20, borderBottomLeftRadius: 6 }
-    : { borderTopLeftRadius: 6, borderTopRightRadius: 20, borderBottomRightRadius: 20, borderBottomLeftRadius: 6 };
+    ? { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderBottomRightRadius: 22, borderBottomLeftRadius: 8 }
+    : { borderTopLeftRadius: 8, borderTopRightRadius: 22, borderBottomRightRadius: 22, borderBottomLeftRadius: 8 };
 }
 
-/** One message's text bubble: white for others, the purple gradient for yours. Shared by the list and the hold menu's lifted copy. */
+/** One message's text bubble: white for others, solid purple for yours. Shared by the list and the hold menu's lifted copy. */
 function TextBubble({ body, isOwn, first, lifted }: { body: string; isOwn: boolean; first: boolean; lifted?: boolean }) {
   const corners = bubbleCorners(isOwn, first);
   if (isOwn) {
     return (
-      <LinearGradient
-        colors={OWN_BUBBLE}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={[styles.bubble, styles.bubbleOwn, corners, lifted && styles.bubbleOwnLifted]}
-      >
+      <View style={[styles.bubble, styles.bubbleOwn, corners, lifted && styles.bubbleOwnLifted]}>
         <Text style={[styles.bubbleText, styles.onInk]}>{body}</Text>
-      </LinearGradient>
+      </View>
     );
   }
   return (
@@ -1316,6 +1334,7 @@ const MessageRow = memo(function MessageRow({
   last,
   spacing,
   sharedTask,
+  sharedDue,
   membersById,
   onClaim,
   onOpen,
@@ -1328,6 +1347,8 @@ const MessageRow = memo(function MessageRow({
   onSettled,
 }: {
   message: Message;
+  /** The shared task's day for its date tile, or null (finished, or no schedule for it). */
+  sharedDue: Date | null;
   isOwn: boolean;
   author: Member | undefined;
   /** Opens a stack: shows the name line (others) and the round top corners. */
@@ -1366,6 +1387,7 @@ const MessageRow = memo(function MessageRow({
   const content = isTask ? (
     <TaskShareCard
       task={sharedTask}
+      due={sharedDue}
       isOwn={isOwn}
       membersById={membersById}
       onClaim={onClaim}
@@ -1386,14 +1408,14 @@ const MessageRow = memo(function MessageRow({
       <View style={{ marginTop: spacing }}>
         {first && !isOwn ? (
           <View style={styles.who}>
-            <Text style={[styles.whoName, styles.muted]} numberOfLines={1}>
+            <Text style={styles.whoName} numberOfLines={1}>
               {isTask ? `${name} shared a task` : name}
             </Text>
             <Text style={[styles.whoTime, styles.faint]}>{time}</Text>
           </View>
         ) : null}
         <View style={[styles.line, isOwn && styles.lineOwn]}>
-          {isOwn ? null : last && author ? <Avatar {...author} size={AVATAR} /> : <View style={styles.avatarSpacer} />}
+          {isOwn ? null : last && author ? <BubbleFace member={author} /> : <View style={styles.avatarSpacer} />}
           <View style={[styles.bubbleWrap, reactions.length > 0 && styles.bubbleWrapReacted]}>
             <View ref={bubbleRef} collapsable={false}>
               {content}
@@ -1426,7 +1448,7 @@ function ReactionPills({
   onToggle: (emoji: string) => void;
   isOwn: boolean;
 }) {
-  const pop = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(isReduceMotion() ? 1 : 0)).current;
   const grouped = new Map<string, number>();
   const mine = new Set<string>();
   for (const r of reactions) {
@@ -1435,6 +1457,7 @@ function ReactionPills({
   }
 
   useEffect(() => {
+    if (isReduceMotion()) return;
     Animated.spring(pop, { toValue: 1, useNativeDriver: true, friction: 5, tension: 160 }).start();
     // Mount-only: the pop belongs to the first reaction landing, not to every count change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1469,12 +1492,14 @@ function ReactionPills({
   );
 }
 
-/** Bubble face size beside incoming messages. */
-const AVATAR = 28;
-/** The composer's + button, input capsule and header capsule height. */
+/** Bubble face size beside incoming messages (board `.av`). */
+const AVATAR = 32;
+/** The composer's + button and input capsule height. */
 const COMPOSER_H = 52;
 const SEND_OFF_ICON = '#A996F2';
-const OWN_BUBBLE = ['#7C5FF2', '#6342E2'] as const;
+// Board values with no token (theme/colors.ts is not edited for these).
+const DAY_INK = '#5A5FD6';
+const WEEKDAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 const HOLD_BAR_H = 56;
 const HOLD_ITEM = 44;
@@ -1515,6 +1540,11 @@ function HoldMenu({
     if (!anchor) {
       progress.setValue(0);
       itemScales.forEach((v) => v.setValue(0));
+      return;
+    }
+    if (isReduceMotion()) {
+      progress.setValue(1);
+      itemScales.forEach((v) => v.setValue(1));
       return;
     }
     Animated.parallel([
@@ -1603,6 +1633,7 @@ function HoldMenu({
 /** A task shared into the chat: what it is, how big, and one tap to take it. */
 function TaskShareCard({
   task,
+  due,
   isOwn,
   membersById,
   onClaim,
@@ -1611,6 +1642,7 @@ function TaskShareCard({
   onLongPress,
 }: {
   task: Task | null;
+  due: Date | null;
   isOwn: boolean;
   membersById: Record<string, Member>;
   onClaim: (taskId: string) => Promise<{ error: string | null }>;
@@ -1656,23 +1688,42 @@ function TaskShareCard({
       style={({ pressed }) => [styles.bubbleOther, styles.taskCard, shape, pressed && styles.bubblePressed]}
     >
       <View style={styles.taskTop}>
-        <View style={styles.taskCheck}>
-          <TaskStatusDot status={task.status} size={20} />
-        </View>
+        {task.status === 'completed' ? (
+          <View style={[styles.dateTile, styles.dateTileDone]}>
+            <Icon name="check" size={24} color={look.mintInk} strokeWidth={2.6} />
+          </View>
+        ) : due ? (
+          <View
+            style={styles.dateTile}
+            accessible
+            accessibilityLabel={`Due ${due.getDate()} ${MONTHS[due.getMonth()]}`}
+          >
+            <Text style={styles.dateWeekday}>{WEEKDAY_SHORT[due.getDay()]}</Text>
+            <Text style={styles.dateDay}>{due.getDate()}</Text>
+            <Text style={styles.dateMonth}>{MONTHS[due.getMonth()]}</Text>
+          </View>
+        ) : (
+          <View style={[styles.dateTile, styles.dateTilePlain]}>
+            <TaskStatusDot status={task.status} size={22} />
+          </View>
+        )}
         <View style={styles.taskBody}>
           <Text style={[styles.taskTitle, styles.ink]} numberOfLines={2}>
             {task.title}
           </Text>
           <View style={styles.taskPills}>
             <View style={[styles.pill, { backgroundColor: priority.bg }]}>
+              <View style={[styles.pillDot, { backgroundColor: priority.dot }]} />
               <Text style={[styles.pillText, { color: priority.text }]}>{priority.label}</Text>
             </View>
             {task.effortHours ? (
               <View style={[styles.pill, styles.pillGrey]}>
+                <Icon name="clock" size={13} color={colors.muted} strokeWidth={2.2} />
                 <Text style={[styles.pillText, styles.muted]}>{Number(task.effortHours.toFixed(1))}h</Text>
               </View>
             ) : null}
-            {task.dueLabel ? (
+            {/* The tile already shows the day; the label only when there's no tile. */}
+            {task.dueLabel && !due && task.status !== 'completed' ? (
               <View style={[styles.pill, task.dueUrgent ? styles.pillCoral : styles.pillGrey]}>
                 <Text style={[styles.pillText, task.dueUrgent ? styles.dueUrgent : styles.muted]}>{task.dueLabel}</Text>
               </View>
@@ -1682,18 +1733,25 @@ function TaskShareCard({
       </View>
 
       {task.assigneeId === null ? (
-        <Pressable
+        <PressScale
           onPress={handleClaim}
           disabled={claiming}
-          style={({ pressed }) => [styles.claimButton, pressed && styles.pressedLift]}
+          style={styles.claimButton}
           accessibilityRole="button"
           accessibilityLabel={`Claim ${task.title}`}
         >
-          {claiming ? <ActivityIndicator size="small" color={colors.purple} /> : <Text style={styles.claimText}>Claim</Text>}
-        </Pressable>
+          {claiming ? (
+            <ActivityIndicator size="small" color={colors.onInk} />
+          ) : (
+            <>
+              <Icon name="tick" size={17} color={colors.onInk} strokeWidth={2.4} />
+              <Text style={styles.claimText}>Claim it</Text>
+            </>
+          )}
+        </PressScale>
       ) : (
         <View style={styles.taskAssignee}>
-          {assignee ? <Avatar {...assignee} size={22} /> : null}
+          {assignee ? <ChatFace {...assignee} size={22} fontSize={10} /> : null}
           <Text style={[styles.taskMeta, styles.muted]} numberOfLines={1}>
             {assignee ? `Claimed by ${firstName(assignee.name)}` : 'Claimed'}
           </Text>
@@ -1776,7 +1834,8 @@ function AttachmentCard({
   }
 
   const isPdf = message.attachmentType === 'application/pdf';
-  const tint = isPdf ? { bg: colors.redSoft, fg: colors.redText } : { bg: colors.purpleSoft, fg: colors.purple };
+  // Pink page for PDFs (board), lavender for everything else.
+  const tint = isPdf ? { bg: look.blush, fg: look.blushInk } : { bg: look.lavender, fg: look.lavenderInk };
   const kind = attachmentKind(message.attachmentType, message.attachmentName);
   const meta = message.attachmentSize !== null ? `${kind} · ${formatFileSize(message.attachmentSize)}` : kind;
 
@@ -1793,8 +1852,10 @@ function AttachmentCard({
       <View style={[styles.fileTile, { backgroundColor: tint.bg }]}>
         {opening ? (
           <ActivityIndicator size="small" color={tint.fg} />
+        ) : isPdf ? (
+          <PdfGlyph />
         ) : (
-          <Icon name={attachmentIcon(message.attachmentType)} size={20} color={tint.fg} strokeWidth={1.8} />
+          <Icon name={attachmentIcon(message.attachmentType)} size={22} color={tint.fg} strokeWidth={1.8} />
         )}
       </View>
       <View style={styles.fileInfo}>
@@ -1987,17 +2048,55 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  // Floats over the messages: back button + a title capsule, no bar behind them.
+  // The periwinkle header over the top of the messages (board: 196 tall at a 16px top).
   header: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
+    backgroundColor: look.periwinkle,
+    borderBottomLeftRadius: 34,
+    borderBottomRightRadius: 34,
+    overflow: 'hidden',
+  },
+  headerArt: {
+    position: 'absolute',
+    right: -6,
+  },
+  headerButtons: {
     flexDirection: 'row',
+    marginLeft: -4,
+  },
+  circleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: 8,
+    justifyContent: 'center',
+  },
+  headerKicker: {
+    marginTop: 14,
+    maxWidth: '70%',
+    fontFamily: 'Manrope_600SemiBold',
+    fontSize: 14,
+    lineHeight: 18,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  // Kept clear of the drawing on the right.
+  headerTitle: {
+    marginTop: 2,
+    maxWidth: '72%',
+    fontFamily: 'CabinetGrotesk-Extrabold',
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: -1.1,
+    color: '#fff',
+  },
+  headerPresence: {
+    marginTop: 18,
   },
   muted: {
     color: colors.muted,
@@ -2198,105 +2297,42 @@ const styles = StyleSheet.create({
   faint: {
     color: colors.faint,
   },
-  // Header capsule: faces, then the title over a presence line.
-  titleCapsule: {
-    flex: 1,
-    height: COMPOSER_H,
-  },
-  titleInner: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingLeft: 7,
-    paddingRight: 16,
-  },
-  titleInnerBare: {
-    paddingLeft: 16,
-  },
-  titleText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  headerFaces: {
-    flexDirection: 'row',
-  },
-  headerFaceOverlap: {
-    marginLeft: -10,
-  },
-  headerOnlineDot: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: colors.green,
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
-  // Medium, not semibold: a bold name in a small capsule looked heavy on phones.
-  headerTitle: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 16,
-    lineHeight: 21,
-    letterSpacing: -0.1,
-  },
-  headerSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  headerSub: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    flexShrink: 1,
-  },
-  liveText: {
-    color: colors.mintText,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.green,
-  },
   // Messages
   list: {
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 16,
   },
   dayRow: {
     alignItems: 'center',
-    marginTop: 22,
+    marginTop: 16,
   },
   dayRowFirst: {
     marginTop: 0,
   },
   dayChip: {
-    height: 26,
-    paddingHorizontal: 12,
-    borderRadius: 13,
-    backgroundColor: GREY_PILL,
+    height: 28,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: look.lavender,
     justifyContent: 'center',
   },
   dayText: {
-    fontFamily: type.metadata.fontFamily,
+    fontFamily: 'Manrope_700Bold',
     fontSize: 12,
     lineHeight: 16,
-    color: colors.muted,
+    color: DAY_INK,
   },
   who: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginLeft: AVATAR + 10,
-    marginBottom: 4,
+    marginBottom: 5,
   },
   whoName: {
-    fontFamily: type.metadata.fontFamily,
+    fontFamily: type.button.fontFamily,
     fontSize: 12,
     lineHeight: 16,
+    color: colors.ink,
     flexShrink: 1,
   },
   whoTime: {
@@ -2331,8 +2367,8 @@ const styles = StyleSheet.create({
   },
   bubble: {
     maxWidth: 262,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
   },
   bubblePressed: {
     transform: [{ scale: 0.98 }],
@@ -2342,11 +2378,11 @@ const styles = StyleSheet.create({
   bubbleOther: {
     backgroundColor: colors.surface,
     borderWidth: 0.5,
-    borderColor: 'rgba(17,17,17,0.08)',
+    borderColor: 'rgba(17,17,17,0.06)',
     shadowColor: '#1C1633',
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
   },
   bubbleOtherLifted: {
     shadowOpacity: 0.2,
@@ -2355,11 +2391,11 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   bubbleOwn: {
-    backgroundColor: '#6F51EA',
+    backgroundColor: colors.purple,
     shadowColor: '#5836D6',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 8 },
   },
   bubbleOwnLifted: {
     shadowOpacity: 0.32,
@@ -2373,11 +2409,11 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   typingLine: {
-    marginTop: 14,
+    marginTop: 16,
   },
   typingBubble: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 17,
+    paddingVertical: 15,
   },
   typingDots: {
     flexDirection: 'row',
@@ -2416,7 +2452,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   reactionPillMine: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: look.lavender,
     borderWidth: 1,
     borderColor: 'rgba(108,76,232,0.22)',
   },
@@ -2430,34 +2466,66 @@ const styles = StyleSheet.create({
   },
   // Task card
   taskCard: {
-    width: 270,
-    padding: 14,
+    width: 282,
+    padding: 12,
     gap: 12,
-    borderRadius: 20,
+    borderRadius: 24,
   },
   taskCardOther: {
-    borderTopLeftRadius: 6,
+    borderTopLeftRadius: 8,
   },
   taskCardOwn: {
-    borderTopRightRadius: 6,
+    borderTopRightRadius: 8,
   },
   taskTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
+    alignItems: 'center',
+    gap: 12,
   },
-  taskCheck: {
-    marginTop: 1,
+  // The day it's due, like a desk calendar page (board: FRI / 27 / Nov).
+  dateTile: {
+    width: 56,
+    height: 66,
+    borderRadius: 18,
+    backgroundColor: look.sun,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateTileDone: {
+    backgroundColor: look.mintPale,
+  },
+  dateTilePlain: {
+    backgroundColor: look.lavender,
+  },
+  dateWeekday: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 11,
+    lineHeight: 13,
+    letterSpacing: 0.4,
+    color: look.navy,
+  },
+  dateDay: {
+    fontFamily: 'CabinetGrotesk-Extrabold',
+    fontSize: 26,
+    lineHeight: 27,
+    color: look.navy,
+  },
+  dateMonth: {
+    fontFamily: 'Manrope_600SemiBold',
+    fontSize: 11,
+    lineHeight: 13,
+    color: look.navy,
   },
   taskBody: {
     flex: 1,
     minWidth: 0,
-    gap: 6,
+    gap: 7,
   },
   taskTitle: {
     fontFamily: type.button.fontFamily,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 21,
+    letterSpacing: -0.1,
   },
   taskPills: {
     flexDirection: 'row',
@@ -2466,9 +2534,16 @@ const styles = StyleSheet.create({
   },
   pill: {
     height: 24,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     borderRadius: 12,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  pillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   pillGrey: {
     backgroundColor: GREY_PILL,
@@ -2486,16 +2561,22 @@ const styles = StyleSheet.create({
   },
   claimButton: {
     height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.purpleSoft,
+    borderRadius: 22,
+    backgroundColor: colors.purple,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#5836D6',
+    shadowOpacity: 0.24,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 8 },
   },
   claimText: {
     fontFamily: type.button.fontFamily,
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 20,
-    color: colors.purple,
+    color: colors.onInk,
   },
   taskAssignee: {
     flexDirection: 'row',
@@ -2517,12 +2598,12 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 10,
     paddingLeft: 10,
-    paddingRight: 14,
+    paddingRight: 16,
   },
   fileTile: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 46,
+    height: 50,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2532,8 +2613,8 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   fileName: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 14,
+    fontFamily: type.button.fontFamily,
+    fontSize: 15,
     lineHeight: 20,
   },
   fileMeta: {
@@ -2608,7 +2689,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendFillOff: {
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: look.lavender,
   },
   attachMenu: {
     position: 'absolute',

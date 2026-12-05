@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassButton } from '../Glass';
-import { GradientButton, SecondaryButton } from '../GradientButton';
-import { FadeIn } from '../FadeIn';
 import { Icon } from '../Icon';
 import { KeyboardAvoider } from '../KeyboardAvoider';
-import { colors, type } from '../../theme';
+import { PressScale, Rise } from '../home/homeMotion';
+import { colors, look } from '../../theme';
 import { getAnswerPhoto, AnswerPhoto } from '../../utils/answerPhoto';
 import {
   formatMarks,
@@ -14,10 +14,24 @@ import {
   markWritten,
   SECONDS_PER_MARK,
   totalMarks,
-  WRITTEN_KIND_LABEL,
   WrittenQuestion,
   WrittenQuiz,
 } from '../../state/writtenQuiz';
+import {
+  BottomBar,
+  card,
+  Chip,
+  CircleButton,
+  ErrorNote,
+  font,
+  Glyph,
+  PrimaryButton,
+  ProgressLine,
+  SoftButton,
+  TimerChip,
+  tint,
+  Twinkle,
+} from './ui';
 
 type Props = {
   quiz: WrittenQuiz;
@@ -44,6 +58,9 @@ function tone(got: number, outOf: number) {
   return share >= 0.8 ? TONE.mint : share >= 0.5 ? TONE.amber : TONE.coral;
 }
 
+// `.f-line`: 6px dashes, 6px apart (a one-sided dashed border doesn't draw on Android).
+const DASHES = Array.from({ length: 40 }, (_, i) => i);
+
 function wordCount(text: string) {
   const t = text.trim();
   return t ? t.split(/\s+/).length : 0;
@@ -56,9 +73,10 @@ function clock(totalSeconds: number) {
 }
 
 /**
- * Written answers, one question at a time: write (or photograph) the answer,
- * get it marked point by point, see the model answer, move on. The marks of
- * every question end on one result screen.
+ * Written answers, one question at a time (boards FWritten and NMarked):
+ * write (or photograph) the answer, get it marked point by point, see the
+ * model answer, move on. The marks of every question end on one result
+ * screen, in the NQuizResult style.
  */
 export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practising, practiseError }: Props) {
   const insets = useSafeAreaInsets();
@@ -137,37 +155,25 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
     );
   }
 
+  const practical = question.kind === 'practical';
+
   return (
     <View style={styles.flex}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 40) + 6 }]}>
-        <GlassButton onPress={onExit} label="Exit quiz">
-          <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
-        </GlassButton>
-        <View
-          style={styles.track}
-          accessible
-          accessibilityRole="progressbar"
+      <View style={[styles.topb, { paddingTop: insets.top + 20 }]}>
+        <CircleButton onPress={onExit} label="Exit quiz" glyph="close" />
+        <ProgressLine
+          progress={progress}
+          label={`${index + 1} / ${total}`}
           accessibilityLabel={`Question ${index + 1} of ${total}`}
-        >
-          <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
-        </View>
-        <View
-          style={styles.timer}
-          accessible
-          accessibilityRole="timer"
-          accessibilityLabel={`${clock(secondsLeft)} left`}
-        >
-          <Icon name="clock" size={14} color={colors.ink} strokeWidth={2} />
-          <Text style={styles.timerText}>{clock(secondsLeft)}</Text>
-        </View>
+        />
+        {/* NMarked drops the clock; it keeps running underneath. */}
+        {step === 'marked' ? null : <TimerChip seconds={secondsLeft} accessibilityLabel={`${clock(secondsLeft)} left`} />}
       </View>
 
       {step === 'marked' && marked ? (
         <MarkedView
           question={question}
           marked={marked}
-          index={index}
-          total={total}
           showModel={showModel}
           onToggleModel={() => setShowModel((v) => !v)}
           showViva={showViva}
@@ -183,95 +189,90 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.row}>
-              <Text style={styles.eyebrow}>
-                {index + 1} of {total}
-              </Text>
-              <View style={[styles.pill, { backgroundColor: 'rgba(21,21,26,0.05)' }]}>
-                {question.kind === 'practical' ? <Icon name="flask" size={13} color={colors.muted} strokeWidth={2} /> : null}
-                <Text style={[styles.pillText, { color: colors.muted }]}>
-                  {question.kind === 'practical' ? `Practical · ${question.marks} marks` : `${question.marks} marks`}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.prompt} accessibilityRole="header">
-              {question.prompt}
-            </Text>
-            <Text style={styles.m}>
-              {question.kind === 'practical'
-                ? 'Write the steps in order'
-                : `About ${Math.max(20, question.marks * 25)} words`}
-            </Text>
-
-            <View style={[styles.card, styles.answerCard]}>
-              {photo ? (
-                <View style={styles.photoRow}>
-                  <Image source={{ uri: photo.uri }} style={styles.photo} accessibilityLabel="Your page" />
-                  <View style={styles.flexText}>
-                    <Text style={styles.t}>Your page</Text>
-                    <Text style={styles.m}>The AI reads your handwriting</Text>
-                  </View>
-                  <Pressable
-                    onPress={() => setPhoto(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove photo"
-                    hitSlop={8}
-                    style={styles.removeBtn}
-                  >
-                    <Icon name="close" size={14} color={colors.muted} strokeWidth={2.4} />
-                  </Pressable>
-                </View>
-              ) : (
-                <TextInput
-                  value={text}
-                  onChangeText={setText}
-                  placeholder={question.kind === 'practical' ? '1. First step…' : 'Write your answer'}
-                  placeholderTextColor={colors.faint}
-                  multiline
-                  textAlignVertical="top"
-                  editable={step === 'writing'}
-                  accessibilityLabel="Your answer"
-                  style={styles.answer}
+            <Rise key={index}>
+              <View style={styles.chips}>
+                <Chip
+                  label={practical ? `Practical · ${question.marks} marks` : `${question.marks} marks`}
+                  bg={look.blush}
+                  fg={look.blushInk}
+                  leading={practical ? <Icon name="flask" size={13} color={look.blushInk} strokeWidth={2} /> : undefined}
                 />
-              )}
-              <View style={styles.answerFoot}>
-                <Pressable
-                  onPress={snap}
-                  accessibilityRole="button"
-                  accessibilityLabel="Snap a photo of your answer on paper"
-                  style={({ pressed }) => [styles.snap, pressed && styles.pressed]}
-                >
-                  <Icon name="camera" size={18} color={colors.purple} strokeWidth={1.9} />
-                  <Text style={styles.snapText}>{photo ? 'Retake' : 'Snap paper instead'}</Text>
-                </Pressable>
-                {photo ? null : <Text style={styles.m}>{wordCount(text)} words</Text>}
               </View>
-            </View>
+              <Text style={styles.prompt} accessibilityRole="header">
+                {question.prompt}
+              </Text>
 
-            {error ? (
-              <View style={styles.errorBox} accessibilityRole="alert">
-                <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.answerCard}>
+                {photo ? (
+                  <View style={styles.photoRow}>
+                    <Image source={{ uri: photo.uri }} style={styles.photo} accessibilityLabel="Your page" />
+                    <View style={styles.flexText}>
+                      <Text style={styles.photoTitle}>Your page</Text>
+                      <Text style={styles.small}>The AI reads your handwriting</Text>
+                    </View>
+                    <Pressable
+                      onPress={() => setPhoto(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                      hitSlop={8}
+                      style={styles.removeBtn}
+                    >
+                      <Glyph name="close" size={14} color={colors.muted} strokeWidth={2.4} />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <TextInput
+                    value={text}
+                    onChangeText={setText}
+                    placeholder={practical ? '1. First step…' : 'Write your answer'}
+                    placeholderTextColor={look.soft}
+                    selectionColor={colors.purple}
+                    multiline
+                    textAlignVertical="top"
+                    editable={step === 'writing'}
+                    accessibilityLabel="Your answer"
+                    style={styles.answer}
+                  />
+                )}
+                <View style={styles.dashes} pointerEvents="none">
+                  {DASHES.map((i) => (
+                    <View key={i} style={styles.dash} />
+                  ))}
+                </View>
+                <View style={styles.answerFoot}>
+                  <Text style={styles.footHint}>
+                    {practical ? 'Steps in order' : `About ${Math.max(20, question.marks * 25)} words`}
+                  </Text>
+                  {photo ? null : <Text style={styles.footCount}>{wordCount(text)} words</Text>}
+                </View>
               </View>
-            ) : null}
+
+              <PressScale
+                onPress={snap}
+                disabled={step === 'marking'}
+                accessibilityRole="button"
+                accessibilityLabel="Snap a photo of your answer on paper"
+                style={styles.snap}
+              >
+                <Glyph name="camera" size={19} color={colors.ink} strokeWidth={1.9} />
+                <Text style={styles.snapText}>{photo ? 'Retake the photo' : 'Snap my paper'}</Text>
+              </PressScale>
+
+              {error ? <ErrorNote text={error} style={styles.errorGap} /> : null}
+            </Rise>
           </ScrollView>
 
-          <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 0) + 20 }]}>
-            <GradientButton
+          <BottomBar bottomInset={insets.bottom} inline>
+            {/* Not on the board: skipping a question stays, as the quiet partner button. */}
+            <SoftButton label="Skip" onPress={() => next(results)} disabled={step === 'marking'} />
+            <PrimaryButton
               label={step === 'marking' ? 'Checking…' : 'Check my answer'}
               onPress={check}
               disabled={!canCheck}
               loading={step === 'marking'}
-              style={styles.full}
+              style={styles.flex}
             />
-            <Pressable
-              onPress={() => next(results)}
-              disabled={step === 'marking'}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
-            >
-              <Text style={styles.skipText}>Skip for now</Text>
-            </Pressable>
-          </View>
+          </BottomBar>
         </KeyboardAvoider>
       )}
     </View>
@@ -281,8 +282,6 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
 function MarkedView({
   question,
   marked,
-  index,
-  total,
   showModel,
   onToggleModel,
   showViva,
@@ -293,8 +292,6 @@ function MarkedView({
 }: {
   question: WrittenQuestion;
   marked: MarkedAnswer;
-  index: number;
-  total: number;
   showModel: boolean;
   onToggleModel: () => void;
   showViva: boolean;
@@ -307,124 +304,131 @@ function MarkedView({
   const practical = question.kind === 'practical';
   return (
     <View style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <FadeIn>
-          <View style={styles.row}>
-            <Text style={styles.eyebrow}>
-              {index + 1} of {total} · checked
-            </Text>
-            {practical ? (
-              <View style={[styles.pill, { backgroundColor: 'rgba(21,21,26,0.05)' }]}>
-                <Icon name="flask" size={13} color={colors.muted} strokeWidth={2} />
-                <Text style={[styles.pillText, { color: colors.muted }]}>Practical</Text>
-              </View>
-            ) : null}
-          </View>
+      <ScrollView
+        contentContainerStyle={[styles.markedBody, { paddingBottom: 120 + bottom }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Rise>
           <View style={styles.scoreRow}>
-            <Text style={styles.score} accessibilityLabel={`${formatMarks(marked.total)} out of ${marked.outOf} marks`}>
-              {formatMarks(marked.total)}
-            </Text>
-            <Text style={styles.of}>/ {marked.outOf}</Text>
-            <View style={[styles.pill, styles.scorePill, { backgroundColor: t.bg }]}>
-              <Text style={[styles.pillText, { color: t.fg }]}>{t.word}</Text>
+            <View
+              style={styles.scoreNums}
+              accessible
+              accessibilityLabel={`${formatMarks(marked.total)} out of ${marked.outOf} marks`}
+            >
+              <Text style={styles.score}>{formatMarks(marked.total)}</Text>
+              <Text style={styles.of}>/ {marked.outOf}</Text>
             </View>
+            <Chip label={t.word} bg={t.bg} fg={t.fg} height={30} style={styles.scoreChip} />
           </View>
           <Text style={styles.qEcho}>{question.prompt}</Text>
-        </FadeIn>
+        </Rise>
 
-        <FadeIn delay={60}>
-          <View style={styles.card} accessibilityRole="list" accessibilityLabel={practical ? 'Your steps' : 'Marking'}>
+        <Rise delay={60}>
+          <View style={styles.points} accessibilityRole="list" accessibilityLabel={practical ? 'Your steps' : 'Marking'}>
             {marked.points.map((p, i) => (
-              <View key={i}>
-                {i > 0 ? <View style={styles.hair} /> : null}
-                <PointRow point={p} step={practical ? i + 1 : null} />
-              </View>
+              <PointRow key={i} point={p} step={practical ? i + 1 : null} first={i === 0} />
             ))}
           </View>
-        </FadeIn>
+        </Rise>
 
         {marked.feedback ? (
-          <FadeIn delay={90}>
+          <Rise delay={90}>
             <Text style={styles.feedback}>{marked.feedback}</Text>
-          </FadeIn>
+          </Rise>
         ) : null}
 
-        <FadeIn delay={110}>
-          <Pressable
+        <Rise delay={110}>
+          <PressScale
             onPress={onToggleModel}
             accessibilityRole="button"
             accessibilityState={{ expanded: showModel }}
-            style={({ pressed }) => [styles.card, styles.modelRow, pressed && styles.pressed]}
+            style={styles.modelRow}
           >
-            <Icon name="book" size={19} color={colors.ink} strokeWidth={1.8} />
-            <Text style={[styles.t, styles.flexText]}>Model answer</Text>
-            <Icon name={showModel ? 'chevronUp' : 'chevronDown'} size={18} color={colors.faint} strokeWidth={2} />
-          </Pressable>
+            <View style={styles.modelIcon}>
+              <Glyph name="doc" size={18} color={tint.iconInk} strokeWidth={1.9} />
+            </View>
+            <Text style={styles.modelLabel}>Model answer</Text>
+            <View style={{ transform: [{ rotate: showModel ? '90deg' : '0deg' }] }}>
+              <Glyph name="chevronRight" size={16} color={tint.rank} strokeWidth={2.2} />
+            </View>
+          </PressScale>
           {showModel ? (
-            <View style={[styles.card, styles.modelBody]}>
+            <View style={styles.modelBody}>
               <Text style={styles.modelText}>{question.modelAnswer || question.scheme.map((s) => s.point).join('. ')}</Text>
             </View>
           ) : null}
-        </FadeIn>
+        </Rise>
 
         {practical && question.viva ? (
-          <FadeIn delay={130}>
-            <View style={[styles.card, styles.vivaCard]}>
-              <Text style={styles.eyebrow}>Viva question</Text>
-              <View style={styles.row}>
-                <Text style={[styles.vivaQ, styles.flexText]}>{question.viva.question}</Text>
+          <Rise delay={130}>
+            <View style={styles.vivaCard}>
+              <Text style={styles.vivaLab}>Viva question</Text>
+              <View style={styles.vivaRow}>
+                <Text style={styles.vivaQ}>{question.viva.question}</Text>
                 <Pressable
                   onPress={onToggleViva}
                   accessibilityRole="button"
                   accessibilityLabel={showViva ? 'Hide the viva answer' : 'Show the viva answer'}
                   style={({ pressed }) => [styles.vivaBtn, pressed && styles.pressed]}
                 >
-                  <Text style={styles.snapText}>{showViva ? 'Hide' : 'Show'}</Text>
+                  <Text style={styles.vivaBtnText}>{showViva ? 'Hide' : 'Show'}</Text>
                 </Pressable>
               </View>
-              {showViva ? <Text style={styles.m}>{question.viva.answer}</Text> : null}
+              {showViva ? <Text style={styles.small}>{question.viva.answer}</Text> : null}
             </View>
-          </FadeIn>
+          </Rise>
         ) : null}
-        <View style={{ height: 96 + bottom }} />
       </ScrollView>
 
-      <View style={[styles.bottom, styles.bottomFloat, { paddingBottom: Math.max(bottom, 0) + 20 }]}>
-        <GradientButton label={isLast ? 'See my marks' : 'Next question'} onPress={onNext} style={styles.full} />
-      </View>
+      <BottomBar bottomInset={bottom}>
+        <PrimaryButton
+          label={isLast ? 'See my marks' : 'Next question'}
+          onPress={onNext}
+          trailing={<Glyph name="arrowRight" size={20} color="#FFFFFF" strokeWidth={2.4} />}
+          style={styles.flex}
+        />
+      </BottomBar>
     </View>
   );
 }
 
-/** One scheme point: tick, half, or cross, the point, and what was missing. */
-function PointRow({ point, step }: { point: MarkedAnswer['points'][number]; step: number | null }) {
+/** `.n-pt`: tick, half or cross, the point and what was missing, the marks it got. */
+function PointRow({ point, step, first }: { point: MarkedAnswer['points'][number]; step: number | null; first: boolean }) {
   const full = point.got >= point.marks;
   const none = point.got <= 0;
-  const color = full ? colors.mintText : none ? colors.redText : colors.yellowText;
-  const bg = full ? colors.mint : none ? colors.redSoft : colors.yellowSoft;
-  const gotLabel = full ? `+${formatMarks(point.got)}` : none ? '0' : `+${formatMarks(point.got)}`;
+  const mark = full ? colors.green : none ? colors.red : colors.amber;
+  const chipBg = full ? look.mintPale : none ? colors.redSoft : colors.yellowSoft;
+  const chipFg = full ? colors.mintText : none ? colors.redText : colors.yellowText;
+  const gotLabel = none ? '0' : `+${formatMarks(point.got)}`;
   return (
     <View
-      style={styles.pointRow}
+      style={[styles.pt, !first && styles.ptRule]}
       accessibilityRole="text"
       accessibilityLabel={`${point.point}. ${full ? 'Full marks' : none ? 'No marks' : 'Half marks'}, ${formatMarks(point.got)} of ${point.marks}`}
     >
-      <View style={[styles.mark, { backgroundColor: bg }]}>
+      <View style={[styles.ptMark, { backgroundColor: mark }]}>
         {step !== null && full ? (
-          <Text style={[styles.stepNo, { color }]}>{step}</Text>
+          <Text style={styles.ptStep}>{step}</Text>
+        ) : full ? (
+          <Glyph name="check" size={12} color="#FFFFFF" strokeWidth={3.2} />
+        ) : none ? (
+          <Glyph name="close" size={12} color="#FFFFFF" strokeWidth={3.2} />
         ) : (
-          <Icon name={full ? 'check' : none ? 'close' : 'minus'} size={14} color={color} strokeWidth={2.8} />
+          <Text style={styles.ptHalf}>½</Text>
         )}
       </View>
       <View style={styles.flexText}>
-        <Text style={styles.t}>{point.point}</Text>
-        {point.note ? <Text style={styles.m}>{point.note}</Text> : null}
+        <Text style={styles.ptText}>{point.point}</Text>
+        {point.note ? <Text style={styles.small}>{point.note}</Text> : null}
       </View>
-      <Text style={[styles.got, { color }]}>{gotLabel}</Text>
+      <View style={[styles.mk, { backgroundColor: chipBg }]}>
+        <Text style={[styles.mkText, { color: chipFg }]}>{gotLabel}</Text>
+      </View>
     </View>
   );
 }
 
+/** The marks of the whole paper, in the NQuizResult style. */
 function ResultView({
   quiz,
   results,
@@ -448,162 +452,153 @@ function ResultView({
   const percent = out > 0 ? Math.round((got / out) * 100) : 0;
   const t = tone(got, out);
   const missed = out - got;
+  const minutes = Math.max(1, Math.round(secondsUsed / 60));
 
   return (
     <View style={styles.flex}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 40) + 6 }]}>
-        <GlassButton onPress={onDone} label="Close">
-          <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
-        </GlassButton>
-      </View>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <FadeIn>
-          <Text style={styles.eyebrow}>{quiz.title} · written</Text>
-          <View style={[styles.scoreRow, { marginTop: 14 }]}>
-            <Text
-              style={[styles.score, { fontSize: 64, lineHeight: 64 }]}
-              accessibilityLabel={`${formatMarks(got)} out of ${out} marks`}
-            >
-              {formatMarks(got)}
-            </Text>
-            <Text style={styles.of}>/ {out}</Text>
-            <View style={[styles.pill, styles.scorePill, { backgroundColor: t.bg }]}>
-              <Text style={[styles.pillText, { color: t.fg }]}>{percent}%</Text>
-            </View>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={{ paddingBottom: 130 + insets.bottom }} showsVerticalScrollIndicator={false}>
+        <View style={[styles.hero, { paddingTop: insets.top + 20 }]}>
+          <View style={styles.rings} pointerEvents="none">
+            <Svg width={260} height={260} viewBox="0 0 260 260">
+              <Circle cx={130} cy={130} r={128} fill="#fff" opacity={0.07} />
+              <Circle cx={130} cy={130} r={78} fill="#fff" opacity={0.07} />
+            </Svg>
           </View>
-          <Text style={[styles.m, { marginTop: 6 }]}>
-            {quiz.questions.length} questions · {Math.max(1, Math.round(secondsUsed / 60))} min
-          </Text>
-        </FadeIn>
+          <Twinkle size={30} color={look.sun} style={[styles.tw, { right: 60, top: insets.top + 96 }]} />
+          <Twinkle size={14} color="#FFFFFF" delay={700} style={[styles.tw, { right: 114, top: insets.top + 160 }]} />
+          <View style={styles.heroTop}>
+            <CircleButton onPress={onDone} label="Close" glyph="close" tone="onColor" />
+            <Text style={styles.heroTitle} numberOfLines={1}>
+              {quiz.title}
+            </Text>
+            <View style={styles.spacer} />
+          </View>
+          <Rise>
+            <View style={styles.heroScore} accessible accessibilityLabel={`${formatMarks(got)} out of ${out} marks`}>
+              <Text style={styles.heroBig}>{formatMarks(got)}</Text>
+              <Text style={styles.heroOf}>/{out}</Text>
+            </View>
+          </Rise>
+          <View style={styles.heroChips}>
+            <Chip label={t.word} bg="#FFFFFF" fg={look.navy} />
+            <Chip label={`${percent}%`} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" />
+            <Chip label={`${minutes} min`} bg="rgba(255,255,255,0.18)" fg="#FFFFFF" />
+          </View>
+        </View>
 
-        <FadeIn delay={60}>
-          <View style={styles.card} accessibilityRole="list" accessibilityLabel="Your marks">
-            {quiz.questions.map((q, i) => {
-              const r = results[i];
-              const rt = r ? tone(r.total, r.outOf) : { bg: 'rgba(21,21,26,0.05)', fg: colors.muted };
-              return (
-                <View key={i}>
-                  {i > 0 ? <View style={[styles.hair, { marginLeft: 64 }]} /> : null}
-                  <View style={styles.resultRow} accessibilityRole="text">
-                    <View style={[styles.pill, styles.kindPill]}>
+        <View style={styles.sheet}>
+          <Rise delay={100}>
+            <View style={styles.lab}>
+              <Text style={styles.labText}>Your answers</Text>
+              {missed > 0 ? <Text style={styles.labText}>{formatMarks(missed)} marks missed</Text> : null}
+            </View>
+            <View style={styles.points} accessibilityRole="list" accessibilityLabel="Your marks">
+              {quiz.questions.map((q, i) => {
+                const r = results[i];
+                const rt = r ? tone(r.total, r.outOf) : { bg: 'rgba(21,21,26,0.05)', fg: colors.muted };
+                return (
+                  <View key={i} style={[styles.resultRow, i > 0 && styles.ptRule]} accessibilityRole="text">
+                    <View style={styles.kindTile}>
                       {q.kind === 'practical' ? (
-                        <Icon name="flask" size={13} color={colors.muted} strokeWidth={2} />
+                        <Icon name="flask" size={15} color={look.blushInk} strokeWidth={2} />
                       ) : (
-                        <Text style={[styles.pillText, { color: colors.muted }]}>{q.marks}</Text>
+                        <Text style={styles.kindText}>{q.marks}</Text>
                       )}
                     </View>
-                    <Text style={[styles.t, styles.flexText]} numberOfLines={2}>
+                    <Text style={styles.resultPrompt} numberOfLines={2}>
                       {q.prompt}
                     </Text>
-                    <View style={[styles.pill, { backgroundColor: rt.bg }]}>
-                      <Text style={[styles.pillText, { color: rt.fg }]}>
-                        {r ? `${formatMarks(r.total)} / ${r.outOf}` : 'Skipped'}
+                    <View style={[styles.mk, { backgroundColor: rt.bg }]}>
+                      <Text style={[styles.mkText, { color: rt.fg }]}>
+                        {r ? `${formatMarks(r.total)}/${r.outOf}` : 'Skipped'}
                       </Text>
                     </View>
                   </View>
-                </View>
-              );
-            })}
-          </View>
-          {missed > 0 ? (
-            <Text style={[styles.m, styles.missed]}>{formatMarks(missed)} marks missed</Text>
-          ) : null}
-        </FadeIn>
-
-        {error ? (
-          <View style={styles.errorBox} accessibilityRole="alert">
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null}
-        <View style={{ height: 150 + insets.bottom }} />
+                );
+              })}
+            </View>
+          </Rise>
+          {error ? <ErrorNote text={error} style={styles.errorGap} /> : null}
+        </View>
       </ScrollView>
 
-      <View style={[styles.bottom, styles.bottomFloat, { paddingBottom: Math.max(insets.bottom, 0) + 20 }]}>
+      <BottomBar bottomInset={insets.bottom}>
         {missed > 0 ? (
-          <GradientButton
-            label="Practise what I missed"
-            onPress={onPractise}
-            loading={practising}
-            style={styles.full}
-          />
-        ) : null}
-        <SecondaryButton label="Done" onPress={onDone} style={styles.full} />
-      </View>
+          <>
+            <SoftButton label="Done" onPress={onDone} />
+            <PrimaryButton
+              label="Practise what I missed"
+              onPress={onPractise}
+              loading={practising}
+              style={styles.flex}
+            />
+          </>
+        ) : (
+          <PrimaryButton label="Done" onPress={onDone} style={styles.flex} />
+        )}
+      </BottomBar>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  full: { alignSelf: 'stretch' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
-  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 4, backgroundColor: colors.purple },
-  timer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 32,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    backgroundColor: 'rgba(21,21,26,0.05)',
-  },
-  timerText: {
-    fontFamily: type.badge.fontFamily,
-    fontSize: 14,
-    lineHeight: 18,
-    color: colors.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  body: { paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24, gap: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  eyebrow: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  pill: { height: 24, paddingHorizontal: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  pillText: { fontFamily: type.badge.fontFamily, fontSize: 12, lineHeight: 16 },
-  prompt: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.6,
-    color: colors.ink,
-  },
-  t: { fontFamily: type.taskTitle.fontFamily, fontSize: 15, lineHeight: 21, color: colors.ink },
-  m: { fontFamily: type.caption.fontFamily, fontSize: 13, lineHeight: 18, color: colors.muted },
   flexText: { flex: 1, minWidth: 0, gap: 2 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.06)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.06,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+  pressed: { opacity: 0.6 },
+  topb: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20 },
+  body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 16 },
+  chips: { flexDirection: 'row', gap: 8 },
+  prompt: {
+    marginTop: 14,
+    fontFamily: font.semiBold,
+    fontSize: 22,
+    lineHeight: 30,
+    letterSpacing: -0.3,
+    color: colors.ink,
   },
-  hair: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 54 },
-  answerCard: { padding: 16, paddingBottom: 6, gap: 10, minHeight: 230, marginTop: 4 },
+  answerCard: {
+    ...card,
+    marginTop: 18,
+    minHeight: 300,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
   answer: {
     flex: 1,
-    minHeight: 160,
-    fontFamily: type.body.fontFamily,
-    fontSize: 16,
-    lineHeight: 24,
+    minHeight: 220,
+    fontFamily: font.regular,
+    fontSize: 15.5,
+    lineHeight: 25,
     color: colors.ink,
     padding: 0,
   },
-  answerFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  snap: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
-  snapText: { fontFamily: type.button.fontFamily, fontSize: 14, lineHeight: 20, color: colors.purple },
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 160 },
-  photo: { width: 84, height: 112, borderRadius: 10, backgroundColor: colors.surfaceMuted },
+  // `.f-line`: a dashed rule over the card's foot.
+  dashes: {
+    marginTop: 10,
+    height: 1,
+    flexDirection: 'row',
+    gap: 6,
+    overflow: 'hidden',
+  },
+  dash: {
+    width: 6,
+    height: 1,
+    backgroundColor: '#D9D5E3',
+  },
+  answerFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+  },
+  footHint: { fontFamily: font.semiBold, fontSize: 12.5, lineHeight: 17, color: look.blushInk },
+  footCount: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 17, color: look.soft },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 220 },
+  photo: { width: 84, height: 112, borderRadius: 12, backgroundColor: colors.surfaceMuted },
+  photoTitle: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
+  small: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted },
   removeBtn: {
     width: 32,
     height: 32,
@@ -612,37 +607,131 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bottom: { paddingHorizontal: 20, paddingTop: 12, alignItems: 'center', gap: 4 },
-  bottomFloat: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 10 },
-  skip: { height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  skipText: { fontFamily: type.taskTitle.fontFamily, fontSize: 14, color: colors.muted },
-  pressed: { opacity: 0.6 },
-  errorBox: { padding: 14, borderRadius: 16, backgroundColor: colors.redSoft },
-  errorText: { fontFamily: type.caption.fontFamily, fontSize: 14, lineHeight: 20, color: colors.redText },
-  scoreRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 10 },
+  snap: {
+    marginTop: 12,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.1)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  snapText: { fontFamily: font.semiBold, fontSize: 14.5, lineHeight: 20, color: colors.ink },
+  errorGap: { marginTop: 14 },
+  // NMarked
+  markedBody: { paddingHorizontal: 20, paddingTop: 16 },
+  scoreRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  scoreNums: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   score: {
-    fontFamily: type.hero.fontFamily,
-    fontSize: 56,
-    lineHeight: 56,
-    letterSpacing: -1.5,
+    fontFamily: font.display,
+    fontSize: 64,
+    lineHeight: 68,
+    letterSpacing: -2.5,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
-  of: { fontFamily: type.pageTitle.fontFamily, fontSize: 20, lineHeight: 26, color: colors.muted, marginBottom: 4 },
-  scorePill: { marginLeft: 'auto', marginBottom: 8 },
-  qEcho: { fontFamily: type.subtitle.fontFamily, fontSize: 14, lineHeight: 20, color: colors.muted },
-  pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-  mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
-  stepNo: { fontFamily: type.badge.fontFamily, fontSize: 12, lineHeight: 16 },
-  got: { fontFamily: type.badge.fontFamily, fontSize: 14, lineHeight: 21, fontVariant: ['tabular-nums'] },
-  feedback: { fontFamily: type.subtitle.fontFamily, fontSize: 14, lineHeight: 20, color: colors.ink, paddingHorizontal: 4 },
-  modelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, paddingHorizontal: 16 },
-  modelBody: { padding: 16, marginTop: 8 },
-  modelText: { fontFamily: type.body.fontFamily, fontSize: 15, lineHeight: 22, color: colors.ink },
-  vivaCard: { padding: 14, paddingHorizontal: 16, gap: 6 },
-  vivaQ: { fontFamily: type.taskTitle.fontFamily, fontSize: 15, lineHeight: 21, color: colors.ink },
+  of: { fontFamily: font.display, fontSize: 26, lineHeight: 30, color: look.soft },
+  scoreChip: { marginBottom: 8 },
+  qEcho: { marginTop: 10, fontFamily: font.semiBold, fontSize: 16, lineHeight: 23, color: colors.ink },
+  points: { ...card, marginTop: 14, overflow: 'hidden' },
+  pt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  ptRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: look.hairline },
+  ptMark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  ptStep: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, color: '#FFFFFF' },
+  ptHalf: { fontFamily: font.bold, fontSize: 13, lineHeight: 17, color: '#FFFFFF' },
+  ptText: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
+  mk: {
+    minWidth: 44,
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mkText: { fontFamily: font.bold, fontSize: 12.5, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  feedback: { marginTop: 12, paddingHorizontal: 4, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
+  modelRow: {
+    ...card,
+    marginTop: 12,
+    minHeight: 60,
+    borderRadius: 20,
+    paddingLeft: 12,
+    paddingRight: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modelIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: look.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modelLabel: { flex: 1, fontFamily: font.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  modelBody: { ...card, borderRadius: 20, marginTop: 8, padding: 16 },
+  modelText: { fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: colors.ink },
+  vivaCard: { ...card, borderRadius: 20, marginTop: 12, paddingVertical: 14, paddingHorizontal: 16, gap: 6 },
+  vivaLab: { fontFamily: font.semiBold, fontSize: 13, lineHeight: 17, color: colors.muted },
+  vivaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vivaQ: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   vivaBtn: { height: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
-  kindPill: { width: 36, paddingHorizontal: 0, justifyContent: 'center', backgroundColor: 'rgba(21,21,26,0.05)' },
-  missed: { paddingHorizontal: 4, marginTop: 10 },
+  vivaBtnText: { fontFamily: font.semiBold, fontSize: 14, lineHeight: 19, color: colors.purple },
+  // Result (NQuizResult style)
+  hero: { backgroundColor: look.periwinkle, paddingHorizontal: 20, paddingBottom: 62, overflow: 'hidden' },
+  rings: { position: 'absolute', right: -90, top: -90 },
+  tw: { position: 'absolute' },
+  heroTop: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: font.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#FFFFFF',
+  },
+  spacer: { width: 44 },
+  heroScore: { marginTop: 14, flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  heroBig: {
+    fontFamily: font.display,
+    fontSize: 92,
+    lineHeight: 96,
+    letterSpacing: -4,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
+  heroOf: { fontFamily: font.display, fontSize: 34, lineHeight: 40, color: 'rgba(255,255,255,0.7)' },
+  heroChips: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheet: {
+    marginTop: -34,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingTop: 20,
+    paddingHorizontal: 20,
+  },
+  lab: { marginHorizontal: 2, flexDirection: 'row', justifyContent: 'space-between' },
+  labText: { fontFamily: font.semiBold, fontSize: 13, lineHeight: 17, color: colors.muted },
+  resultRow: {
+    minHeight: 64,
+    paddingVertical: 12,
+    paddingLeft: 12,
+    paddingRight: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  kindTile: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: look.blush,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kindText: { fontFamily: font.display, fontSize: 16, lineHeight: 20, color: look.blushInk },
+  resultPrompt: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
 });

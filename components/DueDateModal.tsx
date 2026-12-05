@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Icon } from './Icon';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { DialogButtons, DialogFrame, DialogTitle } from './settings/DialogFrame';
+import { font } from './settings/parts';
 import { useProject } from '../state/ProjectRepository';
-import { colors, radius, type } from '../theme';
+import { colors, look } from '../theme';
 
 type Props = {
   visible: boolean;
@@ -33,7 +34,8 @@ function toIso(year: string, month: string, day: string): string {
  * Plain numeric fields rather than a calendar picker — no date-picker
  * dependency exists in this app yet, and the underlying storage format
  * (YYYY-MM-DD) is exactly what this collects, so there's no translation
- * layer to get wrong either.
+ * layer to get wrong either. Day, month, year in the order people in India
+ * write a date.
  */
 export function DueDateModal({ visible, onClose }: Props) {
   const { project, updateDueDate } = useProject();
@@ -58,171 +60,98 @@ export function DueDateModal({ visible, onClose }: Props) {
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.header}>
-            <Text style={type.projectTitle}>Change due date</Text>
-            <Pressable style={styles.closeButton} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-              <Icon name="close" size={14} color={colors.ink} strokeWidth={2.2} />
-            </Pressable>
-          </View>
-          <Text style={[type.caption, styles.muted]}>
-            The Timeline and Workload suggestions recompute from this date.
-          </Text>
+    <DialogFrame visible={visible} onClose={onClose}>
+      <DialogTitle>Change due date</DialogTitle>
 
-          <View style={styles.dateRow}>
-            <Field label="Year">
-              <TextInput
-                value={year}
-                onChangeText={(v) => setYear(v.replace(/\D/g, '').slice(0, 4))}
-                keyboardType="number-pad"
-                maxLength={4}
-                style={styles.input}
-              />
-            </Field>
-            <Field label="Month">
-              <TextInput
-                value={month}
-                onChangeText={(v) => setMonth(v.replace(/\D/g, '').slice(0, 2))}
-                keyboardType="number-pad"
-                maxLength={2}
-                style={styles.input}
-              />
-            </Field>
-            <Field label="Day">
-              <TextInput
-                value={day}
-                onChangeText={(v) => setDay(v.replace(/\D/g, '').slice(0, 2))}
-                keyboardType="number-pad"
-                maxLength={2}
-                style={styles.input}
-              />
-            </Field>
-          </View>
+      <View style={styles.dateRow}>
+        <Field label="Day">
+          <TextInput
+            value={day}
+            onChangeText={(v) => setDay(v.replace(/\D/g, '').slice(0, 2))}
+            keyboardType="number-pad"
+            maxLength={2}
+            selectionColor={colors.purple}
+            accessibilityLabel="Day"
+            style={styles.input}
+          />
+        </Field>
+        <Field label="Month">
+          <TextInput
+            value={month}
+            onChangeText={(v) => setMonth(v.replace(/\D/g, '').slice(0, 2))}
+            keyboardType="number-pad"
+            maxLength={2}
+            selectionColor={colors.purple}
+            accessibilityLabel="Month"
+            style={styles.input}
+          />
+        </Field>
+        <Field label="Year" wide>
+          <TextInput
+            value={year}
+            onChangeText={(v) => setYear(v.replace(/\D/g, '').slice(0, 4))}
+            keyboardType="number-pad"
+            maxLength={4}
+            selectionColor={colors.purple}
+            accessibilityLabel="Year"
+            style={styles.input}
+          />
+        </Field>
+      </View>
 
-          {!valid && (year || month || day) ? (
-            <Text style={[type.caption, styles.errorText]}>That's not a real date.</Text>
-          ) : null}
+      {!valid && (year || month || day) ? <Text style={styles.errorText}>That's not a real date.</Text> : null}
 
-          <View style={styles.row}>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.button, styles.cancel, pressed && styles.pressed]}
-            >
-              <Text style={[type.button, styles.ink]}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              onPress={save}
-              disabled={!valid}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.button, styles.confirm, !valid && styles.confirmDisabled, pressed && styles.pressed]}
-            >
-              <Text style={[type.button, styles.onInk]}>Save</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <DialogButtons cancelLabel="Cancel" confirmLabel="Save" onCancel={onClose} onConfirm={save} confirmDisabled={!valid} />
+    </DialogFrame>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <View style={styles.field}>
-      <Text style={[type.metadata, styles.muted]}>{label}</Text>
+    <View style={[styles.field, wide && styles.fieldWide]}>
+      <Text style={styles.label}>{label}</Text>
       {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(17,15,26,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: 20,
-    gap: 6,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ink: {
-    color: colors.ink,
-  },
-  onInk: {
-    color: colors.onInk,
-  },
-  muted: {
-    color: colors.muted,
-  },
-  errorText: {
-    color: colors.redText,
-    marginTop: 4,
-  },
   dateRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 14,
+    marginTop: 10,
   },
   field: {
     flex: 1,
     gap: 6,
   },
+  fieldWide: {
+    flex: 1.4,
+  },
+  label: {
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.muted,
+    paddingLeft: 4,
+  },
+  // The soft field (#F1EFF5, radius 16) the new look uses for every input.
   input: {
-    height: 48,
-    borderRadius: 14,
+    height: 52,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    backgroundColor: colors.bg,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    backgroundColor: look.field,
     color: colors.ink,
-    fontFamily: type.body.fontFamily,
-    fontSize: type.body.fontSize,
+    fontFamily: font.medium,
+    fontSize: 17,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-  },
-  button: {
-    flex: 1,
-    height: 46,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-  cancel: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  confirm: {
-    backgroundColor: colors.purple,
-  },
-  confirmDisabled: {
-    opacity: 0.5,
+  errorText: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.redText,
+    marginTop: 2,
   },
 });

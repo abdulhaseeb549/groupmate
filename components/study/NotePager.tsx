@@ -3,8 +3,8 @@ import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } fro
 import { fadeLayer, shadowRoom } from '../fadeLayer';
 import { Icon } from '../Icon';
 import { NotePage } from '../../state/studyQuiz';
-import { LinearGradient } from 'expo-linear-gradient';
-import { colors, gradients, radius, type } from '../../theme';
+import { colors, look, radius, type } from '../../theme';
+import { font, Glyph, PrimaryButton, SoftButton } from './ui';
 
 const ROOM = shadowRoom();
 
@@ -18,6 +18,8 @@ type Props = {
   onOpen?: () => void;
   /** Tells the parent which card is showing (the reader's "2 / 6"). */
   onIndexChange?: (index: number) => void;
+  /** Full reader: "Done" on the last card. */
+  onDone?: () => void;
 };
 
 // How far a card slides when it leaves or arrives, and how far a finger has
@@ -34,7 +36,7 @@ const SWIPE = 40;
  * draw. Swipe or tap an arrow; the card slides and fades out, the next one
  * slides in from the other side. Native driver throughout.
  */
-export function NotePager({ pages, compact = false, full = false, onOpen, onIndexChange }: Props) {
+export function NotePager({ pages, compact = false, full = false, onOpen, onIndexChange, onDone }: Props) {
   const [index, setIndex] = useState(0);
   const indexRef = useRef(0);
   indexRef.current = index;
@@ -112,52 +114,53 @@ export function NotePager({ pages, compact = false, full = false, onOpen, onInde
   );
 
   if (full) {
+    // Board FNotes: a butter card on two tilted ones, the card's number big,
+    // its heading in the display face; Previous / Next in the thumb zone.
     return (
       <View style={styles.fullOuter}>
         <View style={styles.fullStage}>
-          {/* Neighbours sit back at the sides: there is one before / after. */}
-          {index > 0 ? <View pointerEvents="none" style={[styles.card, styles.side, styles.sideLeft]} /> : null}
-          {hasMore ? <View pointerEvents="none" style={[styles.card, styles.side, styles.sideRight]} /> : null}
+          <View pointerEvents="none" style={[styles.backer, styles.backerFar]} />
+          <View pointerEvents="none" style={[styles.backer, styles.backerNear]} />
           {/* The fade lives on a wrapper, never on the card: Android would show the card's shadow through it as a grey box. */}
           <Animated.View
             {...pan.panHandlers}
             {...fadeLayer}
             style={[styles.flex, ROOM, { opacity: fade, transform: [{ translateX: shift }] }]}
           >
-            <View style={[styles.card, styles.frontFull]}>{cardBody}</View>
+            <View style={styles.butter}>
+              <View style={styles.butterTop}>
+                <Text style={styles.butterNum}>{String(index + 1).padStart(2, '0')}</Text>
+                {page.eyebrow ? (
+                  <View style={styles.butterChip}>
+                    <Glyph name="book" size={13} color={look.butterInk} strokeWidth={2} />
+                    <Text style={styles.butterChipText} numberOfLines={1}>
+                      {page.eyebrow}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.butterHeading} numberOfLines={4}>
+                {page.heading}
+              </Text>
+              <View style={styles.butterPoints}>
+                {page.points.map((point, p) => (
+                  <View key={p} style={styles.pointRowFull}>
+                    <View style={styles.butterBullet} />
+                    <Text style={styles.butterPoint}>{point}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
           </Animated.View>
         </View>
-        <View style={styles.footer}>
-          <View
-            style={styles.progress}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={'Card ' + (index + 1) + ' of ' + pages.length}
-          >
-            {pages.map((_, i) => (
-              <View key={i} style={[styles.seglet, i < index && styles.segletPast, i === index && styles.segletNow]} />
-            ))}
-          </View>
-          <Pressable
-            onPress={() => go(-1)}
-            disabled={index === 0}
-            accessibilityRole="button"
-            accessibilityLabel="Previous pointer"
-            style={({ pressed }) => [styles.bigArrow, styles.bigPrev, (pressed || index === 0) && styles.dimmed]}
-          >
-            <Icon name="chevronLeft" size={20} color={colors.ink} strokeWidth={2.2} />
-          </Pressable>
-          <Pressable
-            onPress={() => go(1)}
-            disabled={!hasMore}
-            accessibilityRole="button"
-            accessibilityLabel="Next pointer"
-            style={({ pressed }) => [styles.bigNextShadow, pressed && hasMore && styles.pressedLift, !hasMore && styles.dimmed, !hasMore && styles.flat]}
-          >
-            <LinearGradient colors={gradients.purpleDeep} style={styles.bigArrow}>
-              <Icon name="chevronRight" size={20} color="#FFFFFF" strokeWidth={2.2} />
-            </LinearGradient>
-          </Pressable>
+        <View style={styles.fullActions}>
+          <SoftButton label="Previous" onPress={() => go(-1)} disabled={index === 0} />
+          <PrimaryButton
+            label={hasMore ? 'Next' : 'Done'}
+            onPress={() => (hasMore ? go(1) : onDone?.())}
+            trailing={hasMore ? <Glyph name="arrowRight" size={20} color="#FFFFFF" strokeWidth={2.4} /> : null}
+            style={styles.flex}
+          />
         </View>
       </View>
     );
@@ -448,6 +451,93 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  fullActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  backer: {
+    position: 'absolute',
+    borderRadius: 30,
+  },
+  backerFar: {
+    left: 22,
+    right: 22,
+    top: 18,
+    bottom: -14,
+    backgroundColor: '#F6E3A8',
+    transform: [{ rotate: '2.5deg' }],
+  },
+  backerNear: {
+    left: 10,
+    right: 10,
+    top: 8,
+    bottom: -6,
+    backgroundColor: '#FAE7B0',
+    transform: [{ rotate: '-1.5deg' }],
+  },
+  butter: {
+    flex: 1,
+    borderRadius: 30,
+    backgroundColor: look.butter,
+    padding: 22,
+    boxShadow: '0 18px 34px rgba(154,100,0,0.16)',
+  },
+  butterTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  butterNum: {
+    fontFamily: font.display,
+    fontSize: 44,
+    lineHeight: 46,
+    letterSpacing: -1.5,
+    color: '#E0A400',
+  },
+  butterChip: {
+    flexShrink: 1,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  butterChipText: {
+    flexShrink: 1,
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: look.butterInk,
+  },
+  butterHeading: {
+    marginTop: 14,
+    fontFamily: font.display,
+    fontSize: 30,
+    lineHeight: 33,
+    letterSpacing: -0.8,
+    color: '#3A2C00',
+  },
+  butterPoints: {
+    marginTop: 18,
+    gap: 12,
+  },
+  butterBullet: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E0A400',
+    marginTop: 8,
+  },
+  butterPoint: {
+    flex: 1,
+    fontFamily: font.medium,
+    fontSize: 16,
+    lineHeight: 23,
+    color: '#3A2C00',
   },
   arrowPressed: {
     transform: [{ scale: 0.94 }],

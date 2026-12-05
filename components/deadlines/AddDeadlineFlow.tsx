@@ -1,24 +1,29 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientButton } from '../GradientButton';
-import { Icon, IconName } from '../Icon';
-import { Sheet } from '../Sheet';
+import { KeyboardAvoider } from '../KeyboardAvoider';
+import { PressScale, Rise, useReduceMotion } from '../home/homeMotion';
+import { Glyph, GlyphName, Sparkle } from '../settings/glyphs';
+import { PageModal } from '../settings/PageModal';
+import { font, PageTitle, TopBar } from '../settings/parts';
 import { DeadlineReview } from './DeadlineReview';
 import { blankDraft, DeadlineSource, DraftDeadline, parseDeadlines } from '../../state/deadlines';
 import { useNavigation } from '../../state/NavigationProvider';
 import { getDeadlinePhoto } from '../../utils/deadlinePhoto';
-import { colors, type } from '../../theme';
+import { colors, look } from '../../theme';
 
 type Step = 'menu' | 'paste' | 'type' | 'reading' | 'review' | 'closed';
 
 /**
- * "+" → Add a deadline (board PAddDeadline) → paste / photo / screenshot /
- * type → AI reads it → review (board PReviewDeadlines) → save.
+ * "+" → Add a deadline (board NAddDeadline) → paste / photo / screenshot /
+ * type → AI reads it (parse-deadline) → Found N deadlines (board
+ * NReviewDeadlines) → save.
  *
  * Mounted once at the app shell and opened through NavigationProvider, so
  * the "+" menu on any tab, and later the Android share sheet, can start it.
+ * One whole-screen page; each step fades up in place.
  */
 export function AddDeadlineFlow() {
   const { addDeadlineOpen, closeAddDeadline } = useNavigation();
@@ -28,6 +33,10 @@ export function AddDeadlineFlow() {
   const [drafts, setDrafts] = useState<DraftDeadline[]>([]);
   const [source, setSource] = useState<DeadlineSource>('pasted');
   const [sourceText, setSourceText] = useState<string | null>(null);
+
+  // While the page fades out after closing, keep showing the step it closed on.
+  const shown = useRef<Exclude<Step, 'closed'>>('menu');
+  if (step !== 'closed') shown.current = step;
 
   useEffect(() => {
     if (addDeadlineOpen) {
@@ -90,46 +99,67 @@ export function AddDeadlineFlow() {
     await read({ image: photo }, 'menu');
   }
 
-  const sheetOpen = step === 'menu' || step === 'paste' || step === 'type' || step === 'reading';
+  function backToInput() {
+    setStep(source === 'photo' ? 'menu' : source === 'typed' ? 'type' : 'paste');
+  }
+
+  /** Android back: one step at a time, closing from the first page. */
+  function goBack() {
+    if (step === 'menu') close();
+    else if (step === 'paste' || step === 'type') {
+      setError(null);
+      setStep('menu');
+    } else if (step === 'review') backToInput();
+    // While reading, back does nothing: the answer is on its way.
+  }
+
+  const current = shown.current;
 
   return (
-    <>
-      <Sheet visible={addDeadlineOpen && sheetOpen} onClose={close}>
-        {step === 'menu' ? (
-          <MenuBody onClose={close} onPaste={openPaste} onType={openType} onPhoto={fromPhoto} error={error} />
-        ) : step === 'reading' ? (
-          <Reading />
-        ) : (
-          <TextBody
-            typed={step === 'type'}
-            text={text}
-            onChange={setText}
-            error={error}
-            onBack={() => {
-              setError(null);
-              setStep('menu');
-            }}
-            onSubmit={() => read({ text: text.trim() }, step)}
-          />
-        )}
-      </Sheet>
-
-      <DeadlineReview
-        visible={addDeadlineOpen && step === 'review'}
-        drafts={drafts}
-        onChange={setDrafts}
-        source={source}
-        sourceText={sourceText}
-        onBack={() => setStep(source === 'photo' ? 'menu' : source === 'typed' ? 'type' : 'paste')}
-        onSaved={close}
-      />
-    </>
+    <PageModal visible={addDeadlineOpen && step !== 'closed'} onRequestClose={goBack}>
+      {current === 'review' ? (
+        <DeadlineReview
+          drafts={drafts}
+          onChange={setDrafts}
+          source={source}
+          sourceText={sourceText}
+          onBack={backToInput}
+          onSaved={close}
+        />
+      ) : current === 'reading' ? (
+        <Reading />
+      ) : current === 'menu' ? (
+        <Menu onClose={close} onPaste={openPaste} onType={openType} onPhoto={fromPhoto} error={error} />
+      ) : (
+        <TextStep
+          key={current}
+          typed={current === 'type'}
+          text={text}
+          onChange={setText}
+          error={error}
+          onBack={() => {
+            setError(null);
+            setStep('menu');
+          }}
+          onSubmit={() => read({ text: text.trim() }, current)}
+        />
+      )}
+    </PageModal>
   );
 }
 
-type Option = { icon: IconName; bg: string; stroke: string; title: string; sub: string; onPress: () => void };
+type Tile = {
+  glyph: GlyphName;
+  bg: string;
+  ink: string;
+  title: string;
+  sub: string;
+  onPress: () => void;
+  /** The white "Type it" tile carries a shadow and a grey icon box. */
+  plain?: boolean;
+};
 
-function MenuBody({
+function Menu({
   onClose,
   onPaste,
   onType,
@@ -143,49 +173,70 @@ function MenuBody({
   error: string | null;
 }) {
   const insets = useSafeAreaInsets();
-  const options: Option[] = [
-    { icon: 'clipboard', bg: colors.purpleSoft, stroke: colors.purple, title: 'Paste a message', sub: 'WhatsApp, email, Classroom', onPress: onPaste },
-    { icon: 'camera', bg: colors.yellowSoft, stroke: colors.yellowText, title: 'Take a photo', sub: 'Notice board or whiteboard', onPress: () => onPhoto('camera') },
-    { icon: 'image', bg: colors.mint, stroke: colors.mintText, title: 'Choose a screenshot', sub: 'From your gallery', onPress: () => onPhoto('gallery') },
-    { icon: 'edit', bg: 'rgba(21,21,26,0.05)', stroke: colors.muted, title: 'Type it', sub: 'Name, subject, date', onPress: onType },
+  const tiles: Tile[] = [
+    { glyph: 'paste', bg: look.lavender, ink: look.lavenderInk, title: 'Paste', sub: 'WhatsApp, email', onPress: onPaste },
+    { glyph: 'camera', bg: look.butter, ink: look.butterInk, title: 'Photo', sub: 'Notice board', onPress: () => onPhoto('camera') },
+    { glyph: 'picture', bg: look.mintPale, ink: look.mintInk, title: 'Screenshot', sub: 'From gallery', onPress: () => onPhoto('gallery') },
+    { glyph: 'typeT', bg: '#FFFFFF', ink: colors.ink, title: 'Type it', sub: 'Name and date', onPress: onType, plain: true },
   ];
+
   return (
-    <View style={{ paddingBottom: Math.max(insets.bottom, 0) + 34 }}>
-      <Header title="Add a deadline" sub="We pick out the dates." onClose={onClose} />
-      <View style={styles.options}>
-        {options.map((o, i) => (
-          <View key={o.title}>
-            {i > 0 ? <View style={styles.hair} /> : null}
-            <Pressable
-              onPress={o.onPress}
+    <ScrollView
+      contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <TopBar glyph="close" label="Close" onBack={onClose} />
+      <Rise>
+        <PageTitle style={styles.titleGap}>Add a deadline</PageTitle>
+        <Text style={styles.sub}>Any message or photo. The dates get picked out.</Text>
+
+        <View style={styles.grid}>
+          {tiles.map((t) => (
+            <PressScale
+              key={t.title}
+              onPress={t.onPress}
               accessibilityRole="button"
-              accessibilityLabel={`${o.title}. ${o.sub}`}
-              style={({ pressed }) => [styles.opt, pressed && styles.optPressed]}
+              accessibilityLabel={`${t.title}. ${t.sub}`}
+              containerStyle={styles.tileCell}
+              style={[styles.tile, { backgroundColor: t.bg }, t.plain && styles.tilePlain]}
             >
-              <View style={[styles.tile, { backgroundColor: o.bg }]}>
-                <Icon name={o.icon} size={20} color={o.stroke} strokeWidth={1.8} />
+              <View style={[styles.tileIcon, t.plain && styles.tileIconPlain]}>
+                <Glyph name={t.glyph} size={21.12} color={t.ink} />
               </View>
-              <View style={styles.optText}>
-                <Text style={styles.optTitle}>{o.title}</Text>
-                <Text style={styles.m}>{o.sub}</Text>
+              <View style={styles.tileWords}>
+                <Text style={[styles.tileTitle, { color: t.ink }]}>{t.title}</Text>
+                <Text style={[styles.tileSub, { color: t.ink }]}>{t.sub}</Text>
               </View>
-              <Icon name="chevronRight" size={18} color={colors.faint} strokeWidth={2} />
-            </Pressable>
+            </PressScale>
+          ))}
+        </View>
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <View style={styles.tip} accessible accessibilityLabel="Faster, from WhatsApp: hold the message, Share, GroupMate">
+          <Text style={styles.tipEyebrow}>FASTER, FROM WHATSAPP</Text>
+          <View style={styles.tipRow}>
+            <TipChip label="Hold the message" />
+            <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
+            <TipChip label="Share" />
+            <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
+            <TipChip label="GroupMate" />
           </View>
-        ))}
-      </View>
-      {error ? <Text style={[styles.m, styles.error]}>{error}</Text> : null}
-      <View style={styles.tip}>
-        <Icon name="share" size={18} color={colors.purple} strokeWidth={1.9} />
-        <Text style={styles.tipText}>
-          In WhatsApp: hold the message, <Text style={styles.b}>Share</Text>, then <Text style={styles.b}>GroupMate</Text>.
-        </Text>
-      </View>
+        </View>
+      </Rise>
+    </ScrollView>
+  );
+}
+
+function TipChip({ label }: { label: string }) {
+  return (
+    <View style={styles.tipChip}>
+      <Text style={styles.tipChipText}>{label}</Text>
     </View>
   );
 }
 
-function TextBody({
+function TextStep({
   typed,
   text,
   onChange,
@@ -201,190 +252,229 @@ function TextBody({
   onSubmit: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [focused, setFocused] = useState(false);
   const ready = text.trim().length >= 3;
   return (
-    <View style={{ paddingBottom: Math.max(insets.bottom, 0) + 24 }}>
-      <Header
-        title={typed ? 'Type it' : 'Paste a message'}
-        sub={typed ? 'Say it how you would to a friend.' : 'We pick out the dates.'}
-        onBack={onBack}
-      />
-      <View style={styles.body}>
-        <TextInput
-          value={text}
-          onChangeText={onChange}
-          multiline
-          autoFocus={typed || text.length === 0}
-          placeholder={typed ? 'DBMS assignment 3, Friday 5 pm' : 'Paste the message here'}
-          placeholderTextColor={colors.faint}
-          style={styles.input}
-          textAlignVertical="top"
-          maxLength={4000}
-          accessibilityLabel={typed ? 'Deadline' : 'Message'}
-        />
-        {error ? <Text style={[styles.m, styles.errorInline]}>{error}</Text> : null}
-        <GradientButton label="Find the dates" onPress={onSubmit} disabled={!ready} />
-      </View>
-    </View>
+    <KeyboardAvoider style={styles.flex}>
+      <ScrollView
+        contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <TopBar onBack={onBack} />
+        <Rise>
+          <PageTitle style={styles.titleGap}>{typed ? 'Type it' : 'Paste a message'}</PageTitle>
+          <TextInput
+            value={text}
+            onChangeText={onChange}
+            multiline
+            autoFocus={typed || text.length === 0}
+            placeholder={typed ? 'DBMS assignment 3, Friday 5 pm' : 'Paste the message here'}
+            placeholderTextColor={look.soft}
+            selectionColor={colors.purple}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={[styles.area, focused && styles.areaFocus]}
+            textAlignVertical="top"
+            maxLength={4000}
+            accessibilityLabel={typed ? 'Deadline' : 'Message'}
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <GradientButton label="Find the dates" onPress={onSubmit} disabled={!ready} style={styles.find} />
+        </Rise>
+      </ScrollView>
+    </KeyboardAvoider>
   );
 }
 
+/** While parse-deadline reads: the boards' sun sparkle on navy, breathing slowly. */
 function Reading() {
   const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.reading, { paddingBottom: Math.max(insets.bottom, 0) + 48 }]}>
-      <ActivityIndicator color={colors.purple} />
-      <Text style={styles.optTitle}>Reading it</Text>
-      <Text style={styles.m}>Picking out the dates.</Text>
-    </View>
-  );
-}
+  const reduce = useReduceMotion();
+  const pulse = useRef(new Animated.Value(1)).current;
 
-function Header({ title, sub, onClose, onBack }: { title: string; sub: string; onClose?: () => void; onBack?: () => void }) {
+  useEffect(() => {
+    if (reduce) {
+      pulse.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1.12, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduce, pulse]);
+
   return (
-    <View style={styles.header}>
-      {onBack ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.circle} hitSlop={4}>
-          <Icon name="chevronLeft" size={18} color={colors.ink} strokeWidth={2} />
-        </Pressable>
-      ) : null}
-      <View style={styles.headText}>
-        <Text style={styles.h2} accessibilityRole="header">
-          {title}
-        </Text>
-        <Text style={styles.m}>{sub}</Text>
+    <View style={[styles.reading, { paddingBottom: insets.bottom + 40 }]} accessible accessibilityLabel="Reading it. Picking out the dates.">
+      <View style={styles.readingTile}>
+        <Animated.View style={{ transform: [{ scale: pulse }] }}>
+          <Sparkle size={30} color={look.sun} />
+        </Animated.View>
       </View>
-      {onClose ? (
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.circle} hitSlop={4}>
-          <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
-        </Pressable>
-      ) : null}
+      <Text style={styles.readingTitle}>Reading it</Text>
+      <Text style={styles.readingSub}>Picking out the dates.</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingTop: 18,
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-  },
-  headText: {
+  flex: {
     flex: 1,
-    gap: 4,
   },
-  h2: {
-    fontFamily: type.pageTitle.fontFamily,
+  pad: {
+    paddingHorizontal: 20,
+  },
+  titleGap: {
+    marginTop: 12,
+  },
+  // .a-sub: 14/19, 500, muted, 4 under the title.
+  sub: {
+    marginTop: 4,
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 19,
+    color: colors.muted,
+  },
+  grid: {
+    marginTop: 18,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  // Two columns with a 12 gap.
+  tileCell: {
+    width: '47.9%',
+    flexGrow: 1,
+  },
+  tile: {
+    height: 132,
+    borderRadius: 26,
+    padding: 14,
+    justifyContent: 'space-between',
+  },
+  tilePlain: {
+    boxShadow: '0 8px 20px rgba(28,22,51,0.05), 0 0 0 0.5px rgba(17,17,17,0.07)',
+  },
+  tileIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileIconPlain: {
+    backgroundColor: look.field,
+  },
+  tileWords: {
+    gap: 1,
+  },
+  tileTitle: {
+    fontFamily: font.display,
+    fontSize: 19,
+    lineHeight: 23,
+    letterSpacing: -0.3,
+  },
+  tileSub: {
+    fontFamily: font.semiBold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    opacity: 0.75,
+  },
+  error: {
+    marginTop: 12,
+    fontFamily: font.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: colors.redText,
+  },
+  tip: {
+    marginTop: 16,
+    borderRadius: 24,
+    backgroundColor: look.navy,
+    padding: 16,
+  },
+  tipEyebrow: {
+    fontFamily: font.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.4,
+    color: look.sun,
+  },
+  tipRow: {
+    marginTop: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tipChip: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    justifyContent: 'center',
+  },
+  tipChipText: {
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#FFFFFF',
+  },
+  // .n-ta: #F1EFF5, radius 20, 14 16, 15.5/22.
+  area: {
+    marginTop: 18,
+    minHeight: 160,
+    maxHeight: 280,
+    borderRadius: 20,
+    backgroundColor: look.field,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    fontFamily: font.medium,
+    fontSize: 15.5,
+    lineHeight: 22,
+    color: colors.ink,
+    outlineWidth: 0,
+  },
+  areaFocus: {
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 0 2px #6C4CE8, 0 10px 22px rgba(108,76,232,0.14)',
+  },
+  find: {
+    marginTop: 16,
+  },
+  reading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+  },
+  readingTile: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    backgroundColor: look.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  readingTitle: {
+    fontFamily: font.display,
     fontSize: 26,
     lineHeight: 30,
     letterSpacing: -0.6,
     color: colors.ink,
   },
-  m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
+  readingSub: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 19,
     color: colors.muted,
-  },
-  b: {
-    fontFamily: type.button.fontFamily,
-  },
-  circle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(21,21,26,0.05)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  options: {
-    paddingTop: 8,
-    paddingHorizontal: 6,
-  },
-  opt: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    minHeight: 68,
-    paddingLeft: 14,
-    paddingRight: 16,
-    borderRadius: 16,
-  },
-  optPressed: {
-    backgroundColor: 'rgba(21,21,26,0.04)',
-  },
-  tile: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optText: {
-    flex: 1,
-    gap: 1,
-  },
-  optTitle: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 16,
-    lineHeight: 21,
-    color: colors.ink,
-  },
-  hair: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: 68,
-  },
-  tip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 14,
-    marginHorizontal: 20,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceMuted,
-  },
-  tipText: {
-    flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.ink,
-  },
-  error: {
-    color: colors.redText,
-    marginTop: 8,
-    marginHorizontal: 20,
-  },
-  errorInline: {
-    color: colors.redText,
-  },
-  body: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    gap: 14,
-  },
-  input: {
-    minHeight: 140,
-    maxHeight: 260,
-    borderRadius: 16,
-    backgroundColor: 'rgba(21,21,26,0.04)',
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
-    fontFamily: type.body.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.ink,
-  },
-  reading: {
-    alignItems: 'center',
-    gap: 6,
-    paddingTop: 36,
   },
 });

@@ -1,9 +1,21 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Glass } from './Glass';
-import { GradientButton, SecondaryButton } from './GradientButton';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
+import { Rise, Sparkle } from './intro/motion';
+import {
+  ActionButton,
+  BlockLabel,
+  BottomFade,
+  CircleButton,
+  ErrorNote,
+  font,
+  SoftButton,
+  startCard,
+  startType,
+} from './start/parts';
 import { ExtractedProjectData } from '../state/briefParsing';
-import { colors, type } from '../theme';
+import { colors, look } from '../theme';
 import { contentIcon } from '../utils/contentIcon';
 import { formatDueDate } from '../utils/dates';
 
@@ -18,14 +30,17 @@ type Props = {
   buildLabel?: string;
   /**
    * The parent docks <BriefReviewActions> over the bottom of the screen itself
-   * (board GBriefReview: a glass bar the list scrolls under). Off by default,
+   * (board NBrief: the two buttons pinned 26 off the bottom). Off by default,
    * so a parent that only renders <BriefReview> still gets its buttons inline.
    */
   hideActions?: boolean;
+  /** The top-left back button. Left out when the parent draws its own. */
+  onBack?: () => void;
+  backLabel?: string;
 };
 
 /**
- * Board GBriefReview: what the AI found in a brief, shown for review before
+ * Board NBrief: what the AI found in a brief, shown for review before
  * anything is written. Lives here rather than inside either screen that uses
  * it: both NewProjectScreen and OnboardingScreen render it, and
  * OnboardingScreen importing it from NewProjectScreen would close an import
@@ -41,283 +56,329 @@ export function BriefReview({
   onBuildPlan,
   buildLabel,
   hideActions = false,
+  onBack,
+  backLabel = 'Back',
 }: Props) {
   const reqCount = extracted.requirements.length;
   const taskCount = extracted.tasks.length;
+  const hours = Math.round(extracted.tasks.reduce((sum, t) => sum + (Number(t.effortHours) || 0), 0));
+
   return (
-    <View style={styles.review}>
-      <View style={styles.intro}>
-        <Text style={styles.eyebrow}>Found in your brief</Text>
-        <Text style={styles.h1} numberOfLines={3} accessibilityRole="header">
+    <View>
+      {/* .a-topb: back, the "Found in your brief" note in the middle, an equal gap on the right. */}
+      <View style={styles.topBar}>
+        {onBack ? (
+          <CircleButton icon="back" label={backLabel} onPress={onBack} disabled={committing} />
+        ) : (
+          <View style={styles.topSlot} />
+        )}
+        <View style={styles.found}>
+          <Sparkle size={16} fill={look.sun} />
+          <Text style={styles.foundText}>Found in your brief</Text>
+        </View>
+        <View style={styles.topSlot} />
+      </View>
+
+      <Rise>
+        <Text style={[startType.h1, styles.title]} numberOfLines={3} accessibilityRole="header">
           {extracted.projectName}
         </Text>
-        <Text style={styles.sub}>
-          {extracted.course} · Due {formatDueDate(extracted.dueDate, today)}
+        <Text style={[startType.sub, styles.sub]}>
+          {extracted.course} · due {formatDueDate(extracted.dueDate, today)}
           {extracted.dueDateMissing ? ' (not in the brief, change it any time)' : ''}
         </Text>
-      </View>
+      </Rise>
 
-      {/* Numbers lead: how big the job is, before the detail. */}
-      <View
-        style={[styles.card, styles.numbers]}
-        accessible
-        accessibilityLabel={`${reqCount} requirements, ${taskCount} tasks`}
-      >
-        <View style={styles.numberCol}>
-          <Text style={styles.big}>{reqCount}</Text>
-          <Text style={styles.m}>{reqCount === 1 ? 'Requirement' : 'Requirements'}</Text>
-        </View>
-        <View style={styles.vrule} />
-        <View style={styles.numberCol}>
-          <Text style={styles.big}>{taskCount}</Text>
-          <Text style={styles.m}>{taskCount === 1 ? 'Task' : 'Tasks'}</Text>
-        </View>
-      </View>
+      {/* .a-stats: three tinted tiles, the big number in Cabinet Grotesk. */}
+      <Rise delay={80} style={styles.stats}>
+        <Stat
+          value={String(reqCount)}
+          label={reqCount === 1 ? 'requirement' : 'requirements'}
+          bg={look.lavender}
+          ink={look.lavenderInk}
+        />
+        <Stat value={String(taskCount)} label={taskCount === 1 ? 'task' : 'tasks'} bg={look.butter} ink={look.butterInk} />
+        <Stat value={`${hours}h`} label="of work" bg={look.mintPale} ink={look.mintInk} />
+      </Rise>
 
-      <View style={styles.section}>
-        <Text style={styles.lead}>Requirements</Text>
-        <View style={[styles.card, styles.listCard]}>
+      <Rise delay={140}>
+        <BlockLabel>Requirements</BlockLabel>
+        <View style={styles.chips}>
           {extracted.requirements.map((r, i) => (
-            <View key={r.label + i}>
-              {i > 0 ? <View style={styles.sep} /> : null}
-              <Row label={r.label} />
+            <View key={r.label + i} style={styles.chip}>
+              <Text style={styles.chipText}>{r.label}</Text>
             </View>
           ))}
         </View>
-      </View>
 
-      <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <Text style={styles.lead}>Tasks</Text>
-          <Text style={styles.m}>Nobody yet</Text>
-        </View>
-        <View style={[styles.card, styles.listCard]}>
+        {/* The board's "Who does what" needs people; a fresh brief has none yet, so its tasks are listed instead. */}
+        <BlockLabel note="Nobody yet">Tasks</BlockLabel>
+        <View style={[startCard, styles.list]}>
           {extracted.tasks.map((t, i) => (
-            <View key={i}>
-              {i > 0 ? <View style={styles.sep} /> : null}
-              <Row label={t.title} />
-            </View>
+            <TaskRow key={i} first={i === 0} title={t.title} hours={t.effortHours} />
           ))}
         </View>
-      </View>
 
-      {error ? (
-        <View style={styles.errorBox}>
-          <Icon name="exclamation" size={16} color={colors.redText} strokeWidth={2.2} />
-          <Text style={[styles.m, styles.errorText]}>{error}</Text>
-        </View>
-      ) : null}
+        {error ? <ErrorNote style={styles.error}>{error}</ErrorNote> : null}
+      </Rise>
 
       {hideActions ? null : (
-        <BriefReviewActions
-          committing={committing}
-          onStartOver={onStartOver}
-          onBuildPlan={onBuildPlan}
-          buildLabel={buildLabel}
-        />
+        <View style={styles.inlineActions}>
+          <BriefReviewActions
+            committing={committing}
+            onStartOver={onStartOver}
+            onBuildPlan={onBuildPlan}
+            buildLabel={buildLabel}
+          />
+        </View>
       )}
     </View>
   );
 }
 
-function Row({ label }: { label: string }) {
+/** .a-stat: 84 high, 22 round, the number 30/800 at the top and its word under it. */
+function Stat({ value, label, bg, ink }: { value: string; label: string; bg: string; ink: string }) {
   return (
-    <View style={styles.li}>
-      <View style={styles.ic}>
-        <Icon name={contentIcon(label)} size={16} color={colors.muted} strokeWidth={1.8} />
-      </View>
-      <Text style={[styles.t, styles.flex]} numberOfLines={2}>
-        {label}
-      </Text>
+    <View style={[styles.stat, { backgroundColor: bg }]} accessible accessibilityLabel={`${value} ${label}`}>
+      <Text style={[styles.statValue, { color: ink }]}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
-/** "Start over" + "Build my plan". Inline by default; docked prop puts it in the board's glass bar. */
+/** .f-row: a 40 round tile, the task, and its hours at the right; hairlines start under the text. */
+function TaskRow({ first, title, hours }: { first: boolean; title: string; hours: number }) {
+  const h = Number(hours) || 0;
+  return (
+    <View style={styles.row}>
+      {first ? null : <View style={styles.sep} />}
+      <View style={styles.rowTile}>
+        <Icon name={contentIcon(title)} size={17} color={colors.muted} strokeWidth={1.8} />
+      </View>
+      <Text style={styles.rowTitle} numberOfLines={2}>
+        {title}
+      </Text>
+      {h > 0 ? <Text style={styles.rowMeta}>{`${Math.round(h * 10) / 10}h`}</Text> : null}
+    </View>
+  );
+}
+
+/** "Start over" + "Build my plan" (.a-btn2 + .a-btn). Inline by default; `docked` pins them 26 off the bottom. */
 export function BriefReviewActions({
   committing,
   onStartOver,
   onBuildPlan,
   buildLabel = 'Build my plan',
   docked = false,
-  bottom = 16,
+  bottom = 26,
 }: {
   committing: boolean;
   onStartOver: () => void;
   onBuildPlan: () => void;
   buildLabel?: string;
   docked?: boolean;
-  /** Docked only: distance from the screen bottom (16 + the home-indicator inset). */
+  /** Docked only: distance from the screen bottom (26 + the home-indicator inset). */
   bottom?: number;
 }) {
   // Older callers pass labels ending in an arrow; the boards have none.
   const label = buildLabel.replace(/\s*→\s*$/, '');
   const buttons = (
     <>
-      <SecondaryButton
+      <SoftButton
         label="Start over"
         onPress={() => {
           if (!committing) onStartOver();
         }}
-        style={styles.startOver}
+        disabled={committing}
       />
-      <GradientButton
+      <ActionButton
         label={committing ? 'Building your plan…' : label}
         onPress={onBuildPlan}
         loading={committing}
-        disabled={committing}
         style={styles.flex}
       />
     </>
   );
   if (!docked) return <View style={styles.actions}>{buttons}</View>;
   return (
-    <Glass radius={26} style={[styles.bar, { bottom }]}>
-      {buttons}
-    </Glass>
+    <>
+      <BottomFade height={bottom + 100} />
+      <Rise delay={200} style={[styles.actions, styles.dock, { bottom }]}>
+        {buttons}
+      </Rise>
+    </>
+  );
+}
+
+/**
+ * The whole NBrief page: the review scrolling under its two docked buttons.
+ * NewProjectScreen and the first-project flow both show it.
+ */
+export function BriefReviewPage({ onBack, ...props }: Omit<Props, 'hideActions' | 'onBack'> & { onBack: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={styles.page}>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.pageContent,
+          { paddingTop: Math.max(insets.top, 20) + 20, paddingBottom: 26 + 56 + 40 + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <BriefReview {...props} onBack={onBack} hideActions />
+      </ScrollView>
+      <BriefReviewActions
+        docked
+        bottom={26 + insets.bottom}
+        committing={props.committing}
+        onStartOver={props.onStartOver}
+        onBuildPlan={props.onBuildPlan}
+        buildLabel={props.buildLabel}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  review: {
-    gap: 22,
+  page: {
+    flex: 1,
+    backgroundColor: colors.bg,
   },
-  intro: {
-    gap: 6,
-  },
-  eyebrow: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  h1: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 32,
-    lineHeight: 35,
-    letterSpacing: -0.9,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.muted,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.06)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.06,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
-  },
-  numbers: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 18,
+  pageContent: {
     paddingHorizontal: 20,
   },
-  numberCol: {
-    flex: 1,
-    gap: 4,
-  },
-  big: {
-    fontFamily: 'CabinetGrotesk-Extrabold',
-    fontSize: 40,
-    lineHeight: 40,
-    letterSpacing: -1.2,
-    color: colors.ink,
-  },
-  vrule: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    backgroundColor: '#ECEAF0',
-    marginHorizontal: 20,
-  },
-  section: {
-    gap: 10,
-  },
-  sectionHead: {
+  topBar: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  lead: {
-    fontFamily: type.sectionHeading.fontFamily,
-    fontSize: 18,
-    lineHeight: 24,
+  topSlot: {
+    width: 44,
+  },
+  found: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  foundText: {
+    fontFamily: font.bold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.muted,
+  },
+  title: {
+    marginTop: 12,
+  },
+  sub: {
+    marginTop: 4,
+  },
+  stats: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  stat: {
+    flex: 1,
+    height: 84,
+    borderRadius: 22,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    justifyContent: 'space-between',
+  },
+  statValue: {
+    fontFamily: font.display,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: -0.6,
+  },
+  statLabel: {
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 16,
     color: colors.ink,
   },
-  listCard: {
-    paddingVertical: 4,
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  li: {
+  // .a-chip at 32 high; long labels wrap onto a second line instead of running off.
+  chip: {
+    minHeight: 32,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    justifyContent: 'center',
+    backgroundColor: look.lavender,
+    maxWidth: '100%',
+  },
+  chipText: {
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: look.lavenderInk,
+  },
+  list: {
+    overflow: 'hidden',
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 52,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    minHeight: 64,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 14,
   },
-  ic: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: 'rgba(21,21,26,0.05)',
+  // .f-row + .f-row::before: from 66 in to 14 short of the right edge.
+  sep: {
+    position: 'absolute',
+    left: 66,
+    right: 14,
+    top: 0,
+    height: 0.5,
+    backgroundColor: look.hairline,
+  },
+  rowTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: look.field,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sep: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ECEAF0',
-    marginLeft: 60,
-  },
-  t: {
-    fontFamily: type.taskTitle.fontFamily,
+  rowTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: font.medium,
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     color: colors.ink,
   },
-  m: {
-    fontFamily: type.caption.fontFamily,
+  rowMeta: {
+    fontFamily: font.semiBold,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.muted,
+    color: colors.ink,
+  },
+  error: {
+    marginTop: 14,
+  },
+  inlineActions: {
+    marginTop: 22,
   },
   flex: {
     flex: 1,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: colors.redSoft,
-    borderRadius: 16,
-    padding: 14,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.redText,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
   },
-  startOver: {
-    width: 120,
-  },
-  bar: {
+  dock: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    gap: 10,
-    padding: 10,
+    left: 20,
+    right: 20,
   },
 });

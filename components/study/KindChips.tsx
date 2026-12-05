@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../Icon';
-import { colors, type } from '../../theme';
+import { colors, look } from '../../theme';
 import { WrittenKind } from '../../state/writtenQuiz';
+import { font, Glyph } from './ui';
 
 const TILES: { kind: WrittenKind; big: string | null; small: string }[] = [
   { kind: 'short', big: '2', small: 'marks' },
@@ -10,7 +11,10 @@ const TILES: { kind: WrittenKind; big: string | null; small: string }[] = [
   { kind: 'practical', big: null, small: 'Practical' },
 ];
 
-/** "Questions like": pick any of 2, 5, 10 marks and Practical. One row of equal tiles. */
+/**
+ * "Questions like": pick any of 2, 5, 10 marks and Practical. One row of
+ * equal tiles in the NQuiz chip style: white with a hairline, navy when on.
+ */
 export function KindChips({ value, onChange }: { value: WrittenKind[]; onChange: (next: WrittenKind[]) => void }) {
   function toggle(kind: WrittenKind) {
     const on = value.includes(kind);
@@ -22,7 +26,7 @@ export function KindChips({ value, onChange }: { value: WrittenKind[]; onChange:
     <View style={styles.row} accessibilityRole="none">
       {TILES.map(({ kind, big, small }) => {
         const on = value.includes(kind);
-        const fg = on ? colors.purple : colors.ink;
+        const fg = on ? '#FFFFFF' : colors.ink;
         return (
           <Pressable
             key={kind}
@@ -34,7 +38,7 @@ export function KindChips({ value, onChange }: { value: WrittenKind[]; onChange:
           >
             {on ? (
               <View style={styles.tick}>
-                <Icon name="check" size={10} color="#FFFFFF" strokeWidth={3.4} />
+                <Glyph name="check" size={10} color={look.navy} strokeWidth={3.4} />
               </View>
             ) : null}
             {big ? (
@@ -44,7 +48,7 @@ export function KindChips({ value, onChange }: { value: WrittenKind[]; onChange:
                 <Icon name="flask" size={22} color={fg} strokeWidth={1.8} />
               </View>
             )}
-            <Text style={[styles.small, { color: on ? colors.purple : colors.muted }]}>{small}</Text>
+            <Text style={[styles.small, { color: on ? 'rgba(255,255,255,0.8)' : colors.muted }]}>{small}</Text>
           </Pressable>
         );
       })}
@@ -57,18 +61,20 @@ const styles = StyleSheet.create({
   tile: {
     flex: 1,
     height: 64,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileOn: { backgroundColor: colors.purpleSoft, borderColor: colors.purple, borderWidth: 1.5 },
-  pressed: { opacity: 0.7 },
-  big: { fontFamily: type.pageTitle.fontFamily, fontSize: 22, lineHeight: 24 },
+  tileOn: {
+    backgroundColor: look.navy,
+    boxShadow: '0 8px 16px rgba(30,34,87,0.22)',
+  },
+  pressed: { transform: [{ scale: 0.97 }] },
+  big: { fontFamily: font.display, fontSize: 22, lineHeight: 24 },
   flask: { height: 24, justifyContent: 'center' },
-  small: { fontFamily: type.metadata.fontFamily, fontSize: 12, lineHeight: 16 },
+  small: { fontFamily: font.semiBold, fontSize: 12, lineHeight: 16 },
   tick: {
     position: 'absolute',
     top: 6,
@@ -76,7 +82,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.purple,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },

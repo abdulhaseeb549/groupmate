@@ -1,18 +1,21 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from '../components/Avatar';
+import Svg, { Path } from 'react-native-svg';
 import { BottomNav, NavTab } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
-import { FadeIn } from '../components/FadeIn';
-import { Icon } from '../components/Icon';
 import { InviteModal } from '../components/InviteModal';
+import { TeamCardArt } from '../components/chat/ChatArt';
+import { ChatFace } from '../components/chat/ChatFace';
+import { TeamPresence } from '../components/chat/TeamPresence';
+import { PressScale, Rise } from '../components/home/homeMotion';
 import { Member } from '../data/member';
 import { Conversation, ConversationSummary, conversationKey } from '../state/messages';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
 import { useProject } from '../state/ProjectRepository';
-import { colors, layout, type } from '../theme';
+import { colors, look } from '../theme';
 import { formatTime } from '../utils/dates';
 
 type Props = {
@@ -52,10 +55,23 @@ function previewLine(
   return sharedTask ? `${who} shared a task` : `${who}: ${summary.preview}`;
 }
 
+const MANROPE = {
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semiBold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
+};
+const CABINET = { bold: 'CabinetGrotesk-Bold', extraBold: 'CabinetGrotesk-Extrabold' };
+
+// Board values with no token (theme/colors.ts is not edited for these).
+const COUNT_GREY = '#BDB9CB';
+const INVITE_DASH = '#C3B6F7';
+const NEW_PILL = '#FFC94A';
+
 /**
- * The Chat tab's landing (board "Chat 1 · Chats"): your team as faces (a
- * mint ring = here now; tap one to message them, + to invite), the team
- * thread on its own card, then the one-to-one threads.
+ * The Chat tab's landing (board RChats): your team as big faces (a green
+ * ring = here now; tap one to message them, + to invite), the team thread
+ * as the periwinkle card, then the one-to-one threads as white cards.
  */
 export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: Props) {
   const insets = useSafeAreaInsets();
@@ -87,29 +103,28 @@ export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: P
   const hereNow = others.filter((m) => onlineUserIds.has(m.id)).length;
   const groupSummary = summaries[conversationKey({ type: 'group' })];
   const groupUnread = isUnread({ type: 'group' });
+  const groupLine = groupSummary
+    ? `${previewLine(groupSummary, currentUserId, membersById, true)} · ${chatTime(groupSummary.lastAt, now)}`
+    : 'Say hi';
 
   return (
     <GlassScene style={styles.screen}>
+      <StatusBar style="dark" />
       <GlassTarget>
         <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingTop: Math.max(insets.top, 40) + 14, paddingBottom: 130 + insets.bottom },
-          ]}
+          contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 130 + insets.bottom }]}
           showsVerticalScrollIndicator={false}
         >
-          <FadeIn>
-            <View style={styles.header}>
-              <Text style={styles.h1} accessibilityRole="header">
-                Chats
-              </Text>
-              <Text style={styles.sub} numberOfLines={1}>
-                {project.name}
-              </Text>
-            </View>
-          </FadeIn>
+          <Rise>
+            <Text style={styles.kicker} numberOfLines={1}>
+              Chat · {project.name}
+            </Text>
+            <Text style={styles.h1} accessibilityRole="header">
+              Your team <Text style={styles.count}>{members.length}</Text>
+            </Text>
+          </Rise>
 
-          <FadeIn delay={50}>
+          <Rise delay={50}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -119,127 +134,127 @@ export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: P
               {faces.map((member) => {
                 const online = onlineUserIds.has(member.id);
                 return (
-                  <Pressable
+                  <PressScale
                     key={member.id}
                     onPress={() => onOpenConversation({ type: 'dm', otherUserId: member.id })}
                     accessibilityRole="button"
                     accessibilityLabel={`Message ${member.name}${online ? ', here now' : ''}`}
-                    style={({ pressed }) => [styles.faceItem, pressed && styles.pressedLift]}
+                    style={styles.mate}
                   >
-                    <View style={[styles.ringSlot, online && styles.ring]}>
-                      <Avatar {...member} size={52} />
+                    <View style={styles.ringSlot}>
+                      {online ? <View style={styles.hereRing} /> : null}
+                      <ChatFace {...member} size={58} fontSize={16} />
                     </View>
-                    <Text style={[styles.faceName, !online && styles.muted]} numberOfLines={1}>
+                    <Text style={[styles.mateName, !online && styles.muted]} numberOfLines={1}>
                       {firstName(member.name)}
                     </Text>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
               {/* The only way anyone else gets into this project, and so into this list. */}
-              <Pressable
+              <PressScale
                 onPress={() => setInviteOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Invite teammates"
-                style={({ pressed }) => [styles.faceItem, pressed && styles.pressedLift]}
+                style={styles.mate}
               >
-                <View style={styles.ringSlot}>
-                  <View style={styles.inviteCircle}>
-                    <Icon name="plus" size={20} color={colors.purple} strokeWidth={2} />
-                  </View>
+                <View style={[styles.ringSlot, styles.inviteRing]}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                    <Path d="M12 5.5v13M5.5 12h13" stroke={colors.purple} strokeWidth={2.2} strokeLinecap="round" />
+                  </Svg>
                 </View>
-                <Text style={[styles.faceName, styles.inviteText]}>Invite</Text>
-              </Pressable>
+                <Text style={[styles.mateName, styles.inviteText]}>Invite</Text>
+              </PressScale>
             </ScrollView>
-          </FadeIn>
+          </Rise>
 
-          <FadeIn delay={100}>
-            <Pressable
+          <Rise delay={100}>
+            <PressScale
               onPress={() => onOpenConversation({ type: 'group' })}
               accessibilityRole="button"
               accessibilityLabel={`Team chat${groupUnread ? ', new messages' : ''}`}
-              style={({ pressed }) => [styles.card, styles.teamCard, pressed && styles.pressedLift]}
+              containerStyle={styles.teamCardSpace}
+              style={styles.teamCardShadow}
             >
-              <View style={styles.teamTile}>
-                <Icon name="users" size={24} color={colors.purple} strokeWidth={1.8} />
-              </View>
-              <View style={styles.teamText}>
-                <View style={styles.topLine}>
-                  <Text style={styles.t} numberOfLines={1}>
-                    Team chat
-                  </Text>
-                  <Text style={[styles.time, groupUnread && styles.timeUnread]}>{chatTime(groupSummary?.lastAt, now)}</Text>
+              <View style={styles.teamCard}>
+                <View style={styles.teamArt} pointerEvents="none">
+                  <TeamCardArt />
                 </View>
-                <View style={styles.bottomLine}>
-                  <Text
-                    style={[styles.preview, groupUnread ? styles.previewUnread : groupSummary ? styles.muted : styles.faint]}
-                    numberOfLines={1}
-                  >
-                    {groupSummary ? previewLine(groupSummary, currentUserId, membersById, true) : 'Say hi'}
-                  </Text>
-                  {groupUnread ? <View style={styles.unreadDot} /> : null}
-                </View>
+                {groupUnread ? (
+                  <View style={styles.newPill}>
+                    <Text style={styles.newPillText}>New</Text>
+                  </View>
+                ) : null}
+                <Text style={[styles.teamTitle, groupUnread && styles.teamTitleUnderPill]}>Team chat</Text>
+                <Text style={styles.teamLine} numberOfLines={1}>
+                  {groupLine}
+                </Text>
                 {others.length > 0 ? (
-                  <View style={styles.presenceLine}>
-                    <View style={styles.miniFaces}>
-                      {others.slice(0, 4).map((m, i) => (
-                        <Avatar key={m.id} {...m} size={22} borderColor={colors.surface} style={i > 0 ? styles.miniOverlap : undefined} />
-                      ))}
-                    </View>
-                    <Text style={[styles.presenceText, hereNow === 0 && styles.muted]}>
-                      {hereNow > 0 ? `${hereNow} here now` : `${members.length} members`}
-                    </Text>
+                  <View style={styles.teamBottom}>
+                    <TeamPresence
+                      faces={faces.slice(0, 3)}
+                      live={hereNow > 0}
+                      label={hereNow > 0 ? `${hereNow} here now` : `${members.length} members`}
+                    />
                   </View>
                 ) : null}
               </View>
-            </Pressable>
-          </FadeIn>
+            </PressScale>
+          </Rise>
 
           {threads.length > 0 ? (
-            <FadeIn delay={150}>
-              <View style={styles.section}>
-                <Text style={styles.eyebrow}>Direct</Text>
-                <View style={[styles.card, styles.list]}>
-                  {threads.map((member, i) => {
-                    const conversation: Conversation = { type: 'dm', otherUserId: member.id };
-                    const summary = summaries[conversationKey(conversation)];
-                    const unread = isUnread(conversation);
-                    return (
-                      <View key={member.id}>
-                        {i > 0 ? <View style={styles.hair} /> : null}
-                        <Pressable
-                          onPress={() => onOpenConversation(conversation)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${member.name}${unread ? ', new message' : ''}`}
-                          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                        >
-                          <View>
-                            <Avatar {...member} size={46} />
-                            {onlineUserIds.has(member.id) ? <View style={styles.onlineDot} /> : null}
-                          </View>
-                          <View style={styles.rowText}>
-                            <View style={styles.topLine}>
-                              <Text style={styles.t} numberOfLines={1}>
+            <Rise delay={150}>
+              <Text style={styles.lead} accessibilityRole="header">
+                Direct
+              </Text>
+              <View style={styles.list}>
+                {threads.map((member) => {
+                  const conversation: Conversation = { type: 'dm', otherUserId: member.id };
+                  const summary = summaries[conversationKey(conversation)];
+                  const unread = isUnread(conversation);
+                  const online = onlineUserIds.has(member.id);
+                  return (
+                    <PressScale
+                      key={member.id}
+                      onPress={() => onOpenConversation(conversation)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${member.name}${unread ? ', new message' : ''}${summary ? '' : ', say hi'}`}
+                      style={styles.dm}
+                    >
+                      <View>
+                        <ChatFace {...member} size={54} radius={18} fontSize={16} weight="700" />
+                        {online ? <View style={styles.onDot} /> : null}
+                      </View>
+                      <View style={styles.dmText}>
+                        {summary ? (
+                          <>
+                            <View style={styles.dmLine}>
+                              <Text style={styles.dmName} numberOfLines={1}>
                                 {member.name}
                               </Text>
-                              <Text style={[styles.time, unread && styles.timeUnread]}>{chatTime(summary?.lastAt, now)}</Text>
+                              <Text style={[styles.time, unread && styles.timeUnread]}>{chatTime(summary.lastAt, now)}</Text>
                             </View>
-                            <View style={styles.bottomLine}>
-                              <Text
-                                style={[styles.preview, unread ? styles.previewUnread : summary ? styles.muted : styles.faint]}
-                                numberOfLines={1}
-                              >
-                                {summary ? previewLine(summary, currentUserId, membersById, false) : 'Say hi'}
+                            <View style={styles.dmLine}>
+                              <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
+                                {previewLine(summary, currentUserId, membersById, false)}
                               </Text>
                               {unread ? <View style={styles.unreadDot} /> : null}
                             </View>
-                          </View>
-                        </Pressable>
+                          </>
+                        ) : (
+                          <>
+                            <Text style={[styles.dmName, styles.dmNameSolo]} numberOfLines={1}>
+                              {member.name}
+                            </Text>
+                            <Text style={styles.sayHi}>Say hi 👋</Text>
+                          </>
+                        )}
                       </View>
-                    );
-                  })}
-                </View>
+                    </PressScale>
+                  );
+                })}
               </View>
-            </FadeIn>
+            </Rise>
           ) : null}
         </ScrollView>
       </GlassTarget>
@@ -256,220 +271,232 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    paddingHorizontal: layout.screenPadding,
-    gap: 22,
+    paddingHorizontal: 20,
   },
-  header: {
-    gap: 4,
-  },
-  h1: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 32,
-    lineHeight: 35,
-    letterSpacing: -0.9,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
+  kicker: {
+    fontFamily: MANROPE.medium,
+    fontSize: 15,
     lineHeight: 20,
     color: colors.muted,
+  },
+  h1: {
+    marginTop: 2,
+    fontFamily: CABINET.extraBold,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -1.1,
+    color: colors.ink,
+  },
+  count: {
+    fontFamily: CABINET.bold,
+    color: COUNT_GREY,
   },
   muted: {
     color: colors.muted,
   },
-  faint: {
-    color: colors.faint,
-  },
-  pressedLift: {
-    transform: [{ scale: 0.97 }],
-  },
   // Bleeds to the screen edges so faces scroll past the gutter, not under it.
   facesScroll: {
-    marginHorizontal: -layout.screenPadding,
+    marginTop: 18,
+    marginHorizontal: -20,
   },
   faces: {
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: 2,
-    gap: 18,
+    paddingHorizontal: 20,
+    // Room for the here-now ring, which sits outside the 64px slot.
+    paddingVertical: 3,
+    gap: 16,
   },
-  faceItem: {
-    width: 60,
+  mate: {
+    width: 66,
     alignItems: 'center',
     gap: 6,
   },
-  // 2px white gap, then a 2px mint ring: here now.
   ringSlot: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    padding: 2,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
   },
-  ring: {
+  // The board's `box-shadow: 0 0 0 2.5px` ring: drawn just outside the slot.
+  hereRing: {
+    position: 'absolute',
+    top: -2.5,
+    left: -2.5,
+    right: -2.5,
+    bottom: -2.5,
+    borderRadius: 34.5,
+    borderWidth: 2.5,
     borderColor: colors.green,
-    backgroundColor: colors.surface,
   },
-  faceName: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
+  inviteRing: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: INVITE_DASH,
+  },
+  mateName: {
+    fontFamily: MANROPE.medium,
+    fontSize: 13,
     lineHeight: 16,
     color: colors.ink,
   },
-  inviteCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#C9BEF7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   inviteText: {
-    fontFamily: type.button.fontFamily,
+    fontFamily: MANROPE.semiBold,
     color: colors.purple,
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.06)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.06,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+  teamCardSpace: {
+    marginTop: 22,
+  },
+  teamCardShadow: {
+    borderRadius: 28,
+    backgroundColor: look.periwinkle,
+    shadowColor: look.periwinkle,
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 6,
   },
   teamCard: {
-    padding: 16,
+    height: 176,
+    borderRadius: 28,
+    padding: 20,
+    overflow: 'hidden',
+  },
+  teamArt: {
+    position: 'absolute',
+    right: -4,
+    top: 8,
+  },
+  newPill: {
+    alignSelf: 'flex-start',
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    backgroundColor: NEW_PILL,
+    justifyContent: 'center',
+  },
+  newPillText: {
+    fontFamily: MANROPE.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: look.navy,
+  },
+  teamTitle: {
+    fontFamily: CABINET.extraBold,
+    fontSize: 28,
+    lineHeight: 29,
+    letterSpacing: -0.8,
+    color: '#fff',
+  },
+  teamTitleUnderPill: {
+    marginTop: 10,
+  },
+  // Kept clear of the drawing on the right.
+  teamLine: {
+    marginTop: 4,
+    maxWidth: 200,
+    fontFamily: MANROPE.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(255,255,255,0.9)',
+  },
+  teamBottom: {
+    marginTop: 'auto',
+  },
+  lead: {
+    marginTop: 22,
+    fontFamily: MANROPE.semiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.2,
+    color: colors.ink,
+  },
+  list: {
+    marginTop: 12,
+    gap: 10,
+  },
+  dm: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingLeft: 12,
+    paddingRight: 16,
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(17,17,17,0.06)',
+    shadowColor: '#1C1633',
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 2,
   },
-  teamTile: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
-    backgroundColor: colors.purpleSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  teamText: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  presenceLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  miniFaces: {
-    flexDirection: 'row',
-  },
-  miniOverlap: {
-    marginLeft: -7,
-  },
-  presenceText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.mintText,
-  },
-  section: {
-    gap: 10,
-  },
-  eyebrow: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-    paddingLeft: 4,
-  },
-  list: {
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  rowPressed: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  // Starts where the text starts (16 padding + 46 avatar + 12 gap).
-  hair: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: 74,
-  },
-  onlineDot: {
+  onDot: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
+    right: -3,
+    bottom: -3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: colors.green,
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: colors.surface,
   },
-  rowText: {
+  dmText: {
     flex: 1,
     minWidth: 0,
     gap: 2,
   },
-  topLine: {
+  dmLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  bottomLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  t: {
+  dmName: {
     flex: 1,
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 15,
+    fontFamily: MANROPE.semiBold,
+    fontSize: 16,
     lineHeight: 21,
+    letterSpacing: -0.1,
     color: colors.ink,
   },
+  // In a column on its own: no flex, or it would collapse to nothing.
+  dmNameSolo: {
+    flex: 0,
+  },
   time: {
-    fontFamily: type.caption.fontFamily,
+    fontFamily: MANROPE.regular,
     fontSize: 12,
     lineHeight: 16,
-    color: colors.faint,
+    color: colors.muted,
   },
   timeUnread: {
-    fontFamily: type.button.fontFamily,
+    fontFamily: MANROPE.bold,
     color: colors.purple,
   },
   preview: {
     flex: 1,
-    fontFamily: type.caption.fontFamily,
+    fontFamily: MANROPE.regular,
     fontSize: 14,
     lineHeight: 20,
+    color: colors.muted,
   },
-  // Ink and medium: the purple dot already says "new"; the text still has to read as a message.
   previewUnread: {
-    fontFamily: type.taskTitle.fontFamily,
+    fontFamily: MANROPE.medium,
     color: colors.ink,
   },
+  // Stands where the board's count badge is: the app knows a thread is new, not how many.
   unreadDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: colors.purple,
+  },
+  sayHi: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.purple,
   },
 });

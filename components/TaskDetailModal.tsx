@@ -1,13 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from './Avatar';
 import { ConfirmDialog } from './ConfirmDialog';
-import { FadeIn } from './FadeIn';
-import { GradientButton } from './GradientButton';
-import { Icon } from './Icon';
-import { Sheet } from './Sheet';
+import { Icon, IconName } from './Icon';
 import { TaskFormModal } from './TaskFormModal';
+import { PressScale, useReduceMotion } from './home/homeMotion';
+import { LookButton, LookButton2, Sparkle } from './projects/LookButton';
+import { LookSheet } from './projects/LookSheet';
+import { card, ErrorNote, Face, font, ink, Label, NobodyFace, toneFor, whiteCircle } from './projects/look';
 import { Task, Priority, TaskStatus } from '../data/tasks';
 import { useAuth } from '../state/AuthProvider';
 import { shareTask } from '../state/messages';
@@ -15,7 +16,7 @@ import { useNavigation } from '../state/NavigationProvider';
 import { notifyMessage } from '../state/pushNotifications';
 import { useProject } from '../state/ProjectRepository';
 import { TaskSchedule } from '../state/projectSchedule';
-import { colors, type } from '../theme';
+import { colors, look } from '../theme';
 import { formatShortDate } from '../utils/dates';
 
 type Props = {
@@ -26,25 +27,31 @@ type Props = {
 };
 
 const PRIORITY: Record<Priority, { label: string; bg: string; fg: string }> = {
-  high: { label: 'High', bg: colors.redSoft, fg: colors.redText },
-  medium: { label: 'Medium', bg: colors.yellowSoft, fg: colors.yellowText },
-  low: { label: 'Low', bg: 'rgba(21,21,26,0.05)', fg: colors.muted },
+  high: { label: 'High', bg: colors.red, fg: '#FFFFFF' },
+  medium: { label: 'Medium', bg: look.sun, fg: look.butterInk },
+  low: { label: 'Low', bg: 'rgba(255,255,255,0.75)', fg: colors.muted },
 };
 
-const STATUS: Record<TaskStatus, { label: string; bg: string; fg: string; ring: string; fill?: string }> = {
-  not_started: { label: 'Not started', bg: 'rgba(21,21,26,0.05)', fg: colors.muted, ring: colors.control },
-  in_progress: { label: 'In progress', bg: colors.purpleSoft, fg: colors.purple, ring: colors.purple },
-  completed: { label: 'Done', bg: colors.mint, fg: colors.mintText, ring: colors.green, fill: colors.green },
+const STATUS: Record<TaskStatus, { label: string; fg: string }> = {
+  not_started: { label: 'Not started', fg: colors.muted },
+  in_progress: { label: 'In progress', fg: colors.purple },
+  completed: { label: 'Done', fg: colors.mintText },
 };
+
+// Waits out the More sheet's exit before opening what it asked for, so two
+// modals are never presenting at once.
+const AFTER_SHEET_MS = 260;
 
 /**
- * Task detail (board GTaskDetail): one sheet with every task action —
- * status, claim, the AI "Help", reassignment, share, edit, delete — so the
- * rows elsewhere stay scannable. The main action sits in a bar pinned to
- * the thumb zone.
+ * The task page (board NTask): a coloured header with the task's status,
+ * priority, title and plan facts, then who has it, the AI help (what to
+ * write and an outline), who to give it to, and where it sits in the plan.
+ * Share and the main status action are pinned to the thumb zone; edit,
+ * move back and delete live behind More.
  */
 export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const insets = useSafeAreaInsets();
+  const reduce = useReduceMotion();
   const {
     project,
     tasks,
@@ -62,9 +69,9 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const { session, profile } = useAuth();
   const { goToChat } = useNavigation();
   const currentUserId = session?.user.id;
-  const [helpOpen, setHelpOpen] = useState(false);
   const [helpLoading, setHelpLoading] = useState(false);
   const [helpError, setHelpError] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -72,8 +79,10 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const today = useMemo(() => new Date(), []);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  // The sheet animates out after taskId clears, so keep drawing the last
+  // The page animates out after taskId clears, so keep drawing the last
   // task until it has gone.
   const found = tasks.find((t) => t.id === taskId);
   const lastTask = useRef<Task | undefined>(found);
@@ -82,34 +91,30 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const visible = found !== undefined;
 
   function close() {
-    setHelpOpen(false);
     setHelpError(null);
     setClaimError(null);
     setShareError(null);
+    setMoreOpen(false);
     onClose();
+  }
+
+  function fromMore(action: () => void) {
+    setMoreOpen(false);
+    timers.current.push(setTimeout(action, AFTER_SHEET_MS));
   }
 
   const hasGuidance = Boolean(task?.guidance && task.guidance.trim().length > 0);
   const hasOutline = Boolean(task?.outline && task.outline.length > 0);
   const hasHelp = hasGuidance || hasOutline;
 
-  /** Help is written the first time someone taps it on THIS task, then cached on the task. */
+  /** Help is written the first time someone asks for it on THIS task, then cached on the task. */
   async function handleHelpPress() {
-    if (helpLoading || !task) return;
-    if (helpOpen) {
-      setHelpOpen(false);
-      return;
-    }
-    if (hasHelp) {
-      setHelpOpen(true);
-      return;
-    }
+    if (helpLoading || !task || hasHelp) return;
     setHelpLoading(true);
     setHelpError(null);
     const result = await generateTaskHelp(task.id);
     setHelpLoading(false);
     if (result.error) setHelpError(result.error);
-    else setHelpOpen(true);
   }
 
   function confirmDelete() {
@@ -153,16 +158,13 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
 
   if (!task) return null;
 
+  const tone = toneFor(task);
   const priority = PRIORITY[task.priority];
   const status = STATUS[task.status];
+  const done = task.status === 'completed';
   const completedDate = task.completedAt ? formatShortDate(new Date(task.completedAt), today) : null;
-  const meta = [
-    task.effortHours ? `${Number(task.effortHours.toFixed(1))}h` : null,
-    task.status === 'completed' && completedDate ? `Done ${completedDate}` : task.dueLabel ? `Due ${task.dueLabel}` : null,
-    task.sectionRef ? task.sectionRef : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const when = done && completedDate ? `Done ${completedDate}` : task.dueLabel ? task.dueLabel : null;
+  const urgent = task.dueUrgent && !done;
 
   const primary =
     task.status === 'not_started'
@@ -173,205 +175,280 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
 
   return (
     <>
-      <Sheet
+      <Modal
         visible={visible}
-        onClose={close}
-        footer={
-          <View style={styles.bar}>
-            <Pressable
+        animationType={reduce ? 'none' : 'slide'}
+        statusBarTranslucent
+        onRequestClose={close}
+      >
+        <View style={styles.screen}>
+          {/* Behind the scroll: what an iOS pull-down bounce shows above the header. */}
+          <View style={[styles.backdrop, { backgroundColor: tone.bg }]} pointerEvents="none" />
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={[styles.hero, { backgroundColor: tone.bg, paddingTop: insets.top + 20 }]}>
+              <View style={styles.topBar}>
+                <PressScale onPress={close} accessibilityRole="button" accessibilityLabel="Back" style={whiteCircle}>
+                  <Icon name="chevronLeft" size={20} color={colors.ink} strokeWidth={2.2} />
+                </PressScale>
+                <Text style={[styles.projectName, { color: tone.ink }]} numberOfLines={1}>
+                  {project.name}
+                </Text>
+                <PressScale
+                  onPress={() => setMoreOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="More"
+                  style={whiteCircle}
+                >
+                  <View style={styles.dots}>
+                    <View style={styles.dot} />
+                    <View style={styles.dot} />
+                    <View style={styles.dot} />
+                  </View>
+                </PressScale>
+              </View>
+
+              <View style={styles.chips}>
+                <View style={[styles.chip, styles.statusChip]}>
+                  <Text style={[styles.chipText, { color: status.fg }]}>{status.label}</Text>
+                </View>
+                <View style={[styles.chip, { backgroundColor: priority.bg }]}>
+                  <Text style={[styles.chipText, { color: priority.fg }]}>{priority.label}</Text>
+                </View>
+              </View>
+
+              <Text style={[styles.h1, { color: tone.title }]} accessibilityRole="header">
+                {task.title}
+              </Text>
+
+              {task.effortHours || when || task.sectionRef ? (
+                <View style={styles.facts}>
+                  {task.effortHours ? (
+                    <Fact icon="clock" color={tone.ink} text={`${Number(task.effortHours.toFixed(1))}h`} />
+                  ) : null}
+                  {when ? <Fact icon="calendar" color={urgent ? colors.redText : tone.ink} text={when} /> : null}
+                  {task.sectionRef ? <Text style={[styles.factText, { color: tone.ink }]}>{task.sectionRef}</Text> : null}
+                </View>
+              ) : null}
+            </View>
+
+            <View style={[styles.body, { paddingBottom: 56 + 26 + 40 + Math.max(insets.bottom, 0) }]}>
+              {task.assigneeId === null && currentUserId ? (
+                <View style={[card, styles.claim]}>
+                  <NobodyFace size={44} />
+                  <Text style={styles.claimText}>Nobody yet</Text>
+                  <Pressable
+                    onPress={handleClaim}
+                    disabled={claiming}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Claim ${task.title}`}
+                    style={({ pressed }) => [styles.claimButton, (pressed || claiming) && styles.pressedScale]}
+                  >
+                    <Text style={styles.claimButtonText}>{claiming ? 'Claiming…' : 'Claim it'}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {claimError ? <ErrorNote text={claimError} style={styles.gap12} /> : null}
+
+              {hasGuidance || !hasHelp ? (
+                <View style={[styles.write, task.assigneeId === null && currentUserId ? styles.gap12 : null]}>
+                  <View style={styles.writeHead}>
+                    <View style={styles.writeTile}>
+                      <Sparkle size={14} />
+                    </View>
+                    <Text style={styles.writeLabel}>What to write</Text>
+                    {!hasHelp ? (
+                      <Pressable
+                        onPress={handleHelpPress}
+                        disabled={helpLoading}
+                        accessibilityRole="button"
+                        accessibilityState={{ busy: helpLoading }}
+                        accessibilityLabel={helpLoading ? 'Writing help' : 'Get help'}
+                        hitSlop={4}
+                        style={({ pressed }) => [styles.helpButton, pressed && styles.pressedScale]}
+                      >
+                        {helpLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
+                        <Text style={styles.helpButtonText}>{helpLoading ? 'Writing…' : 'Get help'}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {hasGuidance ? <Text style={styles.writeText}>{task.guidance}</Text> : null}
+                </View>
+              ) : null}
+              {helpError ? <ErrorNote text={helpError} style={styles.gap12} /> : null}
+
+              {hasOutline ? (
+                <>
+                  <Label style={styles.labTight}>Outline</Label>
+                  <View style={[card, styles.outline]}>
+                    {task.outline!.map((point, i) => (
+                      <View key={i} style={styles.outlineRow}>
+                        {i > 0 ? <View style={styles.outlineDivider} /> : null}
+                        <Text style={[styles.outlineNum, { color: tone.accent }]}>{String(i + 1).padStart(2, '0')}</Text>
+                        <Text style={styles.outlineText}>{point}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+
+              <Label style={styles.labGive}>Give it to</Label>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.picksScroll}
+                contentContainerStyle={styles.picks}
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Assigned to"
+              >
+                <Pick
+                  label="Nobody"
+                  selected={task.assigneeId === null}
+                  onPress={() => reassignTask(task.id, null)}
+                  face={<NobodyFace size={40} selected={task.assigneeId === null} />}
+                />
+                {members.map((member) => {
+                  const on = member.id === task.assigneeId;
+                  return (
+                    <Pick
+                      key={member.id}
+                      label={member.name.split(' ')[0]}
+                      selected={on}
+                      onPress={() => reassignTask(task.id, member.id)}
+                      face={
+                        <Face
+                          initials={member.initials}
+                          bg={member.bg}
+                          fg={member.fg}
+                          size={40}
+                          style={on ? styles.faceOn : undefined}
+                        />
+                      }
+                    />
+                  );
+                })}
+              </ScrollView>
+
+              <PlanCard
+                task={task}
+                today={today}
+                tasks={tasks}
+                requirements={requirements}
+                taskRequirements={taskRequirements}
+                taskDependencies={taskDependencies}
+                schedule={schedule.byTaskId[task.id]}
+              />
+
+              {shareError ? <ErrorNote text={shareError} style={styles.gap12} /> : null}
+            </View>
+          </ScrollView>
+
+          <LinearGradient
+            pointerEvents="none"
+            colors={[colors.bg, 'rgba(250,249,247,0)']}
+            locations={[0.3, 1]}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 0, y: 0 }}
+            style={styles.fade}
+          />
+          <View style={[styles.bar, { bottom: 26 + Math.max(insets.bottom, 0) }]}>
+            <LookButton2
               onPress={handleShare}
               disabled={sharing}
-              accessibilityRole="button"
               accessibilityLabel={`Share ${task.title} to chat`}
-              style={({ pressed }) => [styles.share, pressed && styles.pressedLift]}
             >
               {sharing ? (
-                <ActivityIndicator size="small" color={colors.ink} />
+                <ActivityIndicator size="small" color={colors.purple} />
               ) : (
-                <Icon name="chat" size={18} color={colors.ink} strokeWidth={1.8} />
+                <Icon name="share" size={20} color={colors.purple} strokeWidth={1.9} />
               )}
-              <Text style={styles.shareText}>Share</Text>
-            </Pressable>
-            <GradientButton
-              label={primary.label}
-              onPress={() => setTaskStatus(task.id, primary.next)}
-              style={styles.flex}
-            />
+            </LookButton2>
+            <LookButton label={primary.label} onPress={() => setTaskStatus(task.id, primary.next)} style={styles.flex} />
           </View>
-        }
-      >
-        <ScrollView
-          contentContainerStyle={[styles.body, { paddingBottom: 56 + 28 + 40 + Math.max(insets.bottom, 0) }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole="header">
-              {task.title}
-            </Text>
-            <Pressable
-              onPress={() => setEditing(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Edit task"
-              style={({ pressed }) => [styles.softButton, pressed && styles.pressed]}
-            >
-              <Icon name="edit" size={18} color={colors.ink} strokeWidth={1.8} />
-            </Pressable>
-            <Pressable
-              onPress={close}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              style={({ pressed }) => [styles.softButton, pressed && styles.pressed]}
-            >
-              <Icon name="close" size={18} color={colors.ink} strokeWidth={2} />
-            </Pressable>
-          </View>
+        </View>
 
-          <View style={styles.pills}>
-            <View style={[styles.pill, { backgroundColor: status.bg }]}>
-              <View style={[styles.statusRing, { borderColor: status.ring, backgroundColor: status.fill ?? 'transparent' }]} />
-              <Text style={[styles.pillText, { color: status.fg }]}>{status.label}</Text>
-            </View>
-            <View style={[styles.pill, { backgroundColor: priority.bg }]}>
-              <Icon name="flagSolid" size={11} color={priority.fg} fill={priority.fg} strokeWidth={2} />
-              <Text style={[styles.pillText, { color: priority.fg }]}>{priority.label}</Text>
-            </View>
-            {meta ? <Text style={[styles.m, task.dueUrgent && task.status !== 'completed' && styles.urgent]}>{meta}</Text> : null}
-          </View>
-
-          {task.assigneeId === null && currentUserId ? (
-            <View style={styles.claimRow}>
-              <View style={styles.claimDash} />
-              <Text style={[styles.t, styles.claimText]}>Nobody yet</Text>
-              <Pressable
-                onPress={handleClaim}
-                disabled={claiming}
-                accessibilityRole="button"
-                accessibilityLabel={`Claim ${task.title}`}
-                style={({ pressed }) => [styles.claimButton, (pressed || claiming) && styles.pressedLift]}
-              >
-                <Text style={styles.claimButtonText}>{claiming ? 'Claiming…' : 'Claim it'}</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          {claimError ? <ErrorBox text={claimError} /> : null}
-
-          <PlanCard
-            task={task}
-            today={today}
-            tasks={tasks}
-            requirements={requirements}
-            taskRequirements={taskRequirements}
-            taskDependencies={taskDependencies}
-            schedule={schedule.byTaskId[task.id]}
-          />
-
-          <View style={styles.helpSection}>
-            <Pressable
-              onPress={handleHelpPress}
-              disabled={helpLoading}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: helpOpen, busy: helpLoading }}
-              accessibilityLabel={helpLoading ? 'Writing help' : 'Help'}
-              style={({ pressed }) => [styles.helpRow, pressed && styles.pressed]}
-            >
-              <View style={styles.helpTile}>
-                <Icon name="sparkle" size={19} color={colors.purple} strokeWidth={1.8} />
-              </View>
-              <Text style={[styles.t, styles.flex]}>{helpLoading ? 'Writing help…' : 'Help'}</Text>
-              {helpLoading ? (
-                <ActivityIndicator size="small" color={colors.muted} />
-              ) : (
-                <Icon name={helpOpen ? 'chevronUp' : 'chevronDown'} size={18} color={colors.muted} strokeWidth={2} />
-              )}
-            </Pressable>
-            {helpError ? <ErrorBox text={helpError} /> : null}
-            {helpOpen && hasHelp ? (
-              <FadeIn>
-                <View style={styles.helpBox}>
-                  {hasGuidance ? (
-                    <View style={styles.helpBlock}>
-                      <Text style={styles.eyebrow}>What to write</Text>
-                      <Text style={styles.helpText}>{task.guidance}</Text>
-                    </View>
-                  ) : null}
-                  {hasOutline ? (
-                    <View style={styles.helpBlock}>
-                      <Text style={styles.eyebrow}>Outline</Text>
-                      {task.outline!.map((point, i) => (
-                        <View key={i} style={styles.bulRow}>
-                          <View style={styles.bulDot} />
-                          <Text style={styles.bulText}>{point}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-                </View>
-              </FadeIn>
-            ) : null}
-          </View>
-
-          <View style={styles.assignSection}>
-            <Text style={styles.eyebrow}>Assigned to</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.picks}
-              accessibilityRole="radiogroup"
-              accessibilityLabel="Assigned to"
-            >
-              <Pick
-                label="Nobody"
-                selected={task.assigneeId === null}
-                onPress={() => reassignTask(task.id, null)}
-                face={<View style={styles.nobodyFace} />}
-              />
-              {members.map((member) => (
-                <Pick
-                  key={member.id}
-                  label={member.name.split(' ')[0]}
-                  selected={member.id === task.assigneeId}
-                  onPress={() => reassignTask(task.id, member.id)}
-                  face={<Avatar initials={member.initials} bg={member.bg} fg={member.fg} size={44} />}
+        <LookSheet visible={moreOpen} onClose={() => setMoreOpen(false)} accessibilityLabel="Task options">
+          <View style={[styles.moreBody, { paddingBottom: Math.max(insets.bottom, 0) + 30 }]}>
+            <View style={[card, styles.moreList]}>
+              <MoreRow icon="edit" label="Edit task" onPress={() => fromMore(() => setEditing(true))} />
+              {task.status === 'in_progress' ? (
+                <MoreRow
+                  icon="review"
+                  label="Move back to not started"
+                  divider
+                  onPress={() => {
+                    setMoreOpen(false);
+                    setTaskStatus(task.id, 'not_started');
+                  }}
                 />
-              ))}
-            </ScrollView>
+              ) : null}
+              <MoreRow
+                icon="trash"
+                label="Delete task"
+                danger
+                divider
+                accessibilityLabel={`Delete ${task.title}`}
+                onPress={() => fromMore(() => setDeleting(true))}
+              />
+            </View>
           </View>
+        </LookSheet>
 
-          {shareError ? <ErrorBox text={shareError} /> : null}
-
-          <View style={styles.footLinks}>
-            {task.status === 'in_progress' ? (
-              <Pressable
-                onPress={() => setTaskStatus(task.id, 'not_started')}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.footLink, pressed && styles.pressed]}
-              >
-                <Text style={styles.backText}>Move back to not started</Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              onPress={() => setDeleting(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${task.title}`}
-              style={({ pressed }) => [styles.footLink, pressed && styles.pressed]}
-            >
-              <Text style={styles.deleteText}>Delete task</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      </Sheet>
-
-      <TaskFormModal visible={editing} task={task} onClose={() => setEditing(false)} />
-      <ConfirmDialog
-        visible={deleting}
-        title="Delete this task?"
-        message={`"${task.title}" will be removed for everyone. This can't be undone.`}
-        confirmLabel="Delete"
-        destructive
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleting(false)}
-      />
+        <TaskFormModal visible={editing} task={task} onClose={() => setEditing(false)} />
+        <ConfirmDialog
+          visible={deleting}
+          title="Delete this task?"
+          message={`"${task.title}" will be removed for everyone. This can't be undone.`}
+          confirmLabel="Delete"
+          destructive
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(false)}
+        />
+      </Modal>
     </>
+  );
+}
+
+function Fact({ icon, color, text }: { icon: IconName; color: string; text: string }) {
+  return (
+    <View style={styles.fact}>
+      <Icon name={icon} size={15} color={color} strokeWidth={2.2} />
+      <Text style={[styles.factText, { color }]}>{text}</Text>
+    </View>
+  );
+}
+
+function MoreRow({
+  icon,
+  label,
+  onPress,
+  danger,
+  divider,
+  accessibilityLabel,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  divider?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const color = danger ? colors.redText : colors.ink;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      style={({ pressed }) => [styles.moreRow, pressed && styles.rowPressed]}
+    >
+      {divider ? <View style={styles.moreDivider} /> : null}
+      <View style={[styles.moreIcon, danger && styles.moreIconDanger]}>
+        <Icon name={icon} size={18} color={color} strokeWidth={1.9} />
+      </View>
+      <Text style={[styles.moreText, { color }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -403,29 +480,30 @@ function PlanCard({
     .filter((d) => d.taskId === task.id)
     .map((d) => byId.get(d.dependsOnTaskId))
     .filter((t): t is Task => Boolean(t));
-  const unblocks = (schedule?.blocks ?? []).map((id) => byId.get(id)).filter((t): t is Task => Boolean(t));
+  // The schedule already resolves these to titles (projectSchedule.ts).
+  const unblocks = schedule?.blocks ?? [];
   const reqIds = new Set(taskRequirements.filter((r) => r.taskId === task.id).map((r) => r.requirementId));
   const countsToward = requirements.filter((r) => reqIds.has(r.id));
 
-  const rows: { label: string; node: React.ReactNode }[] = [];
+  const rows: { label: string; node: ReactNode }[] = [];
   if (schedule && !done) {
     const startPast = schedule.latestStart.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
     rows.push({
       label: 'Start by',
       node: (
         <View style={styles.planValueRow}>
-          <Text style={[styles.t, schedule.atRisk && styles.urgent]}>
+          <Text style={[styles.planValue, schedule.atRisk && styles.urgent]}>
             {startPast ? 'Now' : formatShortDate(schedule.latestStart, today)}
           </Text>
           {schedule.atRisk ? (
-            <View style={[styles.pill, { backgroundColor: colors.redSoft }]}>
-              <Text style={[styles.pillText, { color: colors.redText }]}>Behind</Text>
+            <View style={styles.behind}>
+              <Text style={styles.behindText}>Behind</Text>
             </View>
           ) : null}
         </View>
       ),
     });
-    rows.push({ label: 'Done by', node: <Text style={styles.t}>{formatShortDate(schedule.latestFinish, today)}</Text> });
+    rows.push({ label: 'Done by', node: <Text style={styles.planValue}>{formatShortDate(schedule.latestFinish, today)}</Text> });
   }
   if (waitingOn.length > 0) {
     rows.push({
@@ -440,7 +518,7 @@ function PlanCard({
                 color={t.status === 'completed' ? colors.mintText : colors.yellowText}
                 strokeWidth={2.2}
               />
-              <Text style={[styles.t, styles.flex, t.status === 'completed' && styles.planDone]} numberOfLines={2}>
+              <Text style={[styles.planValue, styles.flex, t.status === 'completed' && styles.planDone]} numberOfLines={2}>
                 {t.title}
               </Text>
             </View>
@@ -454,9 +532,9 @@ function PlanCard({
       label: 'Unblocks',
       node: (
         <View style={styles.planList}>
-          {unblocks.map((t) => (
-            <Text key={t.id} style={styles.t} numberOfLines={2}>
-              {t.title}
+          {unblocks.map((title, i) => (
+            <Text key={`${i}-${title}`} style={styles.planValue} numberOfLines={2}>
+              {title}
             </Text>
           ))}
         </View>
@@ -467,10 +545,10 @@ function PlanCard({
     rows.push({
       label: 'Counts toward',
       node: (
-        <View style={styles.chips}>
+        <View style={styles.reqChips}>
           {countsToward.map((r) => (
-            <View key={r.id} style={styles.chip}>
-              <Text style={styles.chipText} numberOfLines={3}>
+            <View key={r.id} style={styles.reqChip}>
+              <Text style={styles.reqChipText} numberOfLines={3}>
                 {r.label}
               </Text>
             </View>
@@ -482,33 +560,31 @@ function PlanCard({
   if (rows.length === 0) return null;
 
   return (
-    <View style={styles.planSection}>
-      <Text style={styles.eyebrow}>Plan</Text>
-      <View style={styles.planCard}>
+    <>
+      <Label style={styles.labPlan}>Plan</Label>
+      <View style={[card, styles.plan]}>
         {rows.map((row, i) => (
-          <View key={row.label}>
-            {i > 0 ? <View style={styles.hair} /> : null}
-            <View style={styles.planRow}>
-              <Text style={[styles.m, styles.planLabel]}>{row.label}</Text>
-              <View style={styles.flex}>{row.node}</View>
-            </View>
+          <View key={row.label} style={styles.planRow}>
+            {i > 0 ? <View style={styles.planDivider} /> : null}
+            <Text style={styles.planLabel}>{row.label}</Text>
+            <View style={styles.flex}>{row.node}</View>
           </View>
         ))}
       </View>
-    </View>
+    </>
   );
 }
 
-function Pick({ label, selected, onPress, face }: { label: string; selected: boolean; onPress: () => void; face: React.ReactNode }) {
+function Pick({ label, selected, onPress, face }: { label: string; selected: boolean; onPress: () => void; face: ReactNode }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.pick, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.pick, pressed && styles.pickPressed]}
     >
-      <View style={[styles.pickRing, selected && styles.pickRingOn]}>{face}</View>
+      {face}
       <Text style={[styles.pickLabel, selected && styles.pickLabelOn]} numberOfLines={1}>
         {label}
       </Text>
@@ -516,155 +592,273 @@ function Pick({ label, selected, onPress, face }: { label: string; selected: boo
   );
 }
 
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <View style={styles.errorBox} accessibilityRole="alert">
-      <Icon name="exclamation" size={18} color={colors.redText} strokeWidth={2.2} />
-      <Text style={styles.errorText}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  // Shadowed views shrink when pressed instead of fading: a faded view shows
-  // its Android shadow through it as a grey box.
-  pressedLift: {
-    transform: [{ scale: 0.97 }],
-  },
   flex: {
     flex: 1,
   },
-  pressed: {
-    opacity: 0.6,
-  },
-  body: {
-    paddingHorizontal: 20,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingTop: 16,
-  },
-  title: {
+  screen: {
     flex: 1,
-    paddingTop: 6,
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.6,
-    color: colors.ink,
+    backgroundColor: colors.bg,
   },
-  softButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(21,21,26,0.05)',
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 320,
+  },
+  scroll: {
+    flexGrow: 1,
+  },
+  pressedScale: {
+    transform: [{ scale: 0.97 }],
+  },
+  rowPressed: {
+    backgroundColor: '#F7F5FB',
+  },
+  gap12: {
+    marginTop: 12,
+  },
+  // Header: padding 20 20 50, under the body's 34px overlap.
+  hero: {
+    paddingHorizontal: 20,
+    paddingBottom: 50,
+    overflow: 'hidden',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 44,
+  },
+  projectName: {
+    flexShrink: 1,
+    fontFamily: font.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  dots: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  dot: {
+    width: 3.4,
+    height: 3.4,
+    borderRadius: 1.7,
+    backgroundColor: colors.ink,
+  },
+  chips: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 16,
+  },
+  // .a-chip at 26
+  chip: {
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pills: {
+  statusChip: {
+    backgroundColor: 'rgba(255,255,255,0.75)',
+  },
+  chipText: {
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  // .a-h
+  h1: {
+    marginTop: 10,
+    fontFamily: font.display,
+    fontSize: 34,
+    lineHeight: 37,
+    letterSpacing: -1.1,
+  },
+  facts: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
+    columnGap: 14,
+    rowGap: 4,
+    marginTop: 10,
   },
-  pill: {
-    height: 24,
-    paddingHorizontal: 10,
-    borderRadius: 12,
+  fact: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  pillText: {
-    fontFamily: type.badge.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  statusRing: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
-  },
-  t: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.ink,
-  },
-  m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
+  factText: {
+    fontFamily: font.semiBold,
+    fontSize: 13.5,
     lineHeight: 18,
-    color: colors.muted,
   },
-  urgent: {
-    color: colors.redText,
+  // .n-body
+  body: {
+    flexGrow: 1,
+    marginTop: -34,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingTop: 20,
+    paddingHorizontal: 20,
   },
-  eyebrow: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  claimRow: {
+  claim: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginTop: 20,
-    paddingVertical: 12,
-    paddingRight: 12,
-    paddingLeft: 14,
-    borderRadius: 18,
-    backgroundColor: colors.yellowSoft,
-  },
-  claimDash: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#D9B66A',
+    minHeight: 68,
+    paddingLeft: 12,
+    paddingRight: 10,
+    borderRadius: 22,
   },
   claimText: {
     flex: 1,
-    color: colors.yellowText,
+    fontFamily: font.semiBold,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: colors.ink,
   },
   claimButton: {
-    height: 44,
+    height: 46,
     paddingHorizontal: 18,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+    borderRadius: 23,
+    backgroundColor: look.navy,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.08)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
   },
   claimButtonText: {
-    fontFamily: type.button.fontFamily,
+    fontFamily: font.semiBold,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: '#FFFFFF',
+  },
+  // "What to write": butter card.
+  write: {
+    borderRadius: 22,
+    backgroundColor: look.butter,
+    padding: 14,
+  },
+  writeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  writeTile: {
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    backgroundColor: look.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  writeLabel: {
+    flex: 1,
+    fontFamily: font.bold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: look.butterInk,
+  },
+  writeText: {
+    marginTop: 8,
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 22,
+    color: ink.butterBody,
+  },
+  helpButton: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: look.navy,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  helpButtonText: {
+    fontFamily: font.semiBold,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: '#FFFFFF',
+  },
+  labTight: {
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  outline: {
+    overflow: 'hidden',
+    paddingHorizontal: 2,
+  },
+  outlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 46,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 14,
+  },
+  outlineDivider: {
+    position: 'absolute',
+    left: 54,
+    right: 14,
+    top: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: look.hairline,
+  },
+  outlineNum: {
+    width: 30,
+    fontFamily: font.display,
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  outlineText: {
+    flex: 1,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
-    color: colors.purple,
+    color: colors.ink,
   },
-  planSection: {
-    marginTop: 22,
-    gap: 12,
+  picksScroll: { flexGrow: 0 },
+  labGive: {
+    marginTop: 14,
+    marginBottom: 8,
   },
-  planCard: {
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  picks: {
+    gap: 18,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  pick: {
+    alignItems: 'center',
+    gap: 3,
+    minWidth: 44,
+  },
+  pickPressed: {
+    opacity: 0.6,
+  },
+  faceOn: {
+    boxShadow: `0 0 0 2.5px ${look.navy}`,
+  },
+  pickLabel: {
+    fontFamily: font.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.muted,
+  },
+  pickLabelOn: {
+    fontFamily: font.semiBold,
+    color: colors.ink,
+  },
+  labPlan: {
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  plan: {
+    overflow: 'hidden',
   },
   planRow: {
     flexDirection: 'row',
@@ -673,9 +867,27 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 16,
   },
+  planDivider: {
+    position: 'absolute',
+    left: 16,
+    right: 14,
+    top: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: look.hairline,
+  },
   planLabel: {
     width: 104,
-    paddingTop: 2,
+    paddingTop: 1,
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+  },
+  planValue: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink,
   },
   planValueRow: {
     flexDirection: 'row',
@@ -693,191 +905,94 @@ const styles = StyleSheet.create({
   planDone: {
     color: colors.muted,
   },
-  hair: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: 16,
+  urgent: {
+    color: colors.redText,
   },
-  chips: {
+  behind: {
+    height: 24,
+    paddingHorizontal: 9,
+    borderRadius: 12,
+    backgroundColor: colors.redSoft,
+    justifyContent: 'center',
+  },
+  behindText: {
+    fontFamily: font.semiBold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.redText,
+  },
+  reqChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
   },
-  chip: {
+  reqChip: {
     minHeight: 28,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: look.lavender,
     justifyContent: 'center',
     maxWidth: '100%',
   },
-  chipText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.purple,
+  reqChipText: {
+    fontFamily: font.semiBold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: look.lavenderInk,
   },
-  helpSection: {
-    marginTop: 20,
-    gap: 8,
-  },
-  helpRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    height: 52,
-  },
-  helpTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: colors.purpleSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  helpBox: {
-    gap: 14,
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceMuted,
-  },
-  helpBlock: {
-    gap: 6,
-  },
-  helpText: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.ink,
-  },
-  bulRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  bulDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.faint,
-    marginTop: 8,
-  },
-  bulText: {
-    flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.ink,
-  },
-  assignSection: {
-    marginTop: 22,
-    gap: 12,
-  },
-  picks: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingVertical: 4,
-  },
-  pick: {
-    width: 56,
-    alignItems: 'center',
-    gap: 6,
-  },
-  pickRing: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  pickRingOn: {
-    borderColor: colors.purple,
-  },
-  nobodyFace: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#C9C5D3',
-  },
-  pickLabel: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.muted,
-  },
-  pickLabelOn: {
-    fontFamily: type.badge.fontFamily,
-    color: colors.purple,
-  },
-  footLinks: {
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  footLink: {
-    height: 44,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-  },
-  backText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.purple,
-  },
-  deleteText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.redText,
+  // .a-fade + .a-bottom
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 120,
   },
   bar: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     gap: 10,
   },
-  share: {
-    width: 124,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
+  moreBody: {
+    paddingHorizontal: 20,
+  },
+  moreList: {
+    overflow: 'hidden',
+  },
+  moreRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.1)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
+    gap: 12,
+    minHeight: 60,
+    paddingLeft: 12,
+    paddingRight: 14,
   },
-  shareText: {
-    fontFamily: type.button.fontFamily,
+  moreDivider: {
+    position: 'absolute',
+    left: 64,
+    right: 14,
+    top: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: look.hairline,
+  },
+  moreIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: look.field,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreIconDanger: {
+    backgroundColor: colors.redSoft,
+  },
+  moreText: {
+    flex: 1,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
-    color: colors.ink,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginTop: 12,
-    backgroundColor: colors.redSoft,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  errorText: {
-    flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.redText,
   },
 });

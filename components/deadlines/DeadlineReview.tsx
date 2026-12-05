@@ -1,25 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Glass, GlassButton } from '../Glass';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientButton } from '../GradientButton';
-import { Icon } from '../Icon';
+import { PressScale, Rise } from '../home/homeMotion';
+import { Glyph, Sparkle } from '../settings/glyphs';
+import { CircleButton, font, grey, PageTitle, TopBar } from '../settings/parts';
 import { DeadlineEditSheet } from './DeadlineEditSheet';
 import {
   blankDraft,
-  courseColor,
-  daysUntil,
+  DeadlineKind,
   DeadlineSource,
   DraftDeadline,
   explainDue,
   formatDue,
+  fromYmd,
   KIND_LABEL,
   useDeadlines,
 } from '../../state/deadlines';
-import { colors, type } from '../../theme';
+import { colors, look } from '../../theme';
 
 type Props = {
-  visible: boolean;
   drafts: DraftDeadline[];
   onChange: (drafts: DraftDeadline[]) => void;
   source: DeadlineSource;
@@ -28,32 +29,39 @@ type Props = {
   onSaved: () => void;
 };
 
-type Tone = 'soon' | 'late' | 'plain' | 'missing';
+// Board NReviewDeadlines / NClass: the message bubble and its marked words.
+const BUBBLE = '#E3F5E1';
+const BUBBLE_INK = '#1F3B22';
 
-function toneOf(d: DraftDeadline, today: Date): Tone {
-  if (!d.dueOn) return 'missing';
-  const n = daysUntil(d.dueOn, today);
-  if (n < 0) return 'late';
-  if (n <= 1) return 'soon';
-  return 'plain';
-}
-
-const CHIP_TONE: Record<Tone, { bg: string; fg: string; strong: boolean }> = {
-  soon: { bg: colors.yellowSoft, fg: colors.yellowText, strong: true },
-  late: { bg: colors.redSoft, fg: colors.redText, strong: true },
-  plain: { bg: 'rgba(21,21,26,0.05)', fg: colors.ink, strong: false },
-  missing: { bg: colors.purpleSoft, fg: colors.purple, strong: true },
+/** The date tile's colour says what kind of thing it is (boards NReviewDeadlines, NClass). */
+const KIND_TILE: Record<DeadlineKind, { bg: string; fg: string }> = {
+  assignment: { bg: look.mintPale, fg: look.mintInk },
+  test: { bg: colors.redSoft, fg: colors.redText },
+  viva: { bg: look.lavender, fg: look.lavenderInk },
+  lab: { bg: look.butter, fg: look.butterInk },
+  presentation: { bg: look.blush, fg: look.blushInk },
+  other: { bg: look.field, fg: colors.muted },
 };
 
+const SOURCE_LABEL: Record<DeadlineSource, string> = {
+  pasted: 'From a message',
+  shared: 'From WhatsApp',
+  photo: 'From a photo',
+  typed: 'Typed in',
+};
+
+const WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
 /**
- * Board PReviewDeadlines: what the AI found, each item editable, nothing
- * saved until "Save". The original message sits on top with the words each
- * date came from marked, so a wrong date is easy to catch.
+ * Board NReviewDeadlines: what the AI found, each one a card with its date
+ * tile and a pencil, nothing saved until "Save". The original message sits
+ * on top with the words each date came from marked, so a wrong date is
+ * easy to catch. Lives inside AddDeadlineFlow's page.
  */
-export function DeadlineReview({ visible, drafts, onChange, source, sourceText, onBack, onSaved }: Props) {
+export function DeadlineReview({ drafts, onChange, source, sourceText, onBack, onSaved }: Props) {
   const insets = useSafeAreaInsets();
   const { save } = useDeadlines();
-  const today = useMemo(() => new Date(), [visible]);
+  const today = useMemo(() => new Date(), []);
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,11 +85,8 @@ export function DeadlineReview({ visible, drafts, onChange, source, sourceText, 
     else onSaved();
   }
 
-  const heading =
-    found === 0 && count <= 1 && !drafts[0]?.title
-      ? 'No dates found'
-      : `Found ${count} deadline${count === 1 ? '' : 's'}`;
-  const sub = heading === 'No dates found' ? 'Add it yourself below.' : 'Nothing saves until you do.';
+  const nothingFound = found === 0 && count <= 1 && !drafts[0]?.title;
+  const heading = nothingFound ? 'No dates found' : `Found ${count}\ndeadline${count === 1 ? '' : 's'}`;
 
   const saveLabel = missingTitle
     ? 'Give each one a name'
@@ -92,127 +97,124 @@ export function DeadlineReview({ visible, drafts, onChange, source, sourceText, 
   const editingDraft = drafts.find((d) => d.key === editing) ?? null;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onBack} statusBarTranslucent>
-      <SafeAreaView edges={['top']} style={styles.screen}>
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: 140 + insets.bottom }]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <GlassButton onPress={onBack} label="Back">
-            <Icon name="chevronLeft" size={20} color={colors.ink} strokeWidth={2} />
-          </GlassButton>
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 130 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <TopBar
+          onBack={onBack}
+          center={
+            <View style={styles.from}>
+              <Sparkle size={16} color={look.sun} />
+              <Text style={styles.fromText}>{SOURCE_LABEL[source]}</Text>
+            </View>
+          }
+        />
 
-          <View style={styles.intro}>
-            <Text style={styles.h1} accessibilityRole="header">
-              {heading}
-            </Text>
-            <Text style={styles.sub}>{sub}</Text>
-          </View>
+        <Rise>
+          <PageTitle style={styles.titleGap}>{heading}</PageTitle>
 
           {sourceText ? (
-            <View style={styles.figure}>
-              <Text style={styles.eyebrow}>{source === 'shared' ? 'Shared message' : 'Your message'}</Text>
-              <View style={styles.quote}>
-                <Text style={styles.quoteText}>
-                  <Marked text={sourceText} drafts={drafts} today={today} />
-                </Text>
-              </View>
+            <View style={styles.bubble}>
+              <Text style={styles.bubbleText}>
+                <Marked text={sourceText} drafts={drafts} />
+              </Text>
             </View>
           ) : null}
 
-          {drafts.map((d) => {
-            const tone = CHIP_TONE[toneOf(d, today)];
-            return (
-              <View key={d.key} style={styles.card}>
-                <View style={styles.titleRow}>
-                  <TextInput
-                    value={d.title}
-                    onChangeText={(t) => update(d.key, { title: t })}
-                    placeholder="What is it?"
-                    placeholderTextColor={colors.faint}
-                    style={styles.titleInput}
-                    accessibilityLabel="Title"
-                    maxLength={200}
-                  />
-                  <Pressable
-                    onPress={() => onChange(drafts.filter((x) => x.key !== d.key))}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove this deadline"
-                    style={styles.x}
-                    hitSlop={6}
-                  >
-                    <Icon name="close" size={14} color={colors.muted} strokeWidth={2.4} />
-                  </Pressable>
-                </View>
-                <View style={styles.chips}>
-                  <Pressable
-                    onPress={() => setEditing(d.key)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Due ${formatDue(d.dueOn, d.dueTime, today)}. Change`}
-                    style={[styles.chip, { backgroundColor: tone.bg }]}
-                  >
-                    <Icon name="calendar" size={15} color={tone.fg} strokeWidth={2} />
-                    <Text style={[styles.chipText, { color: tone.fg }, tone.strong && styles.chipStrong]}>
-                      {formatDue(d.dueOn, d.dueTime, today)}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setEditing(d.key)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${d.course ?? 'No subject'}, ${KIND_LABEL[d.kind]}. Change`}
-                    style={styles.chip}
-                  >
-                    <View style={[styles.dot, { backgroundColor: courseColor(d.course) }]} />
-                    <Text style={styles.chipText}>
-                      {d.course ? `${d.course} · ${KIND_LABEL[d.kind]}` : KIND_LABEL[d.kind]}
-                    </Text>
-                  </Pressable>
-                </View>
-                {d.quote && d.dueOn && needsExplaining(d.quote, d.dueOn) ? (
-                  <View style={styles.why}>
-                    <Icon name="sparkle" size={14} color={colors.purple} strokeWidth={1.9} />
-                    <Text style={styles.whyText} numberOfLines={2}>
-                      “{d.quote}” = {explainDue(d.dueOn, d.dueTime, today)}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
+          <View style={styles.cards}>
+            {drafts.map((d) => (
+              <Card key={d.key} draft={d} today={today} onEdit={() => setEditing(d.key)} />
+            ))}
+          </View>
 
-          <Pressable
+          <PressScale
             onPress={() => {
               const d = blankDraft();
               onChange([...drafts, d]);
               setEditing(d.key);
             }}
             accessibilityRole="button"
+            containerStyle={styles.linkWrap}
             style={styles.link}
           >
-            <Icon name="plus" size={16} color={colors.purple} strokeWidth={2.2} />
+            <Glyph name="plus" size={16} color={colors.purple} strokeWidth={2.4} />
             <Text style={styles.linkText}>{count === 0 ? 'Add a deadline' : 'Add one it missed'}</Text>
-          </Pressable>
+          </PressScale>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </ScrollView>
+        </Rise>
+      </ScrollView>
 
-        <Glass radius={26} style={[styles.bar, { paddingBottom: 14 + Math.max(insets.bottom, 14) }]}>
-          <GradientButton
-            label={saving ? 'Saving…' : saveLabel}
-            onPress={handleSave}
-            loading={saving}
-            disabled={saving || count === 0 || missingDay || missingTitle}
-          />
-        </Glass>
-
-        <DeadlineEditSheet
-          draft={editingDraft}
-          today={today}
-          onChange={(patch) => editingDraft && update(editingDraft.key, patch)}
-          onClose={() => setEditing(null)}
+      {/* .a-fade under .a-bottom: the list fades out behind the button. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(250,249,247,0)', colors.bg, colors.bg]}
+        locations={[0, 0.7, 1]}
+        style={[styles.fade, { height: 120 + insets.bottom }]}
+      />
+      <View style={[styles.bottom, { bottom: 26 + insets.bottom }]}>
+        <GradientButton
+          label={saving ? 'Saving…' : saveLabel}
+          onPress={handleSave}
+          loading={saving}
+          disabled={saving || count === 0 || missingDay || missingTitle}
         />
-      </SafeAreaView>
-    </Modal>
+      </View>
+
+      <DeadlineEditSheet
+        draft={editingDraft}
+        today={today}
+        onChange={(patch) => editingDraft && update(editingDraft.key, patch)}
+        onRemove={() => {
+          if (!editingDraft) return;
+          onChange(drafts.filter((x) => x.key !== editingDraft.key));
+          setEditing(null);
+        }}
+        onClose={() => setEditing(null)}
+      />
+    </View>
+  );
+}
+
+function Card({ draft: d, today, onEdit }: { draft: DraftDeadline; today: Date; onEdit: () => void }) {
+  const tone = KIND_TILE[d.kind];
+  const date = d.dueOn ? fromYmd(d.dueOn) : null;
+  const meta = [d.dueOn ? formatDue(d.dueOn, d.dueTime, today) : 'Pick a day', d.course ?? KIND_LABEL[d.kind]].join(' · ');
+  const title = d.title.trim();
+
+  return (
+    <Pressable
+      onPress={onEdit}
+      accessibilityRole="button"
+      accessibilityLabel={`${title || 'No name yet'}, ${meta}. Edit`}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+    >
+      <View style={styles.cardRow}>
+        <View style={[styles.dateTile, date ? { backgroundColor: tone.bg } : styles.dateTileEmpty]}>
+          <Text style={[styles.dateDay, { color: date ? tone.fg : look.lavenderInk }]}>{date ? WEEK[date.getDay()] : 'DAY'}</Text>
+          <Text style={[styles.dateNum, { color: date ? tone.fg : look.lavenderInk }]}>{date ? date.getDate() : '?'}</Text>
+        </View>
+        <View style={styles.cardText}>
+          <Text style={[styles.cardTitle, !title && styles.cardTitleEmpty]} numberOfLines={2}>
+            {title || 'Add a name'}
+          </Text>
+          <Text style={styles.cardMeta} numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+        <CircleButton glyph="pencil" label={`Edit ${title || 'this deadline'}`} onPress={onEdit} tone="grey" />
+      </View>
+      {d.quote && d.dueOn && needsExplaining(d.quote, d.dueOn) ? (
+        <View style={styles.hint}>
+          <Sparkle size={13} color={look.periwinkle} />
+          <Text style={styles.hintText} numberOfLines={2}>
+            “{d.quote}” = {explainDue(d.dueOn, d.dueTime, today)}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -220,7 +222,7 @@ const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /**
  * "kal 5 baje" needs the plain-words line; "Monday 10am" already says its
- * day, and the chip shows the date (board PReviewDeadlines).
+ * day, and the tile shows the date (board NReviewDeadlines).
  */
 function needsExplaining(quote: string, dueOn: string): boolean {
   const [y, m, d] = dueOn.split('-').map(Number);
@@ -228,23 +230,23 @@ function needsExplaining(quote: string, dueOn: string): boolean {
   return !quote.toLowerCase().includes(day);
 }
 
-/** The message with each quoted date phrase marked in its chip's colour. */
-function Marked({ text, drafts, today }: { text: string; drafts: DraftDeadline[]; today: Date }) {
+// A hair space each side stands in for the board's 4px padding (nested Text has none).
+const HAIR = '\u200A';
+
+/** The message with each quoted date phrase marked in sun yellow, as drawn. */
+function Marked({ text, drafts }: { text: string; drafts: DraftDeadline[] }) {
   const marks = drafts
     .filter((d) => d.quote)
-    .map((d) => {
-      const at = text.toLowerCase().indexOf(d.quote!.toLowerCase());
-      return { at, len: d.quote!.length, tone: toneOf(d, today) };
-    })
+    .map((d) => ({ at: text.toLowerCase().indexOf(d.quote!.toLowerCase()), len: d.quote!.length }))
     .filter((m) => m.at >= 0)
     .sort((a, b) => a.at - b.at);
 
-  const parts: { s: string; tone?: Tone }[] = [];
+  const parts: { s: string; mark?: boolean }[] = [];
   let i = 0;
   for (const m of marks) {
     if (m.at < i) continue; // overlapping quote: keep the first
     if (m.at > i) parts.push({ s: text.slice(i, m.at) });
-    parts.push({ s: text.slice(m.at, m.at + m.len), tone: m.tone });
+    parts.push({ s: text.slice(m.at, m.at + m.len), mark: true });
     i = m.at + m.len;
   }
   if (i < text.length) parts.push({ s: text.slice(i) });
@@ -252,16 +254,9 @@ function Marked({ text, drafts, today }: { text: string; drafts: DraftDeadline[]
   return (
     <>
       {parts.map((p, k) =>
-        p.tone ? (
-          <Text
-            key={k}
-            style={[
-              styles.mark,
-              p.tone === 'soon' && { backgroundColor: colors.yellowSoft, color: colors.yellowText },
-              p.tone === 'late' && { backgroundColor: colors.redSoft, color: colors.redText },
-            ]}
-          >
-            {p.s}
+        p.mark ? (
+          <Text key={k} style={styles.mark}>
+            {HAIR + p.s + HAIR}
           </Text>
         ) : (
           <Text key={k}>{p.s}</Text>
@@ -278,159 +273,155 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 20,
-    gap: 20,
   },
-  intro: {
-    gap: 6,
-  },
-  h1: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 32,
-    lineHeight: 35,
-    letterSpacing: -0.9,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 18,
-    color: colors.muted,
-  },
-  figure: {
-    gap: 8,
-  },
-  eyebrow: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  quote: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 18,
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.08)',
-  },
-  quoteText: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#4A475A',
-  },
-  mark: {
-    backgroundColor: 'rgba(21,21,26,0.05)',
-    color: colors.ink,
-    borderRadius: 4,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.06)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.06,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
-    padding: 16,
-    gap: 12,
-  },
-  titleRow: {
+  from: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  titleInput: {
-    flex: 1,
-    minWidth: 0,
-    padding: 0,
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 17,
-    lineHeight: 23,
-    color: colors.ink,
+  fromText: {
+    fontFamily: font.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
   },
-  x: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(21,21,26,0.05)',
+  titleGap: {
+    marginTop: 12,
+  },
+  // A chat bubble: 6 22 22 22, WhatsApp-pale green.
+  bubble: {
+    marginTop: 16,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 22,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    backgroundColor: BUBBLE,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  bubbleText: {
+    fontFamily: font.regular,
+    fontSize: 14.5,
+    lineHeight: 22,
+    color: BUBBLE_INK,
+  },
+  mark: {
+    backgroundColor: look.sun,
+    fontFamily: font.semiBold,
+    color: look.navy,
+  },
+  cards: {
+    marginTop: 16,
+    gap: 10,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 12,
+    boxShadow: '0 10px 24px rgba(28,22,51,0.06), 0 0 0 0.5px rgba(17,17,17,0.06)',
+  },
+  cardPressed: {
+    backgroundColor: '#FCFBFE',
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  // .a-dtile at 48: weekday 9.5/700, day Cabinet 800 16.
+  dateTile: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+  dateTileEmpty: {
+    backgroundColor: look.lavender,
   },
-  chip: {
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(21,21,26,0.05)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  dateDay: {
+    fontFamily: font.bold,
+    fontSize: 9.5,
+    lineHeight: 11,
+    letterSpacing: 0.3,
   },
-  chipText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 13,
+  dateNum: {
+    fontFamily: font.display,
+    fontSize: 16,
     lineHeight: 18,
+    marginTop: 2,
+  },
+  cardText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  cardTitle: {
+    fontFamily: font.semiBold,
+    fontSize: 16,
+    lineHeight: 21,
     color: colors.ink,
   },
-  chipStrong: {
-    fontFamily: type.button.fontFamily,
+  cardTitleEmpty: {
+    color: look.soft,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  cardMeta: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
   },
-  why: {
+  hint: {
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: grey.hint,
   },
-  whyText: {
+  hintText: {
     flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.muted,
   },
+  linkWrap: {
+    alignSelf: 'center',
+    marginTop: 12,
+  },
   link: {
-    alignSelf: 'flex-start',
     height: 44,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   linkText: {
-    fontFamily: type.button.fontFamily,
-    fontSize: 14,
+    fontFamily: font.semiBold,
+    fontSize: 14.5,
+    lineHeight: 20,
     color: colors.purple,
   },
   error: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
+    marginTop: 8,
+    fontFamily: font.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: colors.redText,
+    textAlign: 'center',
   },
-  bar: {
+  fade: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingTop: 14,
-    paddingHorizontal: 20,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+  },
+  bottom: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
   },
 });

@@ -1,61 +1,52 @@
-import { ReactNode, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FadeIn } from '../components/FadeIn';
-import { FormField, ReadOnlyField } from '../components/FormField';
-import { GlassButton } from '../components/Glass';
 import { GradientButton } from '../components/GradientButton';
-import { Icon, IconName } from '../components/Icon';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
+import { Rise } from '../components/home/homeMotion';
+import { font, Group, ListRow, Notice, SoftField, TopBar } from '../components/settings/parts';
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
-import { colors, type } from '../theme';
+import { registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
+import { colors, look } from '../theme';
 import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 
 type SettingsView = 'list' | 'profile' | 'password';
 
+// Board NSettings: the Profile/Password icon stroke has no token.
+const ACCOUNT_INK = '#5A5FD6';
+
 /**
- * GSettings board. Reached by tapping the avatar on Home (previously a
- * straight sign-out confirm — Log out now lives here as one row among
- * others, which is also why the sign-out dialog moved from HomeScreen to
- * here). A local `view` stack, not three routed screens, since it's exactly
- * two levels deep and every other multi-step flow in this app (Study, Chat)
- * already does the same rather than reaching for real navigation.
+ * Board NSettings. Reached by tapping the avatar on Home. A local `view`
+ * stack, not three routed screens, since it's exactly two levels deep and
+ * every other multi-step flow in this app (Study, Chat) does the same.
+ *
+ * Drawn on the board but not here, because the app can't do them yet:
+ * the class chip on the card ("CSE 3B · College"), Study time, Paused apps,
+ * and Books and syllabus.
  */
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { closeSettings } = useNavigation();
   const [view, setView] = useState<SettingsView>('list');
 
-  useHardwareBackHandler(() => (view === 'list' ? closeSettings() : setView('list')));
+  const back = () => (view === 'list' ? closeSettings() : setView('list'));
+  useHardwareBackHandler(back);
 
   return (
     <KeyboardAvoider style={styles.screen}>
       <ScrollView
         key={view}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: Math.max(insets.top, 40) + 6, paddingBottom: insets.bottom + 32 },
-        ]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <FadeIn>
-          <GlassButton
-            label={view === 'list' ? 'Close' : 'Back'}
-            onPress={() => (view === 'list' ? closeSettings() : setView('list'))}
-          >
-            <Icon name={view === 'list' ? 'close' : 'back'} size={20} color={colors.ink} strokeWidth={2} />
-          </GlassButton>
-        </FadeIn>
-
-        <FadeIn delay={40}>
-          <Text style={styles.h1} accessibilityRole="header">
-            {view === 'list' ? 'Settings' : view === 'profile' ? 'My Profile' : 'Change Password'}
-          </Text>
-        </FadeIn>
+        <TopBar onBack={back} title={view === 'list' ? 'Settings' : view === 'profile' ? 'Profile' : 'Password'} />
 
         {view === 'list' ? (
           <SettingsList onOpenProfile={() => setView('profile')} onOpenPassword={() => setView('password')} />
@@ -69,44 +60,27 @@ export function SettingsScreen() {
   );
 }
 
-/** Initials in a circle, sized by the board (56 → 18/600). */
-function Initials({ size }: { size: number }) {
-  const { profile } = useAuth();
-  return (
-    <View
-      style={[
-        styles.initials,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: profile?.avatarBg ?? colors.purpleSoft,
-        },
-      ]}
-    >
-      <Text
-        style={[
-          styles.initialsText,
-          { color: profile?.avatarFg ?? colors.purple, fontSize: Math.round(size * 0.32), lineHeight: Math.round(size * 0.44) },
-        ]}
-      >
-        {profile?.initials ?? '··'}
-      </Text>
-    </View>
-  );
-}
-
 function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => void; onOpenPassword: () => void }) {
   const { session, profile, signOut } = useAuth();
   const [signOutVisible, setSignOutVisible] = useState(false);
+  const notifications = useNotificationStatus();
+  const update = useUpdateCheck();
 
   return (
     <>
-      <FadeIn delay={80}>
-        <View style={styles.who}>
-          <Initials size={56} />
-          <View style={styles.whoText}>
-            <Text style={styles.lead} numberOfLines={1}>
+      <Rise>
+        <View style={[styles.hero, styles.heroGap]}>
+          <View style={styles.heroCircles} pointerEvents="none">
+            <Svg width={180} height={180} viewBox="0 0 180 180">
+              <Circle cx={90} cy={90} r={88} fill="#fff" opacity={0.08} />
+              <Circle cx={90} cy={90} r={54} fill="#fff" opacity={0.08} />
+            </Svg>
+          </View>
+          <View style={styles.face}>
+            <Text style={styles.faceText}>{profile?.initials ?? '··'}</Text>
+          </View>
+          <View style={styles.heroText}>
+            <Text style={styles.name} numberOfLines={1}>
               {profile?.fullName ?? 'Loading…'}
             </Text>
             <Text style={styles.email} numberOfLines={1}>
@@ -114,35 +88,59 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
             </Text>
           </View>
         </View>
-      </FadeIn>
+      </Rise>
 
-      <FadeIn delay={120}>
-        <View style={styles.section}>
-          <Text style={styles.eyebrow}>Account</Text>
-          <View style={styles.list}>
-            <Item icon="person" label="Profile" onPress={onOpenProfile} />
-            <View style={styles.hair} />
-            <Item icon="lock" label="Password" onPress={onOpenPassword} />
-          </View>
-        </View>
-      </FadeIn>
+      <Rise delay={50}>
+        <Group style={styles.group}>
+          <ListRow first glyph="person" tile={look.lavender} ink={ACCOUNT_INK} label="Profile" onPress={onOpenProfile} />
+          <ListRow glyph="lock" tile={look.lavender} ink={ACCOUNT_INK} label="Password" onPress={onOpenPassword} />
+        </Group>
+      </Rise>
 
-      <FadeIn delay={160}>
-        <View style={styles.list}>
-          <Item icon="logout" label="Log out" destructive onPress={() => setSignOutVisible(true)} />
-        </View>
-      </FadeIn>
+      <Rise delay={100}>
+        <Group style={styles.group}>
+          <ListRow
+            first
+            glyph="bell"
+            tile={look.mintPale}
+            ink={look.mintInk}
+            label="Notifications"
+            value={notifications.label}
+            onPress={notifications.open}
+            accessibilityHint={notifications.hint}
+          />
+        </Group>
+      </Rise>
 
-      {/* Moved here from the bottom of Home when Home got its new look. */}
-      <FadeIn delay={200}>
-        <UpdateCheckRow />
-      </FadeIn>
+      {/* Check for update moved here from the bottom of Home when Home got its new look. */}
+      <Rise delay={150}>
+        <Group style={styles.group}>
+          <ListRow
+            first
+            glyph="download"
+            tile={look.field}
+            ink={colors.muted}
+            label="Check for update"
+            value={update.checking ? 'Checking…' : update.version}
+            onPress={update.check}
+            disabled={update.checking}
+          />
+          <ListRow
+            glyph="logout"
+            tile={colors.redSoft}
+            ink={colors.red}
+            label="Log out"
+            danger
+            onPress={() => setSignOutVisible(true)}
+          />
+        </Group>
+      </Rise>
 
       <ConfirmDialog
         visible={signOutVisible}
-        title="Sign out"
+        title="Log out?"
         message={session?.user.email ? `Signed in as ${session.user.email}` : undefined}
-        confirmLabel="Sign out"
+        confirmLabel="Log out"
         destructive
         onConfirm={() => {
           setSignOutVisible(false);
@@ -150,14 +148,42 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
         }}
         onCancel={() => setSignOutVisible(false)}
       />
+
+      <ConfirmDialog
+        visible={update.result !== null}
+        title={
+          update.result?.status === 'update_available'
+            ? 'Update available'
+            : update.result?.status === 'up_to_date'
+              ? "You're up to date"
+              : "Couldn't check"
+        }
+        message={
+          update.result?.status === 'update_available'
+            ? `Build ${update.result.latestBuild} is ready. You have build ${update.result.currentBuild}.`
+            : update.result?.status === 'up_to_date'
+              ? `You already have the latest build (${update.result.currentBuild}).`
+              : update.result?.status === 'unknown'
+                ? update.result.message
+                : undefined
+        }
+        confirmLabel={update.result?.status === 'update_available' ? 'Update now' : 'OK'}
+        cancelLabel={update.result?.status === 'update_available' ? 'Later' : 'Close'}
+        onConfirm={() => {
+          if (update.result?.status === 'update_available') void Linking.openURL(update.result.downloadUrl);
+          update.dismiss();
+        }}
+        onCancel={update.dismiss}
+      />
     </>
   );
 }
 
-/** "Check for app update": compares this APK's build with the newest release. */
-function UpdateCheckRow() {
+/** "Check for update": compares this APK's build with the newest release. */
+function useUpdateCheck() {
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
+  const appVersion = Constants.expoConfig?.version;
 
   async function check() {
     if (checking) return;
@@ -167,91 +193,58 @@ function UpdateCheckRow() {
     setResult(next);
   }
 
-  return (
-    <>
-      <Pressable
-        onPress={check}
-        disabled={checking}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.updateRow, pressed && styles.updatePressed]}
-      >
-        <Icon name="download" size={15} color={colors.muted} strokeWidth={1.9} />
-        <Text style={styles.m}>{checking ? 'Checking…' : 'Check for app update'}</Text>
-      </Pressable>
-
-      <ConfirmDialog
-        visible={result !== null}
-        title={
-          result?.status === 'update_available'
-            ? 'Update available'
-            : result?.status === 'up_to_date'
-              ? "You're up to date"
-              : "Couldn't check"
-        }
-        message={
-          result?.status === 'update_available'
-            ? `Build ${result.latestBuild} is ready — you have build ${result.currentBuild}.`
-            : result?.status === 'up_to_date'
-              ? `You already have the latest build (${result.currentBuild}).`
-              : result?.status === 'unknown'
-                ? result.message
-                : undefined
-        }
-        confirmLabel={result?.status === 'update_available' ? 'Update now' : 'OK'}
-        cancelLabel={result?.status === 'update_available' ? 'Later' : 'Close'}
-        onConfirm={() => {
-          if (result?.status === 'update_available') void Linking.openURL(result.downloadUrl);
-          setResult(null);
-        }}
-        onCancel={() => setResult(null)}
-      />
-    </>
-  );
+  return {
+    result,
+    checking,
+    version: appVersion ? `v ${appVersion}` : undefined,
+    check,
+    dismiss: () => setResult(null),
+  };
 }
 
-/** Board .item: 56 high, a 22-wide muted icon column, 16/500 label, a faint chevron (none on Log out). */
-function Item({
-  icon,
-  label,
-  onPress,
-  destructive,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  destructive?: boolean;
-}) {
-  const tint = destructive ? colors.redText : colors.muted;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
-    >
-      <View style={styles.itemIcon}>
-        <Icon name={icon} size={20} color={tint} strokeWidth={1.7} />
-      </View>
-      <Text style={[styles.itemLabel, destructive ? styles.coral : styles.flex]}>{label}</Text>
-      {destructive ? null : <Icon name="next" size={16} color={colors.faint} strokeWidth={2} />}
-    </Pressable>
-  );
-}
+type PushStatus = 'granted' | 'ask' | 'blocked' | null;
 
-function Notice({ tone, children }: { tone: 'good' | 'bad'; children: ReactNode }) {
-  const good = tone === 'good';
-  return (
-    <FadeIn>
-      <View style={[styles.notice, { backgroundColor: good ? colors.mint : colors.redSoft }]}>
-        <Icon
-          name={good ? 'joined' : 'exclamation'}
-          size={18}
-          color={good ? colors.mintText : colors.redText}
-          strokeWidth={2.2}
-        />
-        <Text style={[styles.noticeText, { color: good ? colors.mintText : colors.redText }]}>{children}</Text>
-      </View>
-    </FadeIn>
-  );
+/**
+ * The Notifications row shows whether this phone lets GroupMate send push.
+ * Off and still askable: tapping asks (the same request sign-in makes) and
+ * saves the token. Otherwise it opens the phone's settings for the app,
+ * which is where push is really turned on or off. Re-read on return.
+ */
+function useNotificationStatus() {
+  const [status, setStatus] = useState<PushStatus>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const perm = await Notifications.getPermissionsAsync();
+      setStatus(perm.status === 'granted' ? 'granted' : perm.canAskAgain ? 'ask' : 'blocked');
+    } catch {
+      setStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
+  async function open() {
+    if (status === 'ask') {
+      const token = await registerForPushNotificationsAsync();
+      if (token) await savePushToken(token).catch(() => {});
+      void refresh();
+      return;
+    }
+    void Linking.openSettings().catch(() => {});
+  }
+
+  return {
+    label: status === 'granted' ? 'On' : status === null ? undefined : 'Off',
+    hint: status === 'ask' ? 'Asks to turn notifications on' : "Opens your phone's settings for GroupMate",
+    open,
+  };
 }
 
 function ProfileView() {
@@ -278,33 +271,36 @@ function ProfileView() {
   }
 
   return (
-    <FadeIn delay={80}>
+    <Rise>
       <View style={styles.form}>
-        <View style={styles.avatarRow}>
-          <Initials size={88} />
+        <View style={styles.bigFaceRow}>
+          <View style={[styles.bigFace, { backgroundColor: profile?.avatarBg ?? look.lavender }]}>
+            <Text style={[styles.bigFaceText, { color: profile?.avatarFg ?? colors.purple }]}>{profile?.initials ?? '··'}</Text>
+          </View>
         </View>
 
-        <FormField
-          label="Name"
-          value={name}
-          onChangeText={(next) => {
-            setName(next);
-            setSaved(false);
-          }}
-          placeholder="Your full name"
-          autoCapitalize="words"
-        />
-
-        <ReadOnlyField label="Email" value={session?.user.email}>
-          <Text style={styles.m}>Email can't be changed here.</Text>
-        </ReadOnlyField>
+        <View style={styles.fields}>
+          <SoftField
+            glyph="person"
+            value={name}
+            onChangeText={(next) => {
+              setName(next);
+              setSaved(false);
+            }}
+            placeholder="Your full name"
+            accessibilityLabel="Name"
+            autoCapitalize="words"
+            autoComplete="name"
+          />
+          <SoftField glyph="mail" value={session?.user.email ?? ''} locked accessibilityLabel="Email, can't be changed" />
+        </View>
 
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {saved ? <Notice tone="good">Profile updated.</Notice> : null}
 
         <GradientButton label="Save" onPress={submit} disabled={!canSubmit} loading={submitting} style={styles.save} />
       </View>
-    </FadeIn>
+    </Rise>
   );
 }
 
@@ -335,36 +331,39 @@ function ChangePasswordView() {
   }
 
   return (
-    <FadeIn delay={80}>
+    <Rise>
       <View style={styles.form}>
-        <FormField
-          label="New password"
-          value={password}
-          onChangeText={setPassword}
-          placeholder="At least 6 characters"
-          secureTextEntry
-          autoComplete="new-password"
-          inputStyle={password.length > 0 ? styles.dots : undefined}
-        />
-
-        <FormField
-          label="Confirm password"
-          value={confirm}
-          onChangeText={setConfirm}
-          placeholder="Type it again"
-          secureTextEntry
-          autoComplete="new-password"
-          inputStyle={confirm.length > 0 ? styles.dots : undefined}
-        >
-          {mismatch ? <Text style={[styles.m, styles.coral]}>Passwords don't match.</Text> : null}
-        </FormField>
+        <View style={styles.fields}>
+          <SoftField
+            glyph="lock"
+            value={password}
+            onChangeText={(next) => {
+              setPassword(next);
+              setSaved(false);
+            }}
+            placeholder="New password, 6 or more"
+            accessibilityLabel="New password"
+            secureTextEntry
+            autoComplete="new-password"
+          />
+          <SoftField
+            glyph="lock"
+            value={confirm}
+            onChangeText={setConfirm}
+            placeholder="Type it again"
+            accessibilityLabel="Confirm password"
+            secureTextEntry
+            autoComplete="new-password"
+          />
+          {mismatch ? <Text style={styles.fieldError}>Passwords don't match.</Text> : null}
+        </View>
 
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {saved ? <Notice tone="good">Password changed.</Notice> : null}
 
         <GradientButton label="Save" onPress={submit} disabled={!canSubmit} loading={submitting} style={styles.save} />
       </View>
-    </FadeIn>
+    </Rise>
   );
 }
 
@@ -373,142 +372,93 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  // Board: padding 20 20 0, 24 between the close button, title and sections.
+  // .a-pad: 20 each side.
   content: {
     paddingHorizontal: 20,
-    gap: 24,
   },
-  flex: {
-    flex: 1,
+  heroGap: {
+    marginTop: 14,
   },
-  h1: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 32,
-    lineHeight: 35,
-    letterSpacing: -0.9,
-    color: colors.ink,
-  },
-  who: {
+  // .n-hero: periwinkle, radius 28, padding 18, 14 between face and words.
+  hero: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    padding: 18,
+    borderRadius: 28,
+    backgroundColor: look.periwinkle,
+    overflow: 'hidden',
   },
-  whoText: {
-    flexShrink: 1,
+  heroCircles: {
+    position: 'absolute',
+    right: -70,
+    top: -70,
+  },
+  face: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  faceText: {
+    fontFamily: font.semiBold,
+    fontSize: 21,
+    lineHeight: 26,
+    color: colors.purple,
+  },
+  heroText: {
+    flex: 1,
     minWidth: 0,
     gap: 2,
   },
-  initials: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initialsText: {
-    fontFamily: type.button.fontFamily,
-  },
-  lead: {
-    fontFamily: type.sectionHeading.fontFamily,
-    fontSize: 18,
-    lineHeight: 24,
-    letterSpacing: -0.2,
-    color: colors.ink,
+  name: {
+    fontFamily: font.display,
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.5,
+    color: '#FFFFFF',
   },
   email: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.muted,
-  },
-  section: {
-    gap: 10,
-  },
-  eyebrow: {
-    fontFamily: type.metadata.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-    paddingLeft: 4,
-  },
-  // Board .list: one white 20-radius block per group, a .5 hairline ring, no shadow.
-  list: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    overflow: 'hidden',
-    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.07)',
-  },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    height: 56,
-    paddingHorizontal: 16,
-  },
-  itemPressed: {
-    backgroundColor: 'rgba(21,21,26,0.04)',
-  },
-  itemIcon: {
-    width: 22,
-    alignItems: 'center',
-  },
-  itemLabel: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.ink,
-  },
-  coral: {
-    color: colors.redText,
-  },
-  updateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  updatePressed: {
-    opacity: 0.6,
-  },
-  hair: {
-    height: 0.5,
-    backgroundColor: colors.border,
-    marginLeft: 52,
-  },
-  m: {
-    fontFamily: type.caption.fontFamily,
+    fontFamily: font.regular,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.muted,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  group: {
+    marginTop: 12,
   },
   form: {
+    marginTop: 20,
     gap: 16,
   },
-  avatarRow: {
+  bigFaceRow: {
     alignItems: 'center',
-    marginBottom: 4,
   },
-  dots: {
-    fontSize: 18,
-    letterSpacing: 3,
+  bigFace: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  bigFaceText: {
+    fontFamily: font.semiBold,
+    fontSize: 28,
+    lineHeight: 36,
+  },
+  fields: {
     gap: 10,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
   },
-  noticeText: {
-    flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
+  fieldError: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.redText,
+    paddingLeft: 4,
   },
   save: {
-    marginTop: 8,
+    marginTop: 4,
   },
 });

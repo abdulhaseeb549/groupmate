@@ -1,13 +1,27 @@
-import { useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from './ConfirmDialog';
-import { FadeIn } from './FadeIn';
-import { GradientButton, WhiteButton } from './GradientButton';
-import { Icon } from './Icon';
-import { Sheet } from './Sheet';
+import { PressScale } from './home/homeMotion';
+import { Decor, Pop, Rise, useReduceMotion } from './intro/motion';
+import { Halo } from './intro/WelcomeScenes';
+import {
+  ActionButton,
+  BottomFade,
+  CircleButton,
+  ErrorNote,
+  FaceStack,
+  font,
+  startCard,
+  StartGlyph,
+  startTint,
+  startType,
+  TickNote,
+} from './start/parts';
 import { useProject } from '../state/ProjectRepository';
-import { colors, type } from '../theme';
+import { colors, look } from '../theme';
 
 type Props = {
   visible: boolean;
@@ -19,19 +33,32 @@ export function inviteLink(code: string): string {
   return `groupmate://join/${code}`;
 }
 
+/** Eight characters read best as two fours, one under the other (the board's "7F3K / Q9LP"). */
+function splitCode(code: string): string {
+  return code.length === 8 ? `${code.slice(0, 4)}\n${code.slice(4)}` : code;
+}
+
 /**
- * GInvite board: a bottom sheet with the project's invite code, a share
- * action and a way to make a fresh code. No clipboard library is in this
- * app yet, so "share" goes through the OS share sheet (Share.share) rather
- * than a dedicated copy button — every share sheet on both platforms
- * includes a copy option of its own.
+ * NInvite board: a full page with the project's invite code on a sun card
+ * (with a copy button), who is in the team so far, "Share invite" through
+ * the OS share sheet, and a way to make a fresh code.
  */
 export function InviteModal({ visible, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  const { project, regenerateInviteCode } = useProject();
+  const reduce = useReduceMotion();
+  const { project, members, regenerateInviteCode } = useProject();
   const [confirmingRegenerate, setConfirmingRegenerate] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
 
   async function share() {
     try {
@@ -49,6 +76,18 @@ export function InviteModal({ visible, onClose }: Props) {
     }
   }
 
+  async function copy() {
+    try {
+      await Clipboard.setStringAsync(project.inviteCode);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1600);
+      AccessibilityInfo.announceForAccessibility?.('Code copied');
+    } catch {
+      // No clipboard here: the code is selectable, and Share invite carries it too.
+    }
+  }
+
   async function confirmRegenerate() {
     setConfirmingRegenerate(false);
     setRegenerating(true);
@@ -58,152 +97,214 @@ export function InviteModal({ visible, onClose }: Props) {
     if (result.error) setError(result.error);
   }
 
+  const memberCount = members.length;
+
   return (
-    <>
-      <Sheet visible={visible} onClose={onClose}>
-        <View
-          accessibilityLabel="Invite teammates"
-          style={[styles.body, { paddingBottom: Math.max(insets.bottom, 0) + 32 }]}
+    <Modal visible={visible} animationType={reduce ? 'none' : 'slide'} statusBarTranslucent onRequestClose={onClose}>
+      <View style={styles.screen} accessibilityViewIsModal>
+        <StatusBar style="dark" />
+        <ScrollView
+          contentContainerStyle={[
+            styles.pad,
+            { paddingTop: Math.max(insets.top, 20) + 20, paddingBottom: 26 + 56 + 4 + 48 + 24 + insets.bottom },
+          ]}
+          showsVerticalScrollIndicator={false}
         >
-          <FadeIn>
-            <View style={styles.head}>
-              <Text style={styles.title} accessibilityRole="header">
-                Invite teammates
+          <View style={styles.topBar}>
+            <CircleButton icon="back" label="Back" onPress={onClose} />
+          </View>
+
+          <Rise>
+            <Text style={[startType.h1, styles.title]} accessibilityRole="header">
+              {'Invite\nteammates'}
+            </Text>
+          </Rise>
+
+          {/* Pops again whenever a new code is made. */}
+          <Pop key={project.inviteCode} delay={80} style={styles.codeCard}>
+            <View style={styles.codeInner}>
+              <Decor style={StyleSheet.absoluteFill}>
+                <Halo size={220} inner={66} opacities={[0.3, 0.3]} style={{ right: -80, top: -90 }} />
+              </Decor>
+              <Text style={styles.eyebrow} numberOfLines={1}>
+                {`${project.name.toUpperCase()} · CODE`}
               </Text>
-              <Text style={styles.sub}>This code joins {project.name}.</Text>
+              <View style={styles.codeRow}>
+                <Text
+                  style={styles.code}
+                  selectable
+                  accessibilityLabel={`Invite code ${project.inviteCode.split('').join(' ')}`}
+                >
+                  {splitCode(project.inviteCode)}
+                </Text>
+                <PressScale
+                  onPress={copy}
+                  accessibilityRole="button"
+                  accessibilityLabel={copied ? 'Code copied' : 'Copy the code'}
+                  style={styles.copy}
+                >
+                  <StartGlyph name={copied ? 'check' : 'copy'} size={22} strokeWidth={copied ? 2.6 : 1.9} color={look.sun} />
+                </PressScale>
+              </View>
             </View>
-          </FadeIn>
+          </Pop>
 
-          <FadeIn delay={60}>
-            <View style={styles.codeBox}>
-              <Text style={styles.code} selectable>
-                {project.inviteCode}
+          <Rise delay={160}>
+            <View style={[startCard, styles.team]}>
+              <FaceStack members={members} size={34} />
+              <Text style={styles.teamText}>
+                {memberCount === 1 ? '1 member' : `${memberCount} members`}
               </Text>
-              <Text style={styles.m}>Works at sign-up too</Text>
             </View>
-          </FadeIn>
+          </Rise>
 
-          {error ? (
-            <View style={styles.errorBox}>
-              <Icon name="exclamation" size={18} color={colors.redText} strokeWidth={2.2} />
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
-          ) : null}
+          {error ? <ErrorNote style={styles.error}>{error}</ErrorNote> : null}
 
-          <FadeIn delay={120}>
-            <View style={styles.actions}>
-              <GradientButton
-                label="Share invite"
-                onPress={share}
-                leading={<Icon name="share" size={18} color={colors.onInk} strokeWidth={2} />}
-              />
-              <WhiteButton label="Done" onPress={onClose} />
-              <Pressable
-                onPress={() => setConfirmingRegenerate(true)}
-                disabled={regenerating}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.newCode, pressed && styles.pressed]}
-              >
-                <Text style={styles.newCodeText}>{regenerating ? 'Making a new code…' : 'New code'}</Text>
-              </Pressable>
-            </View>
-          </FadeIn>
-        </View>
-      </Sheet>
+          <Rise delay={220}>
+            <TickNote style={styles.tick}>Works at sign-up too</TickNote>
+          </Rise>
+        </ScrollView>
 
-      <ConfirmDialog
-        visible={confirmingRegenerate}
-        title="Generate a new code?"
-        message="The current code will stop working right away — anyone who hasn't joined yet will need the new one."
-        confirmLabel="Generate"
-        destructive
-        onConfirm={confirmRegenerate}
-        onCancel={() => setConfirmingRegenerate(false)}
-      />
-    </>
+        <BottomFade height={26 + 56 + 4 + 48 + 30 + insets.bottom} />
+        {/* .a-bottom as a column: the main button, then the quiet one under it. */}
+        <Rise delay={200} style={[styles.bottom, { bottom: 26 + insets.bottom }]}>
+          <ActionButton
+            label="Share invite"
+            onPress={share}
+            leading={<StartGlyph name="share" size={19} strokeWidth={2.2} color="#FFFFFF" />}
+            style={styles.stretch}
+          />
+          <Pressable
+            onPress={() => setConfirmingRegenerate(true)}
+            disabled={regenerating}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: regenerating, busy: regenerating }}
+            style={({ pressed }) => [styles.newCode, pressed && styles.pressed]}
+          >
+            <Text style={styles.newCodeText}>{regenerating ? 'Making a new code…' : 'Make a new code'}</Text>
+          </Pressable>
+        </Rise>
+
+        {/* Inside the page's Modal, so it can show over it on iOS too. */}
+        <ConfirmDialog
+          visible={confirmingRegenerate}
+          title="Generate a new code?"
+          message="The current code will stop working right away — anyone who hasn't joined yet will need the new one."
+          confirmLabel="Generate"
+          destructive
+          onConfirm={confirmRegenerate}
+          onCancel={() => setConfirmingRegenerate(false)}
+        />
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  // Board: 20 in from the sides, 20 under the grab bar (Sheet's grab zone is 21; the board's is 13), 22 between blocks.
-  body: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    gap: 22,
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg,
   },
-  head: {
-    gap: 6,
+  // .a-pad
+  pad: {
+    paddingHorizontal: 20,
+  },
+  topBar: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   title: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.6,
-    color: colors.ink,
+    marginTop: 12,
   },
-  sub: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.muted,
+  // The sun card: 30 round, a warm shadow; the halo is clipped by the inner view.
+  codeCard: {
+    marginTop: 20,
+    borderRadius: 30,
+    backgroundColor: look.sun,
+    boxShadow: `0 16px 30px ${startTint.sunShadow}`,
   },
-  codeBox: {
-    alignItems: 'center',
-    gap: 6,
+  codeInner: {
+    borderRadius: 30,
+    overflow: 'hidden',
     paddingVertical: 22,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceMuted,
-    boxShadow: 'inset 0 0 0 1px #E6DFFC',
+    paddingHorizontal: 20,
+  },
+  // 12/800 in the board; Manrope 800 isn't bundled, 700 stands in.
+  eyebrow: {
+    fontFamily: font.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.5,
+    color: look.sunInk,
+  },
+  codeRow: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   code: {
-    fontFamily: type.hero.fontFamily,
-    fontSize: 40,
-    lineHeight: 44,
-    letterSpacing: 5,
+    flexShrink: 1,
+    fontFamily: font.display,
+    fontSize: 44,
+    lineHeight: 46,
+    letterSpacing: 2,
+    color: look.navy,
+  },
+  copy: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: look.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  team: {
+    marginTop: 14,
+    minHeight: 68,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  teamText: {
+    flex: 1,
+    fontFamily: font.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.ink,
   },
-  m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
+  error: {
+    marginTop: 14,
   },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: colors.redSoft,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+  tick: {
+    marginTop: 16,
   },
-  errorText: {
-    flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
+  bottom: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    alignItems: 'center',
+    gap: 4,
+  },
+  stretch: {
+    alignSelf: 'stretch',
+  },
+  newCode: {
+    height: 48,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  newCodeText: {
+    fontFamily: font.semiBold,
+    fontSize: 14.5,
     lineHeight: 20,
-    color: colors.redText,
-  },
-  actions: {
-    gap: 10,
+    color: colors.muted,
   },
   pressed: {
     opacity: 0.6,
-  },
-  // Board: a quiet 44-high text button, 14/500 muted, underlined in #DCD8E3.
-  newCode: {
-    height: 44,
-    alignSelf: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  newCodeText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.muted,
-    textDecorationLine: 'underline',
-    textDecorationColor: '#DCD8E3',
   },
 });

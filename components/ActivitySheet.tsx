@@ -1,50 +1,54 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from './Avatar';
-import { Icon, IconName } from './Icon';
-import { Sheet } from './Sheet';
-import { ActivityItem, ActivityKind, fetchActivity } from '../state/activity';
+import { PressScale, Rise } from './home/homeMotion';
+import { Glyph } from './settings/glyphs';
+import { PageModal } from './settings/PageModal';
+import { font, grey, Group, PageTitle, RowDivider, TopBar } from './settings/parts';
+import { ActivityItem, fetchActivity } from '../state/activity';
 import { Conversation } from '../state/messages';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
 import { useProject } from '../state/ProjectRepository';
-import { colors, type } from '../theme';
+import { colors, look } from '../theme';
 import { formatRelative } from '../utils/dates';
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  /** Opening a message entry should land in that conversation, not just close the sheet. */
+  /** Opening a message entry should land in that conversation, not just close the page. */
   onOpenConversation: (conversation: Conversation) => void;
 };
 
-const ICON: Record<ActivityKind, IconName> = {
-  join: 'users',
-  message: 'chat',
-  task: 'tick',
-};
-
 /**
- * Board GActivity: what the bell opens. Unread conversations come from the
- * chat state that already tracks them, rather than being refetched here, so
- * the sheet and the Chat tab can never disagree about what you have read.
- * Unread ones carry a coral dot on the face and are counted in the "N new" pill.
+ * Board NActivity: what the bell on Home opens, as a whole page.
+ *
+ * Unread conversations come from the chat state that already tracks them,
+ * rather than being refetched here, so this page and the Chat tab can never
+ * disagree about what you have read. Unread ones carry the purple dot and
+ * are counted in the "N new" chip; "Mark all read" stamps them read the
+ * same way opening each chat would. Rows marked read here stay on the page
+ * (without their dot) until it closes, so nothing jumps away under a thumb.
+ *
+ * Not drawn from the board, because nothing records them yet: "Due
+ * tomorrow" deadline rows and "Study moved" plan rows.
  */
 export function ActivitySheet({ visible, onClose, onOpenConversation }: Props) {
   const insets = useSafeAreaInsets();
   const { project, membersById } = useProject();
   const { session } = useAuth();
-  const { summaries, isUnread } = useChatUnread();
+  const { summaries, isUnread, markRead } = useChatUnread();
   const userId = session?.user.id;
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [kept, setKept] = useState<ActivityItem[]>([]);
 
   useEffect(() => {
     if (!visible || !userId) return;
     let cancelled = false;
     setItems(null);
     setError(null);
+    setKept([]);
     fetchActivity(project.id, userId, membersById)
       .then((rows) => {
         if (!cancelled) setItems(rows);
@@ -59,7 +63,7 @@ export function ActivitySheet({ visible, onClose, onOpenConversation }: Props) {
 
   // Unread threads are merged in at render rather than fetched: they are
   // already live in ChatUnreadProvider, and a message that arrives while
-  // this sheet is open should appear without a refetch.
+  // this page is open should appear without a refetch.
   const unread: ActivityItem[] = Object.values(summaries)
     .filter((summary) => isUnread(summary.conversation))
     .map((summary) => {
@@ -74,8 +78,17 @@ export function ActivitySheet({ visible, onClose, onOpenConversation }: Props) {
         member: author,
       };
     });
+  const unreadIds = new Set(unread.map((item) => item.id));
+  const keptStill = kept.filter((item) => !unreadIds.has(item.id));
 
-  const merged = [...unread, ...(items ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+  const merged = [...unread, ...keptStill, ...(items ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+
+  function markAllRead() {
+    setKept((prev) => [...prev.filter((item) => !unreadIds.has(item.id)), ...unread]);
+    for (const summary of Object.values(summaries)) {
+      if (isUnread(summary.conversation)) markRead(summary.conversation);
+    }
+  }
 
   function handlePress(item: ActivityItem) {
     if (item.kind !== 'message') return;
@@ -86,191 +99,264 @@ export function ActivitySheet({ visible, onClose, onOpenConversation }: Props) {
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <PageModal visible={visible} onRequestClose={onClose}>
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: Math.max(insets.bottom, 0) + 34 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">
-            Activity
-          </Text>
+        <TopBar
+          onBack={onClose}
+          right={
+            unread.length > 0 ? (
+              <PressScale onPress={markAllRead} accessibilityRole="button" hitSlop={6} style={styles.markAll}>
+                <Text style={styles.markAllText}>Mark all read</Text>
+              </PressScale>
+            ) : undefined
+          }
+        />
+
+        <View style={styles.titleRow}>
+          <PageTitle>Activity</PageTitle>
           {unread.length > 0 ? (
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>{unread.length} new</Text>
+            <View style={styles.chip}>
+              <Text style={styles.chipText}>{unread.length} new</Text>
             </View>
           ) : null}
         </View>
 
         {items === null && !error ? (
-          <View style={styles.list} accessibilityLabel="Loading activity">
-            {[0, 1, 2].map((i) => (
-              <View key={i}>
-                {i > 0 ? <View style={styles.sep} /> : null}
-                <View style={styles.row}>
-                  <View style={[styles.face, styles.ghost]} />
-                  <View style={styles.text}>
-                    <View style={[styles.ghostBar, { width: '55%' }]} />
-                    <View style={[styles.ghostBar, { width: '80%' }]} />
+          <Group style={styles.card}>
+            <View accessible accessibilityLabel="Loading activity">
+              {[0, 1, 2].map((i) => (
+                <View key={i}>
+                  {i > 0 ? <RowDivider /> : null}
+                  <View style={styles.row}>
+                    <View style={[styles.face, styles.ghost]} />
+                    <View style={styles.text}>
+                      <View style={[styles.ghostBar, { width: '55%' }]} />
+                      <View style={[styles.ghostBar, { width: '80%' }]} />
+                    </View>
                   </View>
                 </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          </Group>
         ) : error ? (
           <View style={styles.errorBox}>
-            <Icon name="exclamation" size={16} color={colors.redText} strokeWidth={2.2} />
-            <Text style={[styles.m, styles.errorText]}>{error}</Text>
+            <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : merged.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.t}>Nothing new</Text>
-            <Text style={styles.m}>Teammates joining, new tasks, and messages you haven't read show up here.</Text>
-          </View>
+          <Rise>
+            <Group style={styles.card}>
+              <View style={styles.empty}>
+                <Text style={styles.emptyText}>Nothing new</Text>
+              </View>
+            </Group>
+          </Rise>
         ) : (
-          <View style={styles.list}>
-            {merged.map((item, i) => {
-              const pressable = item.kind === 'message';
-              const fresh = item.id.startsWith('msg:');
-              const when = formatRelative(item.at);
-              return (
-                <View key={item.id}>
-                  {i > 0 ? <View style={styles.sep} /> : null}
-                  <Pressable
-                    onPress={() => handlePress(item)}
-                    disabled={!pressable}
-                    accessibilityRole={pressable ? 'button' : undefined}
-                    accessibilityLabel={`${item.title}: ${item.detail}, ${when}${pressable ? '. Open chat' : ''}`}
-                    style={({ pressed }) => [styles.row, pressed && pressable && styles.pressed]}
-                  >
-                    {item.member ? (
-                      <View style={styles.face}>
-                        <Avatar {...item.member} size={40} />
-                        {fresh ? <View style={styles.newDot} /> : null}
-                      </View>
-                    ) : (
-                      <View style={styles.tile}>
-                        <Icon name={ICON[item.kind]} size={19} color={colors.muted} strokeWidth={2} />
-                      </View>
-                    )}
-                    <View style={styles.text}>
-                      <Text style={styles.t} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.m} numberOfLines={1}>
-                        {item.detail}
-                      </Text>
-                    </View>
-                    <Text style={styles.when}>{when}</Text>
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
+          <Rise>
+            <Group style={styles.card}>
+              {merged.map((item, i) => (
+                <Row
+                  key={item.id}
+                  item={item}
+                  first={i === 0}
+                  fresh={unreadIds.has(item.id)}
+                  projectName={project.name}
+                  onPress={() => handlePress(item)}
+                />
+              ))}
+            </Group>
+          </Rise>
         )}
       </ScrollView>
-    </Sheet>
+    </PageModal>
+  );
+}
+
+const TASK_TITLE = /^New task(?: for you)?: ([\s\S]*)$/;
+
+/** Board wording: "Rohan joined / Energy Report", "New task / Write the conclusion". */
+function words(item: ActivityItem, projectName: string): { title: string; sub: string } {
+  if (item.kind === 'join') {
+    const first = item.member ? item.member.name.split(' ')[0] : 'Someone';
+    return { title: `${first} joined`, sub: projectName };
+  }
+  if (item.kind === 'task') {
+    const match = TASK_TITLE.exec(item.title);
+    const taskTitle = match ? match[1] : item.title;
+    const mine = item.title.startsWith('New task for you');
+    if (mine) return { title: 'New task for you', sub: taskTitle };
+    const who = item.member ? item.member.name.split(' ')[0] : 'unclaimed';
+    return { title: 'New task', sub: `${taskTitle} · ${who}` };
+  }
+  return { title: item.title, sub: item.detail };
+}
+
+function Row({
+  item,
+  first,
+  fresh,
+  projectName,
+  onPress,
+}: {
+  item: ActivityItem;
+  first: boolean;
+  fresh: boolean;
+  projectName: string;
+  onPress: () => void;
+}) {
+  const pressable = item.kind === 'message';
+  const when = formatRelative(item.at);
+  const { title, sub } = words(item, projectName);
+
+  return (
+    <View>
+      {first ? null : <RowDivider />}
+      <Pressable
+        onPress={onPress}
+        disabled={!pressable}
+        accessibilityRole={pressable ? 'button' : undefined}
+        accessibilityLabel={`${title}: ${sub}, ${when}${fresh ? ', new' : ''}${pressable ? '. Open chat' : ''}`}
+        style={({ pressed }) => [styles.row, pressed && pressable && styles.rowPressed]}
+      >
+        {item.kind === 'task' ? (
+          <View style={[styles.tile, { backgroundColor: look.blush }]}>
+            <Glyph name="taskCheck" size={20.16} color={look.blushInk} />
+          </View>
+        ) : item.member ? (
+          <View style={[styles.face, { backgroundColor: item.member.bg }]}>
+            <Text style={[styles.faceText, { color: item.member.fg }]}>{item.member.initials}</Text>
+          </View>
+        ) : (
+          <View style={[styles.face, { backgroundColor: look.field }]}>
+            <Glyph name="person" size={20} color={colors.muted} />
+          </View>
+        )}
+        <View style={styles.text}>
+          <Text style={[styles.title, fresh && styles.titleFresh]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={styles.sub} numberOfLines={1}>
+            {sub}
+          </Text>
+        </View>
+        <View style={styles.end}>
+          <Text style={styles.when}>{when}</Text>
+          {fresh ? <View style={styles.dot} /> : null}
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: {
+  content: {
     paddingHorizontal: 20,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 14,
-  },
-  title: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.9,
-    color: colors.ink,
-  },
-  pill: {
-    height: 24,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: colors.redSoft,
+  markAll: {
+    height: 44,
     justifyContent: 'center',
   },
-  pillText: {
-    fontFamily: type.badge.fontFamily,
+  markAllText: {
+    fontFamily: font.semiBold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: colors.purple,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  // .a-chip, purple: 26 high, 12/600 white.
+  chip: {
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: colors.purple,
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontFamily: font.semiBold,
     fontSize: 12,
     lineHeight: 16,
-    color: colors.redText,
+    color: '#FFFFFF',
   },
-  list: {
-    marginTop: 10,
+  card: {
+    marginTop: 18,
   },
   row: {
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 64,
-    paddingVertical: 12,
+    paddingLeft: 12,
+    paddingRight: 14,
+    paddingVertical: 11,
   },
-  pressed: {
-    opacity: 0.6,
-  },
-  sep: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ECEAF0',
-    marginLeft: 52,
+  rowPressed: {
+    backgroundColor: grey.pressed,
   },
   face: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  newDot: {
-    position: 'absolute',
-    top: -1,
-    right: -1,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#E95B57',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+  faceText: {
+    fontFamily: font.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
   },
   tile: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: 'rgba(21,21,26,0.05)',
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   text: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 1,
   },
-  t: {
-    fontFamily: type.taskTitle.fontFamily,
+  title: {
+    fontFamily: font.medium,
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     color: colors.ink,
   },
-  m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
+  // Unread rows lead with 600, as drawn; everything else stays 500.
+  titleFresh: {
+    fontFamily: font.semiBold,
+  },
+  sub: {
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.muted,
   },
+  end: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   when: {
-    alignSelf: 'flex-start',
-    marginTop: 3,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#9D99A6',
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: grey.time,
+  },
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.purple,
   },
   ghost: {
-    borderRadius: 20,
     backgroundColor: 'rgba(21,21,26,0.05)',
   },
   ghostBar: {
@@ -280,20 +366,26 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(21,21,26,0.05)',
   },
   empty: {
-    gap: 4,
-    paddingVertical: 20,
+    minHeight: 64,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  emptyText: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.muted,
   },
   errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
+    marginTop: 18,
     backgroundColor: colors.redSoft,
     borderRadius: 16,
     padding: 16,
-    marginTop: 16,
   },
   errorText: {
-    flex: 1,
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.redText,
   },
 });
