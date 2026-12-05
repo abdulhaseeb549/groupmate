@@ -10,7 +10,8 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { StudyScreen } from '../screens/StudyScreen';
 import { AuthContext } from '../state/AuthProvider';
 import { NavigationProvider, useNavigation } from '../state/NavigationProvider';
-import { ProjectContext } from '../state/ProjectRepository';
+import { ProjectContext, ProjectLoaderContext, useOptionalProject } from '../state/ProjectRepository';
+import { NoProjectTab } from '../screens/NoProjectTab';
 import { AddDeadlineFlow } from '../components/deadlines/AddDeadlineFlow';
 import { AgentScreens } from '../components/agent/AgentScreens';
 import { AgentPreviewStart, installAgentFixtures } from './agentFixtures';
@@ -182,9 +183,14 @@ function FakeProject() {
     onlineUserIds: new Set<string>(),
   };
 
+  // ?noProject=1 on web: a study-only student (no group project).
+  const search = (globalThis as { location?: { search?: string } }).location?.search;
+  const noProject = !!search && new URLSearchParams(search).has('noProject');
+
   return (
     <FakeDeadlines>
-      <ProjectContext.Provider value={value}>
+      <ProjectLoaderContext.Provider value={PREVIEW_LOADER}>
+      <ProjectContext.Provider value={noProject ? null : value}>
         <View style={{ flex: 1 }}>
           <Tabs />
           <CalendarOverlay />
@@ -199,9 +205,12 @@ function FakeProject() {
         </View>
         <AddDeadlineFlow />
       </ProjectContext.Provider>
+      </ProjectLoaderContext.Provider>
     </FakeDeadlines>
   );
 }
+
+const PREVIEW_LOADER = { refetch: () => {}, switchProject: () => {} };
 
 function FakeDeadlines({ children }: { children: React.ReactNode }) {
   const [deadlines, setDeadlines] = useState<Deadline[]>(previewDeadlines);
@@ -231,14 +240,17 @@ function FakeDeadlines({ children }: { children: React.ReactNode }) {
 function Tabs() {
   const { activeTab, setActiveTab, settingsOpen, joinProjectOpen, joinProjectCode, closeJoinProject, newProjectOpen } = useNavigation();
   const props = { activeTab, onSelectTab: setActiveTab as (t: NavTab) => void };
+  const hasProject = useOptionalProject() !== null;
 
   if (joinProjectOpen) {
     return <JoinProjectFlow onBack={closeJoinProject} onDone={closeJoinProject} initialCode={joinProjectCode ?? undefined} />;
   }
   if (newProjectOpen) return <NewProjectScreen />;
   if (settingsOpen) return <SettingsScreen />;
-  if (activeTab === 'projects') return <ProjectsScreen {...props} />;
-  if (activeTab === 'chat') return <ChatTab {...props} />;
+  if (activeTab === 'projects')
+    return hasProject ? <ProjectsScreen {...props} /> : <NoProjectTab tab="projects" onSelectTab={props.onSelectTab} />;
+  if (activeTab === 'chat')
+    return hasProject ? <ChatTab {...props} /> : <NoProjectTab tab="chat" onSelectTab={props.onSelectTab} />;
   if (activeTab === 'study') return <StudyScreen {...props} />;
   return <HomeScreen {...props} />;
 }

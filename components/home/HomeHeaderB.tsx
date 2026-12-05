@@ -36,7 +36,8 @@ type Props = {
   today: Date;
   hasUnseen: boolean;
   onAvatar: () => void;
-  onBell: () => void;
+  /** The activity bell; left out with no group project (there is no team activity). */
+  onBell?: () => void;
   /** The agent's ask button (board AHome); left out when not given. */
   onAsk?: () => void;
   /** Opens the calendar from the week's date range (not on the board: the calendar's one way in without a class today). */
@@ -114,15 +115,17 @@ export function HomeHeaderB({
             </Svg>
           </PressScale>
         ) : null}
-        <PressScale
-          onPress={onBell}
-          accessibilityRole="button"
-          accessibilityLabel={hasUnseen ? 'Activity, new items' : 'Activity'}
-          style={styles.circleBtn}
-        >
-          <Icon name="bell" size={20} color="#fff" strokeWidth={1.8} />
-          {hasUnseen ? <View style={styles.bellDot} /> : null}
-        </PressScale>
+        {onBell ? (
+          <PressScale
+            onPress={onBell}
+            accessibilityRole="button"
+            accessibilityLabel={hasUnseen ? 'Activity, new items' : 'Activity'}
+            style={styles.circleBtn}
+          >
+            <Icon name="bell" size={20} color="#fff" strokeWidth={1.8} />
+            {hasUnseen ? <View style={styles.bellDot} /> : null}
+          </PressScale>
+        ) : null}
       </View>
 
       <View style={styles.headline} accessible accessibilityRole="header" accessibilityLabel={`${headline} ${headlineTail}`}>

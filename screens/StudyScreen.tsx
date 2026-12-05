@@ -40,6 +40,7 @@ import {
   WrittenQuiz,
   WrittenSummary,
 } from '../state/writtenQuiz';
+import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { PdfFileInput, pickStudyPdf, PickedStudyPdf } from '../utils/pdfPicker';
@@ -148,6 +149,12 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const pendingAttempt = useRef<{ score: number; total: number; durationMs: number } | null>(null);
   const [board, setBoard] = useState<{ id: string; title: string; joined: boolean } | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
+  // Daily review (migration 0024): the due count for the Study row, and
+  // whether the quiz on screen is a review sitting (each answer is then
+  // sent to record_review, and nothing is saved as a quiz attempt).
+  const [reviewDue, setReviewDue] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   const chapters = useMemo(
     () => (quizzes === null ? null : buildChapters(quizzes, writtenList, recent)),
@@ -179,10 +186,39 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     }
   }
 
+  async function refreshReview() {
+    if (!userId) return;
+    setReviewDue(await fetchDueReviewCount().catch(() => 0));
+  }
+
   useEffect(() => {
     void refreshList();
     void refreshWritten();
+    void refreshReview();
   }, [userId]);
+
+  /** The Study row's "Daily review": today's due questions in the quiz player. */
+  async function startReview() {
+    if (reviewLoading) return;
+    setReviewLoading(true);
+    setListError(null);
+    try {
+      const questions = await fetchDueReview();
+      if (questions.length === 0) {
+        setReviewDue(0);
+        return;
+      }
+      setOpenChapter(null);
+      setMoreComing(false);
+      setExpectedTotal(questions.length);
+      startQuiz({ title: 'Daily review', questions }, null);
+      setReviewing(true);
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : 'Could not load your review.');
+    } finally {
+      setReviewLoading(false);
+    }
+  }
 
   // The "+" menu's "Make a quiz" sets this from anywhere in the app.
   useEffect(() => {
@@ -512,6 +548,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
 
   /** `plannedTotal`: how many questions the quiz will have once every part lands. */
   function startQuiz(quiz: ExtractedQuiz, quizId: string | null, plannedTotal = quiz.questions.length) {
+    setReviewing(false);
     setActiveQuiz(quiz);
     setActiveQuizId(quizId);
     quizIdRef.current = quizId;
@@ -530,6 +567,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function answer(choiceIndex: number) {
     if (selected !== null || !activeQuiz) return;
     setSelected(choiceIndex);
+    const question = activeQuiz.questions[index];
+    // A review sitting: the server reschedules this question (right: later, wrong: tomorrow).
+    if (reviewing && question.id) void recordReview(question.id, choiceIndex === question.correctIndex);
     if (choiceIndex === activeQuiz.questions[index].correctIndex) {
       setScore((s) => s + 1);
       setStreak((s) => {
@@ -551,7 +591,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     const durationMs = Date.now() - quizStartedAt.current;
     setResultDurationMs(durationMs);
     const id = quizIdRef.current;
-    if (id) {
+    if (reviewing) {
+      // Not a quiz of its own: nothing to save beyond record_review.
+    } else if (id) {
       void recordBestScore(id, score);
       void recordAttempt(id, score, total, durationMs);
     } else {
@@ -605,8 +647,10 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   /** Leaving a quiz: back out, and pick up the new scores. */
   function leave() {
     backOut();
+    setReviewing(false);
     void refreshList();
     void refreshWritten();
+    void refreshReview();
   }
 
   /** RStudy's "Make questions" card: straight to choosing the PDF. */
@@ -644,6 +688,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             onMake={makeFromList}
             onOpen={showChapter}
             onJoin={() => setJoinOpen(true)}
+            reviewDue={reviewDue}
+            onReview={startReview}
           />
         ) : phase === 'chapter' && chapter ? (
           <ChapterView
@@ -745,7 +791,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
                     })
                 : undefined
             }
-            onAgain={openSetup}
+            onAgain={reviewing ? undefined : openSetup}
             onDone={leave}
           />
         ) : null}

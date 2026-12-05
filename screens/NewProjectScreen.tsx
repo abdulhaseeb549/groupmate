@@ -3,7 +3,7 @@ import { BriefReviewPage } from '../components/BriefReview';
 import { BriefInput } from '../components/start/BriefInput';
 import { BriefAttachment, commitExtractedProject, ExtractedProjectData, parseBrief } from '../state/briefParsing';
 import { useNavigation } from '../state/NavigationProvider';
-import { useProject } from '../state/ProjectRepository';
+import { useProjectLoader } from '../state/ProjectRepository';
 import { captureBriefPhoto } from '../utils/briefCamera';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { pickPdf } from '../utils/pdfPicker';
@@ -14,7 +14,9 @@ type Phase = 'input' | 'loading' | 'review' | 'committing';
 /** Boards NNewProject (input) and NBrief (what was found). */
 export function NewProjectScreen() {
   const { closeNewProject } = useNavigation();
-  const { refetch } = useProject();
+  // The loader, not useProject(): a student with no project yet starts
+  // their first one from here too.
+  const { refetch } = useProjectLoader();
 
   const [phase, setPhase] = useState<Phase>('input');
   const [briefText, setBriefText] = useState('');

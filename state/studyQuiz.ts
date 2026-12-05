@@ -393,21 +393,32 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
 }
 
 export async function fetchQuizQuestions(quizId: string): Promise<ExtractedQuestion[]> {
+  return loadQuestions({ quizId });
+}
+
+/** Questions by id, in the order given (the daily review's due list). */
+export async function fetchQuestionsByIds(ids: string[]): Promise<ExtractedQuestion[]> {
+  if (ids.length === 0) return [];
+  const rows = await loadQuestions({ ids });
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  return rows.sort((a, b) => (rank.get(a.id ?? '') ?? 0) - (rank.get(b.id ?? '') ?? 0));
+}
+
+async function loadQuestions(by: { quizId: string } | { ids: string[] }): Promise<ExtractedQuestion[]> {
+  const run = (columns: string) => {
+    const base = supabase.from('quiz_questions').select(columns);
+    const scoped = 'quizId' in by ? base.eq('quiz_id', by.quizId) : base.in('id', by.ids);
+    return scoped.order('position', { ascending: true });
+  };
   // The study-agent columns (0033) when the server has them, else the old ones.
-  const first = await supabase
-    .from('quiz_questions')
-    .select('id, prompt, choices, correct_index, explanation, image_path, kind, level, detail, subject_id, unit_id, topic_id')
-    .eq('quiz_id', quizId)
-    .order('position', { ascending: true });
-  let rows = first.data as Record<string, unknown>[] | null;
+  const first = await run(
+    'id, prompt, choices, correct_index, explanation, image_path, kind, level, detail, subject_id, unit_id, topic_id'
+  );
+  let rows = first.data as unknown as Record<string, unknown>[] | null;
   let error = first.error;
   if (error && (error.code === '42703' || /column/i.test(error.message))) {
-    const old = await supabase
-      .from('quiz_questions')
-      .select('prompt, choices, correct_index, explanation, image_path')
-      .eq('quiz_id', quizId)
-      .order('position', { ascending: true });
-    rows = old.data as Record<string, unknown>[] | null;
+    const old = await run('id, prompt, choices, correct_index, explanation, image_path');
+    rows = old.data as unknown as Record<string, unknown>[] | null;
     error = old.error;
   }
   if (error) throw error;

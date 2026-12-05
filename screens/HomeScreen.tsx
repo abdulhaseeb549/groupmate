@@ -10,10 +10,10 @@ import { TaskDetailModal } from '../components/TaskDetailModal';
 import { HomeHeaderB } from '../components/home/HomeHeaderB';
 import { UpNextBar } from '../components/home/UpNextBar';
 import { AgentCard } from '../components/home/AgentCard';
-import { NextClassBar, nextClass, useTodayClasses } from '../components/home/NextClassBar';
+import { NextClassBar, nextClass, nextSession, useTodayClasses } from '../components/home/NextClassBar';
 import { PackCard } from '../components/pack/PackCard';
 import { SnapCard } from '../components/calendar/AddSheet';
-import { fetchSubjects } from '../state/calendar';
+import { CalItem, clock as calClock, fetchSubjects, meridiem } from '../state/calendar';
 import { ChatTileB, ProjectTileB, StudyPathTileB } from '../components/home/BentoB';
 import { DayListB } from '../components/home/DayListB';
 import { Rise } from '../components/home/homeMotion';
@@ -25,7 +25,8 @@ import { useChatUnread } from '../state/chatUnread';
 import { loadLastSeen, markActivitySeen } from '../state/activity';
 import { conversationKey } from '../state/messages';
 import { useNavigation } from '../state/NavigationProvider';
-import { useProject } from '../state/ProjectRepository';
+import { useOptionalProject } from '../state/ProjectRepository';
+import type { ProjectSchedule } from '../state/projectSchedule';
 import { daysUntil, fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
 import { useStudyPath } from '../state/studyStreak';
 import { buildDueSoon } from '../state/today';
@@ -35,6 +36,9 @@ import { formatShortDate, formatTime } from '../utils/dates';
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 const SHEET_BG = colors.bg;
+// Stand-ins for a student with no group project (stable, so memos hold).
+const NO_TASKS: Task[] = [];
+const NO_SCHEDULE: Pick<ProjectSchedule, 'byTaskId'> = { byTaskId: {} };
 
 type Props = {
   activeTab: NavTab;
@@ -47,21 +51,41 @@ type Props = {
  * Study, Team chat) and the picked day's list. Everything on it is the
  * app's real data: the Study path's streak and days come from the owner's
  * own finished packs; the boards' XP is left out until the app can back it.
+ *
+ * Works with no group project too (GroupMate is a study app first): the
+ * project and team-chat tiles and the activity bell are left out, and
+ * everything else comes from the student's own study data and deadlines.
  */
 export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
-  const { project, tasks, projectState, members, membersById, schedule, setTaskStatus, onlineUserIds } = useProject();
+  const repo = useOptionalProject();
+  const project = repo?.project ?? null;
+  const tasks = repo?.tasks ?? NO_TASKS;
+  const schedule = repo?.schedule ?? NO_SCHEDULE;
   const { session, profile } = useAuth();
   const { hasUnread, summaries, isUnread } = useChatUnread();
-  const { goToChat, openSettings, openAddDeadline, setActiveTab, openAgent, openCalendar, calendarPage, openPack, packRoute } =
-    useNavigation();
+  const {
+    goToChat,
+    openSettings,
+    openAddDeadline,
+    setActiveTab,
+    openAgent,
+    openCalendar,
+    calendarPage,
+    agentRoutes,
+    openPack,
+    packRoute,
+  } = useNavigation();
   const { deadlines, setDone } = useDeadlines();
   const currentUserId = session?.user.id;
   // The agent (board AHome): the quiet re-plan on app open leaves its card
   // here; today's classes give the headline and the Next class bar.
   const [agentNotice, setAgentNotice] = useAgentNotice(!!currentUserId);
-  const { classes, now } = useTodayClasses(!!currentUserId);
-  const next = nextClass(classes, now);
+  // Re-read when the calendar or the agent's screens close: a session added,
+  // moved or applied there shows here on return.
+  const overlaysClosed = calendarPage === null && agentRoutes.length === 0;
+  const { classes, sessions, now } = useTodayClasses(!!currentUserId && overlaysClosed, overlaysClosed);
+  const next = nextClass(classes, now) ?? nextSession(sessions, now);
   // No subjects = no timetable yet: Home offers the timetable photo in the
   // pack card's place (RCalAdd's "Snap your timetable" card).
   const [noTimetable, setNoTimetable] = useState(false);
@@ -93,16 +117,17 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const firstName = (profile?.fullName ?? session?.user.email?.split('@')[0] ?? '').split(' ')[0];
   const initials = profile?.initials ?? '··';
 
+  const projectId = project?.id ?? null;
   useEffect(() => {
-    if (!currentUserId) return;
+    if (!currentUserId || !projectId) return;
     let cancelled = false;
-    void loadLastSeen(project.id, currentUserId).then((stamp) => {
+    void loadLastSeen(projectId, currentUserId).then((stamp) => {
       if (!cancelled) setLastSeen(stamp);
     });
     return () => {
       cancelled = true;
     };
-  }, [project.id, currentUserId]);
+  }, [projectId, currentUserId]);
 
   // The dot means one specific thing — something arrived that this device
   // has not opened the activity list since.
@@ -113,9 +138,10 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     lastSeen !== undefined && (hasUnread || (newestActivity !== '' && (!lastSeen || newestActivity > lastSeen)));
 
   function openActivity() {
+    if (!projectId) return;
     setActivityOpen(true);
     if (currentUserId) {
-      void markActivitySeen(project.id, currentUserId);
+      void markActivitySeen(projectId, currentUserId);
       setLastSeen(new Date().toISOString());
     }
   }
@@ -138,10 +164,10 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         deadlines,
         myOpenTasks,
         taskDay: (t) => schedule.byTaskId[t.id]?.latestFinish ?? null,
-        projectName: project.name,
+        projectName: project?.name ?? '',
         today,
       }),
-    [deadlines, myOpenTasks, schedule, project.name, today]
+    [deadlines, myOpenTasks, schedule, project?.name, today]
   );
   const byTomorrow = dueItems.filter((i) => i.days <= 1).length;
 
@@ -153,10 +179,10 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         deadlines,
         myTasks,
         taskDay: (t) => schedule.byTaskId[t.id]?.latestFinish ?? null,
-        projectName: project.name,
+        projectName: project?.name ?? '',
         pinned,
       }),
-    [week, today, deadlines, myTasks, schedule, project.name, pinned]
+    [week, today, deadlines, myTasks, schedule, project?.name, pinned]
   );
   const tones = week.map((d) => dayTone(plan[ymd(d)] ?? []));
   const restOfWeekOpen = week.slice(todayIndex).some((d) => (plan[ymd(d)] ?? []).some((e) => !e.done));
@@ -186,7 +212,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const upNextSub = upNextTask
     ? upNextTask.outline?.[0]
       ? `First step: ${upNextTask.outline[0]}`
-      : project.name
+      : (project?.name ?? '')
     : upNextDeadline
       ? upNextDeadline.course
         ? `${upNextDeadline.course} · ${KIND_LABEL[upNextDeadline.kind]}`
@@ -196,7 +222,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   function tick(entry: DayEntry) {
     setPinned((p) => ({ ...p, [entry.key]: ymd(week[selected]) }));
     if (entry.source === 'deadline') void setDone(entry.id, true);
-    else setTaskStatus(entry.id, 'completed');
+    else repo?.setTaskStatus(entry.id, 'completed');
   }
 
   // ---- The picked day's list.
@@ -209,10 +235,14 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const allDone = entries.length > 0 && entries.every((e) => e.done);
   const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
   const listTitle = isToday ? (also ? 'Also today' : 'Today') : WEEKDAY[selDate.getDay()];
+  // Today's classes and study sessions count too: a day with 7 classes and
+  // a session at 8 PM is not a "Free day", even with nothing due.
+  const todayStudy = todayStudyLine(classes.length, sessions);
   let listSub: string;
   if (isToday) {
     if (also) listSub = entries.length > 0 ? `${entries.length} more` : 'Nothing else';
-    else listSub = entries.length === 0 ? 'Free day' : allDone ? 'All done' : things(entries.length);
+    else if (entries.length > 0) listSub = allDone ? 'All done' : things(entries.length);
+    else listSub = todayStudy ? 'Nothing due' : 'Free day';
   } else if (isPast) {
     listSub = allDone ? 'All done' : '';
   } else if (selected - todayIndex === 1) {
@@ -221,35 +251,22 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     listSub = entries.length === 0 ? 'Free day' : things(entries.length);
   }
 
-  // ---- Project tile: requirements met, so the ring, "N to go" and "X of Y met" agree.
-  const daysLeft = daysUntil(project.dueDate, today);
-  const chip =
-    daysLeft < 0 ? 'Past due' : daysLeft === 0 ? 'Due today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
-  const req = projectState.requirementProgress;
-  const tp = projectState.taskProgress;
-  const byRequirements = req.total > 0;
-  const percent = Math.round((byRequirements ? req.pct : tp.pct) * 100);
-  const left = byRequirements ? req.total - req.met : tp.total - tp.done;
-  const toGo = left > 0 ? `${left} to go` : byRequirements ? 'All met' : 'All done';
-  const metLine = byRequirements ? `${req.met} of ${req.total} met` : `${tp.done} of ${tp.total} done`;
-  const others = members.filter((m) => m.id !== currentUserId);
-  const faces = (others.length > 0 ? others : members)
-    .slice()
-    .sort((a, b) => Number(onlineUserIds.has(b.id)) - Number(onlineUserIds.has(a.id)));
+  // ---- Project + team chat tiles: only with a group project (see projectTiles).
+  const tiles = repo ? projectTiles(repo, currentUserId, summaries, isUnread, today) : null;
 
-  // ---- Team chat tile: the team thread's newest line; the badge counts threads with something new.
-  const memberIds = new Set(members.map((m) => m.id));
-  const unreadThreads = Object.values(summaries).filter(
-    (s) => (s.conversation.type === 'group' || memberIds.has(s.conversation.otherUserId)) && isUnread(s.conversation)
-  ).length;
-  const team = summaries[conversationKey({ type: 'group' })];
-  const teamAuthor = team
-    ? team.lastAuthorId === currentUserId
-      ? 'You'
-      : membersById[team.lastAuthorId]?.name.split(' ')[0]
-    : undefined;
-  const chatLine = team ? (teamAuthor ? `${teamAuthor}: ${team.preview}` : team.preview) : 'Say hi to your team';
-  const chatCaption = team ? `Team chat · ${messageTime(team.lastAt, today)}` : 'Team chat';
+  const studyTile = (
+    <StudyPathTileB
+      streak={studyPath ? studyPath.streak : null}
+      past={studyPath ? studyPath.past.map((d) => d.done) : [false, false, false]}
+      todayDone={studyPath?.todayDone ?? false}
+      hasPack={!!todayPack}
+      onOpen={() =>
+        todayPack
+          ? openPack({ name: 'pack', packId: todayPack.id, step: todayPack.done ? 'done' : undefined })
+          : setActiveTab('study')
+      }
+    />
+  );
 
   return (
     <GlassScene style={styles.screen}>
@@ -263,9 +280,9 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             initials={initials}
             firstName={firstName}
             today={today}
-            hasUnseen={hasUnseen}
+            hasUnseen={projectId ? hasUnseen : false}
             onAvatar={openSettings}
-            onBell={openActivity}
+            onBell={projectId ? openActivity : undefined}
             onAsk={() => openAgent({ name: 'ask' })}
             onWeek={() => openCalendar('day')}
             headline={headline}
@@ -322,34 +339,34 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             </Rise>
 
             <Rise delay={60}>
-              <View style={[styles.bento, styles.bentoAfterCard]}>
-                <ProjectTileB
-                  name={project.name}
-                  context={[project.course, project.team].filter(Boolean).join(' · ')}
-                  chip={chip}
-                  percent={percent}
-                  toGo={toGo}
-                  met={metLine}
-                  faces={faces}
-                  onlineIds={onlineUserIds}
-                  accessibilityLabel={`${project.name}, ${percent} percent done, ${toGo}, ${chip}`}
-                  onOpen={() => onSelectTab('projects')}
-                />
-                <View style={styles.bentoColumn}>
-                  <StudyPathTileB
-                    streak={studyPath ? studyPath.streak : null}
-                    past={studyPath ? studyPath.past.map((d) => d.done) : [false, false, false]}
-                    todayDone={studyPath?.todayDone ?? false}
-                    hasPack={!!todayPack}
-                    onOpen={() =>
-                      todayPack
-                        ? openPack({ name: 'pack', packId: todayPack.id, step: todayPack.done ? 'done' : undefined })
-                        : setActiveTab('study')
-                    }
+              {tiles && project ? (
+                <View style={[styles.bento, styles.bentoAfterCard]}>
+                  <ProjectTileB
+                    name={project.name}
+                    context={[project.course, project.team].filter(Boolean).join(' · ')}
+                    chip={tiles.chip}
+                    percent={tiles.percent}
+                    toGo={tiles.toGo}
+                    met={tiles.metLine}
+                    faces={tiles.faces}
+                    onlineIds={repo!.onlineUserIds}
+                    accessibilityLabel={`${project.name}, ${tiles.percent} percent done, ${tiles.toGo}, ${tiles.chip}`}
+                    onOpen={() => onSelectTab('projects')}
                   />
-                  <ChatTileB unread={unreadThreads} line={chatLine} caption={chatCaption} onOpen={() => goToChat()} />
+                  <View style={styles.bentoColumn}>
+                    {studyTile}
+                    <ChatTileB
+                      unread={tiles.unreadThreads}
+                      line={tiles.chatLine}
+                      caption={tiles.chatCaption}
+                      onOpen={() => goToChat()}
+                    />
+                  </View>
                 </View>
-              </View>
+              ) : (
+                // No group project: the Study path tile takes the row.
+                <View style={styles.bentoAfterCard}>{studyTile}</View>
+              )}
             </Rise>
 
             <Rise delay={pickedOnce ? 0 : 120} replayKey={selected}>
@@ -359,7 +376,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
                 entries={entries}
                 past={isPast}
                 emptyTitle={also ? 'Nothing else due' : 'Nothing due'}
-                emptySub={isPast ? null : 'Enjoy the day, or get ahead.'}
+                emptySub={isPast ? null : isToday && todayStudy ? todayStudy : 'Enjoy the day, or get ahead.'}
                 onTick={tick}
                 onAdd={openAddDeadline}
               />
@@ -377,10 +394,65 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
 
       <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} />
 
-      <ActivitySheet visible={activityOpen} onClose={() => setActivityOpen(false)} onOpenConversation={goToChat} />
-      <TaskDetailModal taskId={openTaskId} onClose={() => setOpenTaskId(null)} />
+      {/* Both read useProject(): only mounted with a group project. */}
+      {repo ? (
+        <>
+          <ActivitySheet visible={activityOpen} onClose={() => setActivityOpen(false)} onOpenConversation={goToChat} />
+          <TaskDetailModal taskId={openTaskId} onClose={() => setOpenTaskId(null)} />
+        </>
+      ) : null}
     </GlassScene>
   );
+}
+
+/** "7 classes · study at 8:00 PM", or null on a day with neither. */
+function todayStudyLine(classCount: number, sessions: CalItem[]): string | null {
+  const parts: string[] = [];
+  if (classCount > 0) parts.push(`${classCount} ${classCount === 1 ? 'class' : 'classes'}`);
+  if (sessions.length === 1) parts.push(`study at ${calClock(sessions[0].startsAt)} ${meridiem(sessions[0].startsAt)}`);
+  else if (sessions.length > 1) parts.push(`${sessions.length} study sessions`);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** The project tile's ring and chip, and the team chat tile's line, from the current project. */
+function projectTiles(
+  repo: NonNullable<ReturnType<typeof useOptionalProject>>,
+  currentUserId: string | undefined,
+  summaries: ReturnType<typeof useChatUnread>['summaries'],
+  isUnread: ReturnType<typeof useChatUnread>['isUnread'],
+  today: Date
+) {
+  const { project, projectState, members, membersById, onlineUserIds } = repo;
+  // Requirements met, so the ring, "N to go" and "X of Y met" agree.
+  const daysLeft = daysUntil(project.dueDate, today);
+  const chip =
+    daysLeft < 0 ? 'Past due' : daysLeft === 0 ? 'Due today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
+  const req = projectState.requirementProgress;
+  const tp = projectState.taskProgress;
+  const byRequirements = req.total > 0;
+  const percent = Math.round((byRequirements ? req.pct : tp.pct) * 100);
+  const left = byRequirements ? req.total - req.met : tp.total - tp.done;
+  const toGo = left > 0 ? `${left} to go` : byRequirements ? 'All met' : 'All done';
+  const metLine = byRequirements ? `${req.met} of ${req.total} met` : `${tp.done} of ${tp.total} done`;
+  const others = members.filter((m) => m.id !== currentUserId);
+  const faces = (others.length > 0 ? others : members)
+    .slice()
+    .sort((a, b) => Number(onlineUserIds.has(b.id)) - Number(onlineUserIds.has(a.id)));
+
+  // Team chat: the team thread's newest line; the badge counts threads with something new.
+  const memberIds = new Set(members.map((m) => m.id));
+  const unreadThreads = Object.values(summaries).filter(
+    (s) => (s.conversation.type === 'group' || memberIds.has(s.conversation.otherUserId)) && isUnread(s.conversation)
+  ).length;
+  const team = summaries[conversationKey({ type: 'group' })];
+  const teamAuthor = team
+    ? team.lastAuthorId === currentUserId
+      ? 'You'
+      : membersById[team.lastAuthorId]?.name.split(' ')[0]
+    : undefined;
+  const chatLine = team ? (teamAuthor ? `${teamAuthor}: ${team.preview}` : team.preview) : 'Say hi to your team';
+  const chatCaption = team ? `Team chat · ${messageTime(team.lastAt, today)}` : 'Team chat';
+  return { chip, percent, toGo, metLine, faces, unreadThreads, chatLine, chatCaption };
 }
 
 // Anything due today first, then anything with a deadline, then by priority.

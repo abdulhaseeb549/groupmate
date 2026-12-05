@@ -10,7 +10,6 @@ import { Requirement } from '../data/requirements';
 import { Priority, Task, TaskStatus } from '../data/tasks';
 import { TaskRequirement } from '../data/taskRequirements';
 import { TaskDependency } from '../data/taskDependencies';
-import { NoProjectShell } from '../screens/NoProjectShell';
 import { useAuth } from './AuthProvider';
 import { loadActiveProjectId, saveActiveProjectId } from './activeProject';
 import { ChatUnreadProvider } from './chatUnread';
@@ -98,6 +97,21 @@ type ProjectRepository = {
 // the check worth keeping.
 export const ProjectContext = createContext<ProjectRepository | null>(null);
 
+/**
+ * What the app needs from the provider whether or not a project exists:
+ * reload after creating or joining one, and switch between them.
+ * GroupMate is a study app first: a student with no group project gets the
+ * whole app (Home, Study, calendar, ask, Settings), so these live outside
+ * ProjectContext, which stays null until a project exists.
+ */
+type ProjectLoader = {
+  refetch: () => void;
+  switchProject: (projectId: string) => void;
+};
+
+// Exported for dev/PreviewGate only, like ProjectContext above.
+export const ProjectLoaderContext = createContext<ProjectLoader | null>(null);
+
 type ReadyState = {
   status: 'ready';
   project: Project;
@@ -153,7 +167,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     // A refetch while a project is on screen refreshes in place: the
     // spinner is only for the very first load with nothing cached.
-    setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
+    // Same for a student with no project: the study app stays on screen
+    // while a just-created or just-joined project loads in.
+    setState((s) => (s.status === 'ready' || s.status === 'no_project' ? s : { status: 'loading' }));
 
     // Read from storage on every fetch, never cached in state:
     // commitExtractedProject writes it from outside this provider, so a
@@ -206,7 +222,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         const message = err instanceof Error ? err.message : 'Could not load your project.';
         // Offline with a project already showing (cached or earlier): keep
         // it rather than swapping the whole app for an error screen.
-        setState((s) => (s.status === 'ready' ? s : { status: 'error', message }));
+        setState((s) => (s.status === 'ready' || s.status === 'no_project' ? s : { status: 'error', message }));
       });
 
     return () => {
@@ -230,28 +246,35 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   if (state.status === 'error') {
     return <ErrorScreen message={state.message} onRetry={refetch} />;
   }
+  const loader: ProjectLoader = { refetch, switchProject };
+
   if (state.status === 'no_project') {
-    return <NoProjectShell onDone={refetch} />;
+    // No group project: the whole app still mounts. ProjectContext stays
+    // null, so the project-only tabs (Projects, Chat) show their own empty
+    // state and everything else works from the student's study data.
+    return <ProjectLoaderContext.Provider value={loader}>{children}</ProjectLoaderContext.Provider>;
   }
 
   return (
-    <ProjectProviderReady
-      // Remounts the whole subtree on a project switch, so no screen can
-      // keep stale per-project state (an open chat thread, a task filter)
-      // across two different projects.
-      key={state.project.id}
-      project={state.project}
-      initialTasks={state.tasks}
-      requirements={state.requirements}
-      taskRequirements={state.taskRequirements}
-      taskDependencies={state.taskDependencies}
-      members={state.members}
-      projects={state.projects}
-      switchProject={switchProject}
-      refetch={refetch}
-    >
-      {children}
-    </ProjectProviderReady>
+    <ProjectLoaderContext.Provider value={loader}>
+      <ProjectProviderReady
+        // Remounts the whole subtree on a project switch, so no screen can
+        // keep stale per-project state (an open chat thread, a task filter)
+        // across two different projects.
+        key={state.project.id}
+        project={state.project}
+        initialTasks={state.tasks}
+        requirements={state.requirements}
+        taskRequirements={state.taskRequirements}
+        taskDependencies={state.taskDependencies}
+        members={state.members}
+        projects={state.projects}
+        switchProject={switchProject}
+        refetch={refetch}
+      >
+        {children}
+      </ProjectProviderReady>
+    </ProjectLoaderContext.Provider>
   );
 }
 
@@ -581,6 +604,15 @@ function ProjectProviderReady({
  */
 export function useOptionalProject(): ProjectRepository | null {
   return useContext(ProjectContext);
+}
+
+/** Reload or switch projects: available with or without a current project. */
+export function useProjectLoader(): ProjectLoader {
+  const ctx = useContext(ProjectLoaderContext);
+  if (!ctx) {
+    throw new Error('useProjectLoader() must be called within a ProjectProvider');
+  }
+  return ctx;
 }
 
 export function useProject(): ProjectRepository {

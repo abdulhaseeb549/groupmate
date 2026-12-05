@@ -26,7 +26,8 @@ type Props = {
   /** Null while a new quiz is still saving: the friends card waits for it. */
   quizId: string | null;
   onBoard?: () => void;
-  onAgain: () => void;
+  /** Left out for the daily review: there is no "make another" for it. */
+  onAgain?: () => void;
   onDone: () => void;
 };
 
@@ -197,7 +198,7 @@ export function QuizResult({
       </ScrollView>
 
       <BottomBar bottomInset={bottomInset}>
-        <SoftButton label="Again" onPress={onAgain} />
+        {onAgain ? <SoftButton label="Again" onPress={onAgain} /> : null}
         <PrimaryButton label="Done" onPress={onDone} style={styles.flex} />
       </BottomBar>
     </View>

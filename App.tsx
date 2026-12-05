@@ -11,6 +11,7 @@ import { AuthScreen } from './screens/AuthScreen';
 import { ChatTab } from './screens/ChatTab';
 import { HomeScreen } from './screens/HomeScreen';
 import { NewProjectScreen } from './screens/NewProjectScreen';
+import { NoProjectTab } from './screens/NoProjectTab';
 import { JoinProjectFlow } from './screens/OnboardingScreen';
 import { ProjectsScreen } from './screens/ProjectsScreen';
 import { ResetPasswordScreen } from './screens/ResetPasswordScreen';
@@ -20,7 +21,7 @@ import { StudyScreen } from './screens/StudyScreen';
 import { WelcomeExit, WelcomeScreen } from './screens/WelcomeScreen';
 import { AuthProvider, useAuth } from './state/AuthProvider';
 import { NavigationProvider, useNavigation } from './state/NavigationProvider';
-import { ProjectProvider, useProject } from './state/ProjectRepository';
+import { ProjectProvider, useOptionalProject, useProjectLoader } from './state/ProjectRepository';
 import { DeadlinesProvider } from './state/deadlines';
 import { loadWelcomeSeen, saveWelcomeSeen } from './state/welcomeSeen';
 import { AddDeadlineFlow } from './components/deadlines/AddDeadlineFlow';
@@ -126,9 +127,15 @@ function AppShell() {
   );
 }
 
-/** Swaps in NewProjectScreen or SettingsScreen over the whole tab area — NewProjectScreen needs useProject() to refetch after replacing the project. */
+/**
+ * Swaps in NewProjectScreen or SettingsScreen over the whole tab area.
+ * The same tabs mount with or without a group project: GroupMate is a
+ * study app first, so only Projects and Chat need one, and they show
+ * their own empty state (New project / Join with a code) until there is.
+ */
 function ProjectTabs() {
   const { newProjectOpen, joinProjectOpen, openJoinProject, settingsOpen, activeTab, setActiveTab } = useNavigation();
+  const hasProject = useOptionalProject() !== null;
 
   // An invite link tapped by someone who already has a project opens the
   // join screen with the code filled in (before, it did nothing here).
@@ -161,8 +168,18 @@ function ProjectTabs() {
   return (
     <>
       {activeTab === 'home' && <HomeScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
-      {activeTab === 'projects' && <ProjectsScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
-      {activeTab === 'chat' && <ChatTab activeTab={activeTab} onSelectTab={setActiveTab} />}
+      {activeTab === 'projects' &&
+        (hasProject ? (
+          <ProjectsScreen activeTab={activeTab} onSelectTab={setActiveTab} />
+        ) : (
+          <NoProjectTab tab="projects" onSelectTab={setActiveTab} />
+        ))}
+      {activeTab === 'chat' &&
+        (hasProject ? (
+          <ChatTab activeTab={activeTab} onSelectTab={setActiveTab} />
+        ) : (
+          <NoProjectTab tab="chat" onSelectTab={setActiveTab} />
+        ))}
       {activeTab === 'study' && <StudyScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
       {/* Calendar, timetable photo, attendance: over the tabs, under the agent's screens. */}
       <CalendarOverlay />
@@ -177,7 +194,9 @@ function ProjectTabs() {
 /** Join another project with a teammate's code, then land in it. */
 function JoinProjectScreen() {
   const { joinProjectCode, closeJoinProject, setActiveTab } = useNavigation();
-  const { switchProject, refetch } = useProject();
+  // The loader, not useProject(): this also runs for a student joining
+  // their first project, when there is no current project yet.
+  const { switchProject, refetch } = useProjectLoader();
   useHardwareBackHandler(closeJoinProject);
 
   return (

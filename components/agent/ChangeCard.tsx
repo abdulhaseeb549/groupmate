@@ -16,9 +16,9 @@ type Props = {
 const MAX_ROWS = 3;
 
 /**
- * A change the agent made from the ask box (board AAsk's `.a-it`), as a
- * bubble on the left: what was added or moved, and Undo. A change that
- * could not apply itself shows Apply and Not now instead.
+ * A change the agent proposes from the ask box (board AAsk's `.a-it`), as
+ * a bubble on the left: what would be added or moved, with Apply and Not
+ * now. Nothing changes until Apply; an applied change keeps Undo.
  */
 export function ChangeCard({ change: initial, onChanged, onSeePlan, onSeeAll }: Props) {
   const { change, busy, error, apply, undo, dismiss } = useChange(initial, onChanged);

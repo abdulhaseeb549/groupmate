@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { emitMessagePush, pushConversationKey } from '../state/chatSignals';
 import { useNavigation } from '../state/NavigationProvider';
 import { configureNotificationHandler, registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
-import { useProject } from '../state/ProjectRepository';
+import { useOptionalProject, useProjectLoader } from '../state/ProjectRepository';
 
 type NotificationData = {
   kind?: 'message' | 'task_assigned' | 'nudge';
@@ -21,7 +21,10 @@ type NotificationData = {
  */
 export function PushNotificationRegistrar({ userId }: { userId: string }) {
   const { goToChat, setActiveTab } = useNavigation();
-  const { project, switchProject } = useProject();
+  // Mounted with or without a group project (a study-only student still
+  // gets the morning summary push), so the project is optional here.
+  const currentProjectId = useOptionalProject()?.project.id ?? null;
+  const { switchProject } = useProjectLoader();
 
   useEffect(() => {
     configureNotificationHandler();
@@ -54,7 +57,7 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
       // Only switch if it's actually a different project — switchProject
       // refetches everything, which would flash a loading screen for the
       // common case of a push arriving for the project already open.
-      if (data.projectId !== project.id) switchProject(data.projectId);
+      if (data.projectId !== currentProjectId) switchProject(data.projectId);
 
       if (data.kind === 'message') {
         goToChat(data.conversationOtherUserId ? { type: 'dm', otherUserId: data.conversationOtherUserId } : { type: 'group' });
@@ -63,7 +66,7 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
       }
     });
     return () => subscription.remove();
-  }, [project.id, switchProject, goToChat, setActiveTab]);
+  }, [currentProjectId, switchProject, goToChat, setActiveTab]);
 
   return null;
 }

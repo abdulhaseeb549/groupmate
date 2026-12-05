@@ -9,7 +9,7 @@ import { fetchNextExam } from '../../state/exams';
 import { PackCard } from '../pack/PackCard';
 import { Glyph as TileGlyph, GlyphName as TileGlyphName } from '../calendar/parts';
 import { Chapter, chapterBest, ChapterFilter, kindsLine, matchesFilter } from './chapters';
-import { ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
+import { card as cardStyle, ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
 
 /**
  * Board RStudy: "Your chapters", the filter chips, the purple "Make
@@ -42,9 +42,12 @@ type Props = {
   onMake: () => void;
   onOpen: (chapter: Chapter) => void;
   onJoin: () => void;
+  /** Questions due in the daily review (review_items); the row shows when above 0. */
+  reviewDue?: number;
+  onReview?: () => void;
 };
 
-export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOpen, onJoin }: Props) {
+export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOpen, onJoin, reviewDue = 0, onReview }: Props) {
   const [filter, setFilter] = useState<ChapterFilter>('all');
   const shown = chapters ? chapters.filter((c) => matchesFilter(c, filter)) : [];
   const { openPack, openAgent, agentRoutes } = useNavigation();
@@ -146,6 +149,7 @@ export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOp
             onPress={() => openAgent(nextExamId ? { name: 'exam', examId: nextExamId } : { name: 'examAdd' })}
           />
         </View>
+        {reviewDue > 0 && onReview ? <ReviewRow due={reviewDue} onPress={onReview} /> : null}
       </Rise>
 
       {error ? <ErrorNote text={error} style={styles.errorGap} /> : null}
@@ -164,6 +168,36 @@ export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOp
         )}
       </View>
     </ScrollView>
+  );
+}
+
+/**
+ * The daily review (migration 0024): questions made earlier come back on a
+ * spaced schedule. One quiet row: what it is, how many are due, how long.
+ */
+function ReviewRow({ due, onPress }: { due: number; onPress: () => void }) {
+  const shown = Math.min(due, 10);
+  const meta = `${due} ${due === 1 ? 'question' : 'questions'} due · ${Math.max(1, Math.round(shown / 2))} min`;
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Daily review, ${meta}`}
+      style={[cardStyle, styles.review]}
+    >
+      <View style={styles.reviewIcon}>
+        <Glyph name="clock" size={20} color={colors.purple} strokeWidth={2} />
+      </View>
+      <View style={styles.reviewText}>
+        <Text style={styles.reviewTitle} numberOfLines={1}>
+          Daily review
+        </Text>
+        <Text style={styles.reviewMeta} numberOfLines={1}>
+          {meta}
+        </Text>
+      </View>
+      <Glyph name="chevronRight" size={18} color={tint.rank} strokeWidth={2.2} />
+    </PressScale>
   );
 }
 
@@ -439,6 +473,40 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,
+  },
+  review: {
+    marginTop: 12,
+    minHeight: 72,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  reviewIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.purpleSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  reviewTitle: {
+    fontFamily: font.semiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: colors.ink,
+  },
+  reviewMeta: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
   },
   errorGap: {
     marginTop: 20,

@@ -18,22 +18,29 @@ const MANROPE = {
 };
 const SUB_INK = 'rgba(30,34,87,0.72)';
 
-/** Today's classes, not cancelled, re-read every minute so "starts in" stays true. */
-export function useTodayClasses(enabled: boolean): { classes: CalItem[]; now: Date } {
+/**
+ * Today's classes (not cancelled) and study sessions (still planned), from
+ * the timetable and the study plan. "now" ticks every minute so "starts in"
+ * stays true; `reloadKey` re-reads them (Home passes the open calendar /
+ * agent screen, so a session moved or added there shows on return).
+ */
+export function useTodayClasses(
+  enabled: boolean,
+  reloadKey?: unknown
+): { classes: CalItem[]; sessions: CalItem[]; now: Date } {
   const [classes, setClasses] = useState<CalItem[]>([]);
+  const [sessions, setSessions] = useState<CalItem[]>([]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     const day = ymd(new Date());
+    const byStart = (a: CalItem, b: CalItem) => (a.startsAt ?? '').localeCompare(b.startsAt ?? '');
     fetchCalendar(day, day)
       .then(({ items }) => {
         if (!alive || !items) return;
-        setClasses(
-          items
-            .filter((i) => i.kind === 'class' && i.status !== 'cancelled' && i.startsAt)
-            .sort((a, b) => (a.startsAt ?? '').localeCompare(b.startsAt ?? ''))
-        );
+        setClasses(items.filter((i) => i.kind === 'class' && i.status !== 'cancelled' && i.startsAt).sort(byStart));
+        setSessions(items.filter((i) => i.kind === 'session' && i.status === 'planned' && i.startsAt).sort(byStart));
       })
       .catch(() => {});
     const tick = setInterval(() => setNow(new Date()), 60_000);
@@ -41,8 +48,8 @@ export function useTodayClasses(enabled: boolean): { classes: CalItem[]; now: Da
       alive = false;
       clearInterval(tick);
     };
-  }, [enabled]);
-  return { classes, now };
+  }, [enabled, reloadKey]);
+  return { classes, sessions, now };
 }
 
 function minutesOf(t: string): number {
@@ -76,11 +83,17 @@ function startsIn(c: CalItem, now: Date): string {
   return m ? `Starts in ${h} h ${m} min` : `Starts in ${h} h`;
 }
 
+/** A study session still to come (or on now) today, or null. */
+export function nextSession(sessions: CalItem[], now: Date): CalItem | null {
+  return nextClass(sessions, now);
+}
+
 export function NextClassBar({ item, now, onOpen }: { item: CalItem; now: Date; onOpen?: () => void }) {
+  const isSession = item.kind === 'session';
   const title = item.place ? `${item.title} · ${item.place}` : item.title;
   const when = clock(item.startsAt!);
   const sub = startsIn(item, now);
-  const label = `Next class, ${title} at ${when}. ${sub}`;
+  const label = `${isSession ? 'Study session' : 'Next class'}, ${title} at ${when}. ${sub}`;
 
   const body = (
     <>
@@ -98,7 +111,7 @@ export function NextClassBar({ item, now, onOpen }: { item: CalItem; now: Date; 
       </View>
       <View style={styles.text}>
         <Text style={styles.eyebrow} numberOfLines={1}>
-          NEXT CLASS · {when}
+          {isSession ? 'STUDY' : 'NEXT CLASS'} · {when}
         </Text>
         <Text style={styles.title} numberOfLines={1}>
           {title}
