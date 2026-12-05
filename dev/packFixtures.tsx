@@ -373,7 +373,7 @@ export function installPackFixtures() {
   // Study path on Home: packs finished on the last three days (a 3-day
   // streak), one a week ago, and today's once the preview makes one.
   // `?path=none` shows a student with no packs yet; `?path=broken` one who
-  // missed yesterday (the Oh no bee on Home).
+  // missed yesterday.
   streakApi.recent = async () => {
     await wait(200);
     const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';

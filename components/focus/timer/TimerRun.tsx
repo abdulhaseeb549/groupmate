@@ -45,7 +45,6 @@ import {
   SunAction,
   useLoop,
 } from './parts';
-import { Bee } from '../../mascot/Bee';
 
 /**
  * Boards TTimer (a focus phase is running) and TBreak (a break). The time
@@ -280,8 +279,6 @@ function BreakView({ s, now }: Props) {
               </Ring>
             </View>
             <BreathLabel loop={breath} />
-            {/* The Break bee sleeps under the time, inside the ring. */}
-            <Bee pose="break" size={72} dark style={st.bee} />
           </View>
         </Appear>
 
@@ -445,7 +442,6 @@ const st = StyleSheet.create({
   breathBox: { width: 250, height: 250, alignSelf: 'center', marginTop: 26 },
   breath: { position: 'absolute', top: 26, left: 26, right: 26, bottom: 26, borderRadius: 999, overflow: 'hidden' },
   breathLabel: { position: 'absolute', top: 70, left: 0, right: 0, alignItems: 'center' },
-  bee: { position: 'absolute', top: 166, left: 89 },
   breathText: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: fx.mint },
   breathOver: { position: 'absolute', top: 0 },
   tips: { marginTop: 26, flexDirection: 'row', justifyContent: 'center', gap: 8, flexWrap: 'wrap' },

@@ -8,12 +8,10 @@ import { thisWeek } from '../../state/studyPack';
 import { colors, look } from '../../theme';
 import { BottomBar, card, ErrorNote, Flame, font, Glyph, Label, PrimaryButton, Twinkle } from '../study/ui';
 import { Art, RowLine, TintSpinner } from '../books/bookArt';
-import { Bee } from '../mascot/Bee';
 
 /**
  * Board FDone: "Done for today". The minutes and scores, this week's
  * strip, and the slips to fix (a tap makes a short practice set on them).
- * The Done! bee jumps beside the headline.
  */
 
 export type DoneSlip = { title: string; sub: string };
@@ -74,10 +72,9 @@ export function PackDone({
               <Circle cx={130} cy={130} r={80} fill="#fff" opacity={0.06} />
             </Svg>
           </View>
-          <Twinkle size={22} color={look.sun} style={{ position: 'absolute', right: 150, top: topInset + 40 }} />
-          <Twinkle size={14} color="#FFFFFF" delay={700} style={{ position: 'absolute', right: 158, top: topInset + 104 }} />
-          <Twinkle size={12} color={look.sun} delay={1300} style={{ position: 'absolute', right: 16, top: topInset + 22 }} />
-          <Bee pose="done" size={116} style={{ position: 'absolute', right: 24, top: topInset + 30 }} />
+          <Twinkle size={30} color={look.sun} style={{ position: 'absolute', right: 60, top: topInset + 70 }} />
+          <Twinkle size={14} color="#FFFFFF" delay={700} style={{ position: 'absolute', right: 114, top: topInset + 132 }} />
+          <Twinkle size={12} color={look.sun} delay={1300} style={{ position: 'absolute', right: 40, top: topInset + 150 }} />
 
           <Rise>
             <Text style={s.h1} accessibilityRole="header">

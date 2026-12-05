@@ -8,7 +8,6 @@ import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { boardTime, gapText, gapToNext, useFocusBoard, useMyClass, weekStartIst } from '../../../state/focusBoard';
 import { closeTimer, modeLabel, openFocusRoute, TimerSession } from '../../../state/focusTimer';
 import { buildStudyPath, dayBefore, istIso, PATH_FOCUS_SECONDS, PathPackRow, streakApi, studyDays } from '../../../state/studyStreak';
-import { Bee } from '../../mascot/Bee';
 import { colors, look } from '../../../theme';
 import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from './parts';
 
@@ -20,8 +19,6 @@ import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from
  * that day's pack is finished, or when a focus session of 25 minutes or
  * more finished that day (India time). This session ticks today straight
  * away when it is 25+ minutes; the path reads again once it is saved.
- *
- * The Done! bee jumps beside the minutes.
  *
  * Left out for now: "Phone time today" (part 2, screen time) and "0 apps
  * opened" (part 3, app blocking).
@@ -58,7 +55,6 @@ export function TimerDone({ s }: { s: TimerSession }) {
           <View style={d.topb}>
             <GlassCircle glyph="close" label="Close" onPress={closeTimer} />
           </View>
-          <Bee pose="done" size={112} dark style={[d.bee, { top: insets.top + 16 + 50 }]} />
           <Text style={d.h1} accessibilityRole="header">
             Session done
           </Text>
@@ -304,8 +300,6 @@ const d = StyleSheet.create({
   page: { backgroundColor: colors.bg, zIndex: 50, elevation: 50 },
   head: { backgroundColor: look.navy, paddingHorizontal: 20, paddingBottom: 66, overflow: 'hidden' },
   circles: { position: 'absolute', right: -90, top: -90 },
-  // Beside the title and the minutes, on the right.
-  bee: { position: 'absolute', right: 18 },
   topb: { height: 44, flexDirection: 'row', alignItems: 'center' },
   h1: { marginTop: 14, fontFamily: font.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.5, color: '#FFFFFF' },
   heroRow: { marginTop: 18, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
