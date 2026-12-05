@@ -5,10 +5,12 @@ import { BoardRow, focusBoardDevOverrides, weekStartIst } from '../state/focusBo
 import { focusRoomDevOverrides, RoomPerson } from '../state/focusRoom';
 import { focusTimerDevOverrides, openFocusRoute, pinPhoneForTimer, startTimer, TimerPlan } from '../state/focusTimer';
 import { PREVIEW_USER_ID } from './previewFixtures';
+import { installScreenTimeFixtures } from './screenTimeFixtures';
 
 /**
  * Focus timer fakes for DEV_PREVIEW (boards TStart, TTimer, TBreak, TDone,
- * QClass, QRoom, QBoard). On web, `?focus2=start|timer|break|done|class|room|board`
+ * QClass, QRoom, QBoard, SToday, SWeek, SUsage). On web,
+ * `?focus2=start|timer|break|done|class|room|board|screen|screenweek|usage`
  * opens one. The room is a fixed list of classmates and the board a fixed
  * week: nothing here proves presence or the database function work.
  */
@@ -102,6 +104,7 @@ export function installFocusTimerFixtures() {
   if (installed) return;
   installed = true;
   focusTimerDevOverrides.noNetwork = true;
+  installScreenTimeFixtures(which());
   const room = fakeRoom();
   focusRoomDevOverrides.people = () => room;
   focusBoardDevOverrides.load = async (_spaceId, weekStart) => {
@@ -132,6 +135,8 @@ export function FocusTimerPreviewStart() {
     if (name === 'start') openFocusRoute({ name: 'start' });
     else if (name === 'room') openFocusRoute({ name: 'room', ...SPACE });
     else if (name === 'board') openFocusRoute({ name: 'board', ...SPACE });
+    else if (name === 'screen' || name === 'usage') openFocusRoute({ name: 'screen', tab: 'today' });
+    else if (name === 'screenweek') openFocusRoute({ name: 'screen', tab: 'week' });
     else if (name === 'timer') {
       // Round 2 of 4, 18:46 left.
       startTimer({ plan: PLAN, ...SPACE, startedAt: now - 30 * MIN - (6 * 60 + 14) * 1000 });

@@ -86,7 +86,8 @@ export type TimerSession = {
 export type FocusRoute =
   | { name: 'start' }
   | { name: 'room'; spaceId: string; spaceName: string }
-  | { name: 'board'; spaceId: string; spaceName: string };
+  | { name: 'board'; spaceId: string; spaceName: string }
+  | { name: 'screen'; tab?: 'today' | 'week' };
 
 export const MAX_FOCUS_MS = 12 * 3_600_000;
 const MIN_SAVE_MS = 60_000;

@@ -25,6 +25,7 @@ import {
 import { useHardwareBackHandler } from '../../../utils/hardwareBack';
 import { FocusBoardScreen } from './FocusBoardScreen';
 import { FocusRoom } from './FocusRoom';
+import { ScreenTimeScreen } from './ScreenTimeScreen';
 import { TimerDone } from './TimerDone';
 import { TimerPill, TimerRun } from './TimerRun';
 import { TimerStart } from './TimerStart';
@@ -33,7 +34,7 @@ import { TimerStart } from './TimerStart';
  * The focus timer over the whole app (mounted after FocusLayer in App.tsx):
  * TStart, the running session (TTimer / TBreak, or a pill when minimised),
  * TDone, and the class room (QRoom) and board (QBoard) opened from them or
- * from the class page.
+ * from the class page, and screen time (SToday / SWeek) from TDone.
  *
  * Time always comes from the stored timestamps; the 1 s tick only redraws
  * and moves the session on when a phase ends while the app is open.
@@ -115,6 +116,7 @@ export function FocusTimerLayer() {
 
 function RouteView({ route }: { route: FocusRoute }) {
   if (route.name === 'start') return <TimerStart onClose={closeFocusRoute} />;
+  if (route.name === 'screen') return <ScreenTimeScreen tab={route.tab} onClose={closeFocusRoute} />;
   if (route.name === 'room') return <FocusRoom spaceId={route.spaceId} spaceName={route.spaceName} onClose={closeFocusRoute} />;
   return <FocusBoardScreen spaceId={route.spaceId} spaceName={route.spaceName} onClose={closeFocusRoute} />;
 }

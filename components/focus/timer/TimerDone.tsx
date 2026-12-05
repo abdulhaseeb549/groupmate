@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { ActionButton } from '../../start/parts';
 import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { boardTime, gapText, gapToNext, useFocusBoard, useMyClass, weekStartIst } from '../../../state/focusBoard';
 import { closeTimer, modeLabel, openFocusRoute, TimerSession } from '../../../state/focusTimer';
+import { spanText, useScreenTime } from '../../../state/screenTime';
 import { buildStudyPath, dayBefore, istIso, PATH_FOCUS_SECONDS, PathPackRow, streakApi, studyDays } from '../../../state/studyStreak';
 import { colors, look } from '../../../theme';
 import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from './parts';
+import { PhoneTimeGlyph } from './ScreenTimeScreen';
 
 /**
  * Board TDone: the session's minutes, the Study path, and the class rank
@@ -20,8 +22,8 @@ import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from
  * more finished that day (India time). This session ticks today straight
  * away when it is 25+ minutes; the path reads again once it is saved.
  *
- * Left out for now: "Phone time today" (part 2, screen time) and "0 apps
- * opened" (part 3, app blocking).
+ * "Phone time today" (SToday) shows on Android only. Left out for now:
+ * "0 apps opened" (part 3, app blocking).
  */
 
 export function TimerDone({ s }: { s: TimerSession }) {
@@ -92,6 +94,7 @@ export function TimerDone({ s }: { s: TimerSession }) {
               <RankCard spaceId={spaceId} spaceName={spaceName ?? 'Your class'} waiting={s.save === 'saving'} />
             </Appear>
           ) : null}
+          <PhoneCard delay={spaceId ? 310 : 230} />
         </View>
       </ScrollView>
 
@@ -296,6 +299,67 @@ function RankCard({ spaceId, spaceName, waiting }: { spaceId: string; spaceName:
   );
 }
 
+// ---------------------------------------------------------------------------
+// Phone time today (opens SToday)
+// ---------------------------------------------------------------------------
+
+// Less phone time is good news (mint); more is amber, never red.
+const LESS = '#147A52';
+const MORE = '#9A6400';
+
+function PhoneCard({ delay }: { delay: number }) {
+  const { load } = useScreenTime();
+  if (load.status === 'unavailable') return null;
+  const ready = load.status === 'ready' ? load.data.today : null;
+  const change = ready?.change ?? null;
+  const meta =
+    load.status === 'noAccess'
+      ? 'Allow usage access'
+      : load.status === 'error'
+        ? "Couldn't read"
+        : ready
+          ? spanText(ready.phoneMs)
+          : 'Loading…';
+  const down = change !== null && change < 0;
+  return (
+    <Appear delay={delay}>
+      <PressScale
+        onPress={() => openFocusRoute({ name: 'screen', tab: 'today' })}
+        accessibilityRole="button"
+        accessibilityLabel={`Phone time today, ${meta}${change ? `, ${down ? 'down' : 'up'} ${Math.abs(change)}% from yesterday` : ''}. Open screen time`}
+        style={[d.card, d.rank]}
+      >
+        <View style={[d.rankTile, d.phoneTile]}>
+          <PhoneTimeGlyph color={LESS} />
+        </View>
+        <View style={d.rankText}>
+          <Text style={d.rankTitle} numberOfLines={1}>
+            Phone time today
+          </Text>
+          <Text style={d.meta} numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+        {change ? (
+          <View style={d.change}>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+              <Path
+                d={down ? 'M12 5v14M6.5 13.5 12 19l5.5-5.5' : 'M12 19V5M6.5 10.5 12 5l5.5 5.5'}
+                stroke={down ? LESS : MORE}
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+            <Text style={[d.changeText, { color: down ? LESS : MORE }]}>{Math.abs(change)}%</Text>
+          </View>
+        ) : null}
+        <Glyph name="next" size={18} color="#B5B1C2" strokeWidth={2.2} />
+      </PressScale>
+    </Appear>
+  );
+}
+
 const d = StyleSheet.create({
   page: { backgroundColor: colors.bg, zIndex: 50, elevation: 50 },
   head: { backgroundColor: look.navy, paddingHorizontal: 20, paddingBottom: 66, overflow: 'hidden' },
@@ -351,6 +415,9 @@ const d = StyleSheet.create({
   rankTitle: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
   meta: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 16, color: colors.muted },
   metaError: { color: colors.redText },
+  phoneTile: { backgroundColor: '#EAF8F2' },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  changeText: { fontFamily: font.medium, fontSize: 13, lineHeight: 17 },
   bottom: { position: 'absolute', left: 20, right: 20 },
   stretch: { alignSelf: 'stretch' },
 });
