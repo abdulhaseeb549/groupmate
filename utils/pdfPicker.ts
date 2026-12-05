@@ -42,6 +42,8 @@ export const MAX_STUDY_PDF_BYTES = 500 * 1024 * 1024;
 export type PickedStudyPdf = {
   name: string;
   size: number;
+  /** Where the picked copy sits on the phone (the picker's cache). Null on web. */
+  uri: string | null;
   source: PdfSource;
   /** The whole file as base64, for the old send-the-PDF path when the reader can't start. Null over 15 MB. */
   readAll: () => Promise<PdfFileInput | null>;
@@ -50,7 +52,7 @@ export type PickedStudyPdf = {
 type Handle = { offset: number | null; readBytes: (n: number) => Uint8Array; close: () => void };
 
 /** A file on the phone as a reader source: reads only the byte ranges asked for. */
-function fileSource(uri: string, size: number): PdfSource {
+export function fileSource(uri: string, size: number): PdfSource {
   let handle: Handle | null = null;
   try {
     handle = (new File(uri) as unknown as { open: () => Handle }).open();
@@ -102,6 +104,7 @@ export async function pickStudyPdf(): Promise<{ pdf: PickedStudyPdf | null; erro
     pdf: {
       name: asset.name,
       size,
+      uri: webFile ? null : asset.uri,
       source,
       readAll: async () => {
         if (size > MAX_PDF_BYTES) return null;

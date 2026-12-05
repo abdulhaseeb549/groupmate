@@ -7,12 +7,13 @@ import { Pack, packApi, PackQuiz, PackWritten, thisWeek } from '../state/studyPa
 import { PathPackRow, streakApi } from '../state/studyStreak';
 import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, SubjectProgress, syllabusApi, TodaysClass } from '../state/syllabus';
+import { installReaderFixtures, PREVIEW_BIO_ID, PREVIEW_CHEM_ID } from './readerFixtures';
 
 /**
  * Fake books, syllabus and today's pack for DEV_PREVIEW (boards FSyllabus,
  * BBooks, FBook, BLearned, BPack, FNotes, BQuestion, FWritten, FDone).
  * Installed by dev/PreviewGate; nothing here runs in a release build. Pick
- * a screen on web with `?pack=books|book|syllabus|addBook|learned|pack|notes|done`,
+ * a screen on web with `?pack=books|book|syllabus|addBook|learned|pack|notes|done|reader|readerPhoto|readerMissing`,
  * or set PREVIEW_PACK_SCREEN below on a phone.
  */
 export const PREVIEW_PACK_SCREEN: string | null = null;
@@ -25,9 +26,14 @@ const SUBJECTS: Subject[] = [
   { id: 'sub-dbms', name: 'DBMS', code: 'CS302', position: 2 },
   { id: 'sub-phy', name: 'Physics', code: 'PH101', position: 3 },
   { id: 'sub-eng', name: 'English', code: 'EN101', position: 4 },
+  { id: 'sub-chem', name: 'Chemistry', code: 'CH101', position: 5 },
+  { id: 'sub-bio', name: 'Biology', code: 'BI101', position: 6 },
 ];
 
 const BOOKS: Book[] = [
+  // The reader boards (KBooks): a PDF read up to p. 184 and a photo book.
+  { id: PREVIEW_CHEM_ID, subjectId: 'sub-chem', subjectName: 'Chemistry', title: 'Chemistry Class 11', kind: 'textbook', pageCount: 280, pagesRead: 280, status: 'ready', source: 'pdf', chapterCount: 14 },
+  { id: PREVIEW_BIO_ID, subjectId: 'sub-bio', subjectName: 'Biology', title: 'Biology Class 11', kind: 'textbook', pageCount: 48, pagesRead: 48, status: 'ready', source: 'photos', chapterCount: 3 },
   { id: 'book-maths', subjectId: 'sub-maths', subjectName: 'Maths', title: 'Engineering Maths II', kind: 'textbook', pageCount: 412, pagesRead: 412, status: 'ready', source: 'pdf', chapterCount: 6 },
   { id: 'book-dbms', subjectId: 'sub-dbms', subjectName: 'DBMS', title: 'Database System Concepts', kind: 'textbook', pageCount: 280, pagesRead: 184, status: 'reading', source: 'pdf', chapterCount: 0 },
   { id: 'book-phy', subjectId: 'sub-phy', subjectName: 'Physics', title: 'Physics notes', kind: 'notes', pageCount: 36, pagesRead: 36, status: 'ready', source: 'photos', chapterCount: 4 },
@@ -226,6 +232,7 @@ let installed = false;
 export function installPackFixtures() {
   if (installed) return;
   installed = true;
+  installReaderFixtures();
   let books = [...BOOKS];
 
   booksApi.list = async () => {
@@ -394,6 +401,13 @@ function startRoute(): PackRoute | null {
       return { name };
     case 'book':
       return { name: 'book', bookId: 'book-maths' };
+    case 'reader':
+      return { name: 'reader', bookId: PREVIEW_CHEM_ID };
+    case 'readerPhoto':
+      return { name: 'reader', bookId: PREVIEW_BIO_ID };
+    case 'readerMissing':
+      // A book added before files were kept on the phone: "Pick the PDF again".
+      return { name: 'reader', bookId: 'book-maths' };
     case 'pack':
       return { name: 'pack', packId: PACK.id };
     case 'notes':

@@ -4,6 +4,20 @@ import { Conversation } from './messages';
 import type { AgentRoute } from './agentRoutes';
 import type { PackRoute } from './packRoutes';
 import type { CalendarPage } from './calendar';
+import type { StudyMaterial } from './studyQuiz';
+
+/**
+ * The book reader's "Make questions" / "Make 3 MCQs": the page's text,
+ * quizzed on in Study the same way as a PDF's picked pages.
+ */
+export type BookQuestionsRequest = {
+  /** Shown while the questions are written ("Chemistry Class 11 · p. 184"). */
+  label: string;
+  material: StudyMaterial;
+  count: number;
+  /** The sentence the student selected, as extra focus. */
+  focus: string | null;
+};
 
 type NavigationState = {
   activeTab: NavTab;
@@ -26,6 +40,10 @@ type NavigationState = {
   studySetupRequested: boolean;
   goToNewQuiz: () => void;
   clearStudySetupRequest: () => void;
+  /** Set by the book reader: StudyScreen makes these questions, then clears it. Closes the books layer. */
+  bookQuestions: BookQuestionsRequest | null;
+  makeBookQuestions: (request: BookQuestionsRequest) => void;
+  clearBookQuestions: () => void;
   /** Set by "Share to chat" (TaskDetailModal) and by the joined-toast tap —
    *  ChatTab reads this to land straight in a conversation instead of the
    *  chat list, then clears it. Same one-shot shape as studySetupRequested,
@@ -72,6 +90,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const [joinProjectCode, setJoinProjectCode] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [studySetupRequested, setStudySetupRequested] = useState(false);
+  const [bookQuestions, setBookQuestions] = useState<BookQuestionsRequest | null>(null);
   const [requestedConversation, setRequestedConversation] = useState<Conversation | null>(null);
   const [addDeadlineOpen, setAddDeadlineOpen] = useState(false);
   const [agentRoutes, setAgentRoutes] = useState<AgentRoute[]>([]);
@@ -112,6 +131,13 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         studySetupRequested,
         goToNewQuiz,
         clearStudySetupRequest: () => setStudySetupRequested(false),
+        bookQuestions,
+        makeBookQuestions: (request: BookQuestionsRequest) => {
+          setPackRoute(null);
+          setActiveTab('study');
+          setBookQuestions(request);
+        },
+        clearBookQuestions: () => setBookQuestions(null),
         requestedConversation,
         goToChat,
         clearChatOpenRequest: () => setRequestedConversation(null),

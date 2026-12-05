@@ -51,7 +51,10 @@ export type ArtName =
   | 'target'
   | 'file'
   | 'image'
-  | 'type';
+  | 'type'
+  | 'flask'
+  | 'atom'
+  | 'leaf';
 
 export function Art({
   name,
@@ -113,15 +116,28 @@ export function Art({
           <Circle cx={12} cy={12} r={0.6} fill={color} />
         </>
       ) : null}
+      {name === 'flask' ? <Path d="M9.5 3.5h5M10.5 3.5v5.2L5.2 18a2 2 0 0 0 1.8 3h10a2 2 0 0 0 1.8-3l-5.3-9.3V3.5M7.6 14h8.8" {...p} /> : null}
+      {name === 'atom' ? (
+        <>
+          <Circle cx={12} cy={12} r={1.6} {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(60 12 12)" {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(120 12 12)" {...p} />
+        </>
+      ) : null}
+      {name === 'leaf' ? <Path d="M5 19.5C5 11 10 5 19.5 4.5 19 14 13 19 5 19.5zM5 19.5 13 11.5" {...p} /> : null}
     </Svg>
   );
 }
 
-/** The cover glyph for a subject: Σ for maths, a cylinder for databases, a page otherwise. */
+/** The cover glyph for a subject: Σ for maths, a cylinder for databases, a flask, an atom, a leaf (KBooks), a page otherwise. */
 export function coverArt(name: string | null | undefined): ArtName {
   const n = (name ?? '').toLowerCase();
   if (/math|calculus|algebra|statistic/.test(n)) return 'sigma';
   if (/data|dbms|sql/.test(n)) return 'database';
+  if (/chem/.test(n)) return 'flask';
+  if (/physic/.test(n)) return 'atom';
+  if (/bio|botany|zoology/.test(n)) return 'leaf';
   return 'doc';
 }
 

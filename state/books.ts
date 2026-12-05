@@ -211,6 +211,15 @@ export const booksApi = {
     };
   },
 
+  /** The text read from pages `from`..`to` when the book was added (the reader's questions on a photo book). */
+  async pageTexts(bookId: string, from: number, to: number): Promise<Result<{ n: number; text: string }[]>> {
+    const out = await query<any[]>(() =>
+      supabase.from('book_pages').select('page_no, text').eq('book_id', bookId).gte('page_no', from).lte('page_no', to).order('page_no')
+    );
+    if (!out.ok) return out;
+    return { ok: true, data: (out.data ?? []).map((r) => ({ n: r.page_no as number, text: String(r.text ?? '') })) };
+  },
+
   async remove(bookId: string): Promise<Result<null>> {
     const out = await query(() => supabase.from('books').delete().eq('id', bookId));
     if (!out.ok) return out;

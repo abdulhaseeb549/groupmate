@@ -5,6 +5,7 @@ import { PressScale, Rise } from '../home/homeMotion';
 import { booksApi, BookKind, PHOTO_PAGES_PER_CALL } from '../../state/books';
 import { Subject } from '../../state/syllabus';
 import { colors, look } from '../../theme';
+import { bookFiles } from '../../utils/bookFiles';
 import { pickStudyPdf } from '../../utils/pdfPicker';
 import { pdfReader, readerErrorText } from '../../utils/pdfReader/reader';
 import { pickStudyPhotos } from '../../utils/studyPhotos';
@@ -73,6 +74,8 @@ export function AddBook({ topInset, bottomInset, subjects, subjectOrder, onBack,
         return;
       }
       bookId = created.data.id;
+      // The reader reads the PDF from this phone: keep a copy (the server keeps only the text).
+      if (pdf.uri) await bookFiles.savePdf(bookId, pdf.uri);
       const total = Math.min(info.pages, 3000);
       setProgress({ done: 0, total, stage: 'reading' });
 
@@ -128,6 +131,8 @@ export function AddBook({ topInset, bottomInset, subjects, subjectOrder, onBack,
       return;
     }
     const bookId = created.data.id;
+    // The reader shows these photos: keep them on this phone (the server keeps only the text).
+    await bookFiles.savePhotos(bookId, photos);
     for (let i = 0; i < photos.length; i += PHOTO_PAGES_PER_CALL) {
       const batch = photos.slice(i, i + PHOTO_PAGES_PER_CALL).map((p, k) => ({ page: i + k + 1, data: p.base64 }));
       const read = await booksApi.readPhotos(bookId, batch);

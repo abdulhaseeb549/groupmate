@@ -5,6 +5,7 @@ import { examDevOverrides, ExamOverview, Subject, SubjectSource } from '../state
 import { useNavigation } from '../state/NavigationProvider';
 import { AgentChange, agentDevOverrides, ExamPlanPreview, PlanDayKind, PlanResult } from '../state/studyAgent';
 import type { AgentRoute } from '../state/agentRoutes';
+import { previewBookAnswer } from './readerFixtures';
 
 /**
  * Fake study-agent data for DEV_PREVIEW (boards AHome, AAsk, AChange,
@@ -246,6 +247,7 @@ export function installAgentFixtures() {
     await wait(body.action === 'replan' ? 300 : 800);
     if (body.action === 'replan') return { data: { change: replanChange(), moved: [], missed: [] }, error: null };
     if (body.action === 'plan_exam') return { data: previewPlan(), error: null };
+    if (body.action === 'ask' && body.context) return { data: previewBookAnswer(body), error: null };
     if (body.action === 'ask') return { data: askReply(String(body.text ?? '')), error: null };
     return { data: null, error: { message: 'Not in the preview.', code: 'input' } };
   };

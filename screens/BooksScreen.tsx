@@ -7,13 +7,16 @@ import { AddBook } from '../components/books/AddBook';
 import { BooksHome } from '../components/books/BooksHome';
 import { BookView } from '../components/books/BookView';
 import { SyllabusFlow } from '../components/books/SyllabusFlow';
+import { ReaderView } from '../components/books/reader/ReaderView';
 import { PdfReaderHost } from '../components/study/PdfReaderHost';
 import { Book, BookChapter, booksApi } from '../state/books';
+import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
 import { PackRoute } from '../state/packRoutes';
 import { Subject, SubjectProgress, syllabusApi } from '../state/syllabus';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
+import { bookFiles } from '../utils/bookFiles';
 
 /**
  * Books and syllabus (boards BBooks, FBook, FSyllabus, and Add a book),
@@ -21,22 +24,32 @@ import { useHardwareBackHandler } from '../utils/hardwareBack';
  * a chapter hands over to PackScreen with a new pack on that chapter.
  */
 
-type View_ = { name: 'books' } | { name: 'book'; bookId: string } | { name: 'syllabus' } | { name: 'addBook' };
+type View_ =
+  | { name: 'books' }
+  | { name: 'book'; bookId: string }
+  | { name: 'reader'; bookId: string }
+  | { name: 'syllabus' }
+  | { name: 'addBook' };
 
 /** A pack's length with the default 12 MCQs and 2 written: 5 + 12 + 2 × 4. */
 const PACK_MINUTES = 25;
 
 export function BooksScreen({ route }: { route: PackRoute }) {
   const insets = useSafeAreaInsets();
-  const { closePack, openPack } = useNavigation();
+  const { closePack, openPack, makeBookQuestions } = useNavigation();
   const start: View_ =
-    route.name === 'book' ? { name: 'book', bookId: route.bookId } : route.name === 'syllabus' || route.name === 'addBook' ? { name: route.name } : { name: 'books' };
+    route.name === 'book' || route.name === 'reader'
+      ? { name: route.name, bookId: route.bookId }
+      : route.name === 'syllabus' || route.name === 'addBook'
+        ? { name: route.name }
+        : { name: 'books' };
   const [view, setView] = useState<View_>(start);
 
   const [books, setBooks] = useState<Book[] | null>(null);
   const [progress, setProgress] = useState<SubjectProgress[] | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [spots, setSpots] = useState<Record<string, ReadingSpot>>({});
 
   const [chapters, setChapters] = useState<BookChapter[] | null>(null);
   const [finding, setFinding] = useState(false);
@@ -47,7 +60,13 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   const subjectOrder = useMemo(() => subjects.map((x) => x.id), [subjects]);
 
   async function load() {
-    const [b, p, sub] = await Promise.all([booksApi.list(), syllabusApi.progress(), syllabusApi.subjects()]);
+    const [b, p, sub, read] = await Promise.all([
+      booksApi.list(),
+      syllabusApi.progress(),
+      syllabusApi.subjects(),
+      readingApi.all(),
+    ]);
+    setSpots(read);
     if (b.ok) setBooks(b.data);
     else {
       setBooks((x) => x ?? []);
@@ -62,7 +81,13 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     void load();
   }, []);
 
-  const book = view.name === 'book' ? books?.find((b) => b.id === view.bookId) ?? null : null;
+  const openId = view.name === 'book' || view.name === 'reader' ? view.bookId : null;
+  const book = openId ? books?.find((b) => b.id === openId) ?? null : null;
+
+  // Back from the reader: the shelf shows the new spot.
+  useEffect(() => {
+    if (view.name === 'books') void readingApi.all().then(setSpots);
+  }, [view.name]);
 
   async function loadChapters(target: Book, autoFind: boolean) {
     setChapters(null);
@@ -100,7 +125,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
 
   // A book opened straight from a route before the list came in: fetch it on its own.
   useEffect(() => {
-    if (view.name !== 'book' || books === null || book) return;
+    if ((view.name !== 'book' && view.name !== 'reader') || books === null || book) return;
     void booksApi.get(view.bookId).then((out) => {
       if (out.ok) setBooks((list) => [...(list ?? []), out.data]);
       else setView({ name: 'books' });
@@ -124,10 +149,14 @@ export function BooksScreen({ route }: { route: PackRoute }) {
       return;
     }
     setBooks((list) => (list ?? []).filter((b) => b.id !== book.id));
+    // Its copy on the phone and its reading spot go with it.
+    void bookFiles.remove(book.id);
+    void readingApi.forget(book.id);
     setView({ name: 'books' });
   }
 
-  useHardwareBackHandler(back, !finding);
+  // The reader handles back itself (its sheet, its selection, then out).
+  useHardwareBackHandler(back, !finding && view.name !== 'reader');
 
   const top = insets.top;
   const bottom = insets.bottom;
@@ -143,9 +172,11 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           progress={progress}
           subjectOrder={subjectOrder}
           error={error}
+          spots={spots}
           onBack={closePack}
           onAddBook={() => setView({ name: 'addBook' })}
           onOpenBook={(b) => setView({ name: 'book', bookId: b.id })}
+          onRead={(b) => setView({ name: 'reader', bookId: b.id })}
           onSyllabus={() => setView({ name: 'syllabus' })}
           onLearned={() => openPack({ name: 'learned', back: { name: 'books' } })}
         />
@@ -168,6 +199,14 @@ export function BooksScreen({ route }: { route: PackRoute }) {
               back: { name: 'book', bookId: book.id },
             })
           }
+        />
+      ) : view.name === 'reader' && book ? (
+        <ReaderView
+          topInset={top}
+          bottomInset={bottom}
+          book={book}
+          onBack={back}
+          onMakeQuestions={makeBookQuestions}
         />
       ) : view.name === 'syllabus' ? (
         <SyllabusFlow

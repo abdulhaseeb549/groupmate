@@ -6,7 +6,7 @@ import { GlassScene, GlassTarget } from '../components/Glass';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
-import { useNavigation } from '../state/NavigationProvider';
+import { BookQuestionsRequest, useNavigation } from '../state/NavigationProvider';
 import {
   attachQuizNotes,
   commitQuiz,
@@ -87,7 +87,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const { session } = useAuth();
   const { hasUnread } = useChatUnread();
   const userId = session?.user.id;
-  const { studySetupRequested, clearStudySetupRequest } = useNavigation();
+  const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions } = useNavigation();
 
   const [phase, setPhase] = useState<Phase>('list');
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
@@ -127,6 +127,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const [questionCount, setQuestionCount] = useState<number>(15);
   const [generating, setGenerating] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
+  /** Questions from a book page (the reader's "Make questions"): what the making screen names. */
+  const [bookMaking, setBookMaking] = useState<{ label: string; pages: number; count: number } | null>(null);
 
   const [activeQuiz, setActiveQuiz] = useState<ExtractedQuiz | null>(null);
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
@@ -228,6 +230,14 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       clearStudySetupRequest();
     }
   }, [studySetupRequested]);
+
+  // The book reader's "Make questions": that page, quizzed on straight away.
+  useEffect(() => {
+    if (!bookQuestions) return;
+    const request = bookQuestions;
+    clearBookQuestions();
+    void makeFromBook(request);
+  }, [bookQuestions]);
 
   // A chapter whose last quiz was deleted (or left) is gone: back to the list.
   useEffect(() => {
@@ -487,6 +497,63 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     });
   }
 
+  /**
+   * Questions on a book page from the reader: the same parts-mode quiz as a
+   * PDF's picked pages (generate-quiz, `source.text`), with the selected
+   * sentence as extra focus. No pointer notes: a page is too short for them.
+   */
+  async function makeFromBook(request: BookQuestionsRequest) {
+    setOpenChapter(null);
+    setStudyText('');
+    removePdf();
+    setSetupError(null);
+    setListError(null);
+    setBookMaking({ label: request.label, pages: request.material.to - request.material.from + 1, count: request.count });
+    setPhase('setup');
+    setGenerating(true);
+
+    const focus = request.focus && request.focus.trim().length >= 20 ? `Focus on: ${request.focus.trim()}` : undefined;
+    let started = false;
+    const result = await generateQuizParts(
+      { studyText: focus, difficulty, questionCount: request.count },
+      (quiz, settled, parts) => {
+        setMoreComing(settled < parts);
+        if (!started) {
+          started = true;
+          setGenerating(false);
+          setExpectedTotal(request.count);
+          bumpRecent(quiz.title);
+          startQuiz(quiz, null, request.count);
+        } else {
+          setActiveQuiz(quiz);
+        }
+      },
+      request.material
+    );
+    setMoreComing(false);
+    setBookMaking(null);
+    if (!result.quiz) {
+      setGenerating(false);
+      if (!started) {
+        setListError(result.error);
+        setPhase('list');
+      }
+      return;
+    }
+    const quiz = result.quiz;
+    setActiveQuiz(quiz);
+    const { quizId, error } = await commitQuiz(quiz, difficulty, null);
+    if (error || !quizId) return;
+    setActiveQuizId(quizId);
+    quizIdRef.current = quizId;
+    const pending = pendingAttempt.current;
+    if (pending) {
+      pendingAttempt.current = null;
+      void recordAttempt(quizId, pending.score, pending.total, pending.durationMs);
+      void recordBestScore(quizId, pending.score);
+    }
+  }
+
   async function openExistingQuiz(summary: QuizSummary) {
     setListError(null);
     try {
@@ -710,10 +777,10 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
         ) : phase === 'setup' && generating ? (
           <MakingView
             topInset={top}
-            count={answerMode === 'write' ? writtenCount : questionCount}
+            count={bookMaking ? bookMaking.count : answerMode === 'write' ? writtenCount : questionCount}
             reading={readProgress}
-            pages={pdf && pdfState === 'ready' && pageRange ? pageRange.to - pageRange.from + 1 : null}
-            sourceLabel={pdf ? stripPdf(pdf.name) : 'Your notes'}
+            pages={bookMaking ? bookMaking.pages : pdf && pdfState === 'ready' && pageRange ? pageRange.to - pageRange.from + 1 : null}
+            sourceLabel={bookMaking ? bookMaking.label : pdf ? stripPdf(pdf.name) : 'Your notes'}
           />
         ) : phase === 'setup' ? (
           <QuizSetup

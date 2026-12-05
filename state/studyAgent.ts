@@ -221,6 +221,42 @@ export async function askAgent(text: string): Promise<{ result: AskResult | null
   };
 }
 
+/** One page of the student's own book, as the source for an ask (the book reader). */
+export type BookContext = {
+  bookId: string;
+  page: number;
+  /** That page's text, read on the phone; empty for a photo book (the server reads its own copy). */
+  text: string;
+  selection?: string | null;
+};
+
+/** Page text sent with an ask: one page, never more (STUDY_AGENT_API.md, "ask with a book page"). */
+export const BOOK_PAGE_TEXT_LIMIT = 6000;
+
+/**
+ * Explain / Ask / "Give an example" in the reader: 3 to 5 short points
+ * about one page. Counts against the same 40 asks a day.
+ */
+export async function askAboutPage(
+  context: BookContext,
+  question: string
+): Promise<{ points: string[] | null; error: AgentError | null }> {
+  const { data, error } = await invokeAgent<any>({
+    action: 'ask',
+    text: question.slice(0, 300),
+    context: {
+      bookId: context.bookId,
+      page: context.page,
+      text: context.text.slice(0, BOOK_PAGE_TEXT_LIMIT),
+      selection: context.selection ? context.selection.slice(0, 500) : null,
+    },
+  });
+  if (error || !data) return { points: null, error: error ?? { message: NETWORK, code: 'server' } };
+  const lines = Array.isArray(data.answer?.lines) ? (data.answer.lines as unknown[]).filter((l): l is string => typeof l === 'string') : [];
+  if (lines.length === 0) return { points: null, error: { message: 'No answer came back. Try again.', code: 'server' } };
+  return { points: lines.slice(0, 5), error: null };
+}
+
 async function replanOnce(): Promise<AgentChange | null> {
   const { data } = await invokeAgent<{ change: AgentChange | null }>({ action: 'replan', autoApply: true });
   if (data?.change) requestAlarmReschedule();

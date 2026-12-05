@@ -56,7 +56,7 @@ export function MakingView({ topInset, count, reading, pages, sourceLabel }: Pro
           {pages !== null ? (
             <Row
               big={String(reading ? reading.done : pages)}
-              text={reading ? `of ${reading.total} pages read` : 'pages read'}
+              text={reading ? `of ${reading.total} pages read` : pages === 1 ? 'page read' : 'pages read'}
               state={reading ? 'running' : 'done'}
             />
           ) : (
