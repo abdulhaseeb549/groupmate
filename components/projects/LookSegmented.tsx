@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   text: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.muted,

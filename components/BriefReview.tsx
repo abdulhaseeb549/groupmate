@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   foundText: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -288,10 +288,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   statValue: {
-    fontFamily: font.display,
-    fontSize: 30,
-    lineHeight: 32,
-    letterSpacing: -0.6,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: -0.2,
   },
   statLabel: {
     fontFamily: font.medium,
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: look.lavenderInk,
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   rowMeta: {
-    fontFamily: font.semiBold,
+    fontFamily: font.regular,
     fontSize: 13,
     lineHeight: 18,
     color: colors.ink,

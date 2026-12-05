@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   eyebrow: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     letterSpacing: 0.4,
@@ -243,9 +243,9 @@ const styles = StyleSheet.create({
   h1: {
     marginTop: 6,
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: '#FFFFFF',
   },
   rows: {
@@ -268,9 +268,9 @@ const styles = StyleSheet.create({
   big: {
     minWidth: 34,
     textAlign: 'right',
-    fontFamily: font.display,
-    fontSize: 24,
-    lineHeight: 28,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 22,
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },

@@ -12,6 +12,15 @@ import { AuthContext } from '../state/AuthProvider';
 import { NavigationProvider, useNavigation } from '../state/NavigationProvider';
 import { ProjectContext } from '../state/ProjectRepository';
 import { AddDeadlineFlow } from '../components/deadlines/AddDeadlineFlow';
+import { AgentScreens } from '../components/agent/AgentScreens';
+import { AgentPreviewStart, installAgentFixtures } from './agentFixtures';
+import { CalendarOverlay } from '../screens/CalendarScreen';
+import { CalendarPreviewStart, installCalendarFixtures } from './calendarFixtures';
+import { PackScreens } from '../components/pack/PackScreens';
+import { installPackFixtures, PackPreviewStart } from './packFixtures';
+import { installSetupFixtures, SetupPreviewStart } from './setupFixtures';
+import { FocusLayer } from '../components/focus/FocusLayer';
+import { FocusPreviewStart, installFocusFixtures } from './focusFixtures';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
 import { computeSchedule } from '../state/projectSchedule';
@@ -44,6 +53,16 @@ import {
  * none of this is reachable in a release build.
  */
 export function PreviewGate() {
+  // The study agent's fake answers (ask, plans, exams); ?agent=… picks a screen on web.
+  installAgentFixtures();
+  // Calendar, timetable and attendance fakes; ?calendar=day|add|timetable|attendance opens one on web.
+  installCalendarFixtures();
+  // Books, syllabus and today's pack fakes; ?pack=books|book|syllabus|addBook|learned|pack|notes|done opens one on web.
+  installPackFixtures();
+  // First-run setup and class space fakes; ?setup=about|allow|class opens one on web.
+  installSetupFixtures();
+  // Alarm and focus fakes; ?focus=alarm|focus|pinned|settings opens one on web.
+  installFocusFixtures();
   return (
     <AuthContext.Provider value={FAKE_AUTH}>
       <NavigationProvider>
@@ -168,6 +187,15 @@ function FakeProject() {
       <ProjectContext.Provider value={value}>
         <View style={{ flex: 1 }}>
           <Tabs />
+          <CalendarOverlay />
+          <AgentScreens />
+          <PackScreens />
+          <AgentPreviewStart />
+          <CalendarPreviewStart />
+          <PackPreviewStart />
+          <SetupPreviewStart />
+          <FocusLayer />
+          <FocusPreviewStart />
         </View>
         <AddDeadlineFlow />
       </ProjectContext.Provider>

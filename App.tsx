@@ -24,6 +24,12 @@ import { ProjectProvider, useProject } from './state/ProjectRepository';
 import { DeadlinesProvider } from './state/deadlines';
 import { loadWelcomeSeen, saveWelcomeSeen } from './state/welcomeSeen';
 import { AddDeadlineFlow } from './components/deadlines/AddDeadlineFlow';
+import { AgentScreens } from './components/agent/AgentScreens';
+import { PackScreens } from './components/pack/PackScreens';
+import { CalendarOverlay } from './screens/CalendarScreen';
+import { FirstRunGate } from './components/setup/SetupScreens';
+import { FocusLayer } from './components/focus/FocusLayer';
+import { StudyAlarmHost } from './components/focus/StudyAlarmHost';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
 import { useHardwareBackHandler } from './utils/hardwareBack';
@@ -104,11 +110,17 @@ function AppShell() {
   return (
     <NavigationProvider>
       <DeadlinesProvider userId={session.user.id}>
-        <ProjectProvider>
-          <PushNotificationRegistrar userId={session.user.id} />
-          <ProjectTabs />
-          <AddDeadlineFlow />
-        </ProjectProvider>
+        {/* First-run setup (EAbout, EAllow), once per account; the app mounts after it. */}
+        <FirstRunGate userId={session.user.id}>
+          <ProjectProvider>
+            <PushNotificationRegistrar userId={session.user.id} />
+            <ProjectTabs />
+            <AddDeadlineFlow />
+            {/* Study alarm (BAlarm) and focus mode (BFocus), over everything. */}
+            <StudyAlarmHost />
+            <FocusLayer />
+          </ProjectProvider>
+        </FirstRunGate>
       </DeadlinesProvider>
     </NavigationProvider>
   );
@@ -137,7 +149,13 @@ function ProjectTabs() {
   }
 
   if (settingsOpen) {
-    return <SettingsScreen />;
+    return (
+      <>
+        <SettingsScreen />
+        {/* Settings › Books and syllabus opens the books screens over Settings. */}
+        <PackScreens />
+      </>
+    );
   }
 
   return (
@@ -146,6 +164,12 @@ function ProjectTabs() {
       {activeTab === 'projects' && <ProjectsScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
       {activeTab === 'chat' && <ChatTab activeTab={activeTab} onSelectTab={setActiveTab} />}
       {activeTab === 'study' && <StudyScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
+      {/* Calendar, timetable photo, attendance: over the tabs, under the agent's screens. */}
+      <CalendarOverlay />
+      {/* The study agent's screens (ask, exams), over the tabs. */}
+      <AgentScreens />
+      {/* Books, syllabus and today's pack, over the tabs (and over the agent's screens, which can open a pack). */}
+      <PackScreens />
     </>
   );
 }

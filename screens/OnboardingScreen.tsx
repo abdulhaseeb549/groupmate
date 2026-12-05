@@ -490,7 +490,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.purple,
@@ -533,9 +533,9 @@ const s = StyleSheet.create({
     boxShadow: '0 0 0 2px #6C4CE8',
   },
   boxText: {
-    fontFamily: font.display,
-    fontSize: 24,
-    lineHeight: 28,
+    fontFamily: font.medium,
+    fontSize: 20,
+    lineHeight: 24,
     color: colors.ink,
   },
   hiddenInput: {
@@ -567,7 +567,7 @@ const s = StyleSheet.create({
     gap: 6,
   },
   pasteText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.purple,
@@ -587,17 +587,17 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   foundEyebrow: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12.5,
     lineHeight: 17,
     color: 'rgba(255,255,255,0.85)',
   },
   foundName: {
     marginTop: 2,
-    fontFamily: font.display,
-    fontSize: 28,
-    lineHeight: 31,
-    letterSpacing: -0.6,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.3,
     color: '#FFFFFF',
   },
   joinError: {

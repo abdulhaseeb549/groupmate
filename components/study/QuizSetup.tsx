@@ -345,13 +345,13 @@ const styles = StyleSheet.create({
   h1: {
     marginTop: 12,
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   change: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.purple,
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   sourceTitle: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 8px 16px rgba(30,34,87,0.22)',
   },
   scText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.ink,
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
   },
   customInput: {
     width: 44,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 18,
     lineHeight: 24,
     color: colors.ink,

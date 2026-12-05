@@ -248,16 +248,16 @@ const styles = StyleSheet.create({
   },
   score: {
     fontFamily: font.display,
-    fontSize: 92,
-    lineHeight: 96,
-    letterSpacing: -4,
+    fontSize: 40,
+    lineHeight: 44,
+    letterSpacing: -0.6,
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
   of: {
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 40,
+    fontSize: 18,
+    lineHeight: 24,
     color: 'rgba(255,255,255,0.7)',
   },
   chips: {
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: '#FFFFFF',
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   labText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   rank: {
     width: 22,
     textAlign: 'center',
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 20,
     color: tint.rank,
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faceText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 18,
   },
@@ -356,10 +356,10 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   nameMe: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
   },
   rowScore: {
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 18,
     lineHeight: 22,
     color: colors.ink,
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   },
   challengeText: {
     flex: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.purple,

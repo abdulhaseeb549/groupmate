@@ -311,7 +311,7 @@ function ChapterArt() {
       </G>
       {/* question bubble */}
       <Path d="M246 18h26a14 14 0 0 1 0 28h-14l-8 7v-7.4A14 14 0 0 1 246 18z" fill="#FFC94A" />
-      <SvgText x={259} y={39} textAnchor="middle" fontFamily={font.bold} fontSize={18} fill="#1E2257">
+      <SvgText x={259} y={39} textAnchor="middle" fontFamily={font.semiBold} fontSize={18} fill="#1E2257">
         ?
       </SvgText>
       <Circle cx={116} cy={34} r={7} fill="none" stroke="#fff" strokeWidth={2} />
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
   headTitle: {
     flex: 1,
     textAlign: 'center',
-    fontFamily: font.bold,
+    fontFamily: font.semiBold,
     fontSize: 18,
     lineHeight: 24,
     letterSpacing: -0.2,
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   continueTitle: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 22,
     color: colors.ink,
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.purpleSoft,
   },
   boardText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.purple,
@@ -452,10 +452,10 @@ const styles = StyleSheet.create({
   num: {
     width: 52,
     textAlign: 'center',
-    fontFamily: font.displayBold,
-    fontSize: 24,
-    lineHeight: 28,
-    letterSpacing: -0.5,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: -0.2,
     color: '#C3C5F7',
   },
   numNext: {
@@ -497,9 +497,9 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     fontFamily: font.display,
-    fontSize: 24,
-    lineHeight: 28,
-    letterSpacing: -0.6,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.4,
     color: colors.ink,
   },
   menuCard: {

@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   markAllText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14.5,
     lineHeight: 20,
     color: colors.purple,
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: '#FFFFFF',
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faceText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
   },
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   },
   // Unread rows lead with 600, as drawn; everything else stays 500.
   titleFresh: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
   },
   sub: {
     fontFamily: font.medium,

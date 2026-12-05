@@ -29,6 +29,11 @@ export function configureNotificationHandler(): void {
         data?.kind === 'message' &&
         typeof data.projectId === 'string' &&
         isConversationOpen(data.projectId, pushConversationKey(data.conversationOtherUserId));
+      // The study alarm and the end of a focus run draw their own screen
+      // when the app is open (components/focus): sound, no banner.
+      if (data?.kind === 'study_alarm' || data?.kind === 'focus_end') {
+        return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: true, shouldSetBadge: false };
+      }
       return {
         shouldShowBanner: !forOpenThread,
         shouldShowList: !forOpenThread,

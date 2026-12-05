@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   count: {
     minWidth: 36,
     textAlign: 'right',
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,

@@ -21,6 +21,34 @@ export type ExtractedQuestion = {
   explanation: string;
   /** A picture question's figure (migration 0028). */
   image?: QuestionImage | null;
+  /** Study-agent questions (migration 0033); absent on older quizzes. */
+  id?: string;
+  kind?: QuestionKind;
+  level?: QuestionLevel | null;
+  detail?: QuestionDetail | null;
+  /** "Maths · p. 212": where in the student's own book the answer is. */
+  sourceLabel?: string | null;
+  subjectId?: string | null;
+  unitId?: string | null;
+  topicId?: string | null;
+};
+
+export type QuestionKind = 'single' | 'assertion_reason' | 'statements' | 'match' | 'case' | 'numerical';
+export type QuestionLevel = 'remember' | 'understand' | 'apply';
+
+/** `quiz_questions.detail`: what each kind needs beyond its four choices. */
+export type QuestionDetail = {
+  /** Why each wrong option is tempting ("" for the right one). */
+  slips?: string[];
+  /** statements: [I, II]; assertion_reason: [Assertion, Reason]. */
+  statements?: string[];
+  /** match: List I (a-d) and List II (i-iv). */
+  columns?: { left: string[]; right: string[] };
+  /** case: the passage the question is about. */
+  passage?: string;
+  numericAnswer?: number | null;
+  unit?: string;
+  sourceLabel?: string | null;
 };
 
 export type ExtractedQuiz = {
@@ -365,29 +393,51 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
 }
 
 export async function fetchQuizQuestions(quizId: string): Promise<ExtractedQuestion[]> {
-  const { data, error } = await supabase
+  // The study-agent columns (0033) when the server has them, else the old ones.
+  const first = await supabase
     .from('quiz_questions')
-    .select('prompt, choices, correct_index, explanation, image_path')
+    .select('id, prompt, choices, correct_index, explanation, image_path, kind, level, detail, subject_id, unit_id, topic_id')
     .eq('quiz_id', quizId)
     .order('position', { ascending: true });
+  let rows = first.data as Record<string, unknown>[] | null;
+  let error = first.error;
+  if (error && (error.code === '42703' || /column/i.test(error.message))) {
+    const old = await supabase
+      .from('quiz_questions')
+      .select('prompt, choices, correct_index, explanation, image_path')
+      .eq('quiz_id', quizId)
+      .order('position', { ascending: true });
+    rows = old.data as Record<string, unknown>[] | null;
+    error = old.error;
+  }
   if (error) throw error;
+  const data = rows ?? [];
 
   // Private pictures: short-lived links, made in one call for the whole quiz.
-  const paths = (data ?? []).map((row) => row.image_path as string | null).filter((p): p is string => !!p);
+  const paths = data.map((row) => row.image_path as string | null).filter((p): p is string => !!p);
   const links = new Map<string, string>();
   if (paths.length > 0) {
     const { data: signed } = await supabase.storage.from(FIGURE_BUCKET).createSignedUrls(paths, 6 * 60 * 60);
     for (const s of signed ?? []) if (s.path && s.signedUrl) links.set(s.path, s.signedUrl);
   }
 
-  return (data ?? []).map((row) => {
+  return data.map((row) => {
     const link = row.image_path ? links.get(row.image_path as string) : undefined;
+    const detail = (row.detail as QuestionDetail | null | undefined) ?? null;
     return {
       prompt: row.prompt as string,
       choices: row.choices as string[],
       correctIndex: row.correct_index as number,
       explanation: row.explanation as string,
       image: link ? { uri: link } : null,
+      id: (row.id as string | undefined) ?? undefined,
+      kind: (row.kind as QuestionKind | undefined) ?? undefined,
+      level: (row.level as QuestionLevel | null | undefined) ?? null,
+      detail,
+      sourceLabel: detail?.sourceLabel ?? null,
+      subjectId: (row.subject_id as string | null | undefined) ?? null,
+      unitId: (row.unit_id as string | null | undefined) ?? null,
+      topicId: (row.topic_id as string | null | undefined) ?? null,
     };
   });
 }

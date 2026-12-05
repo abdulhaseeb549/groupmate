@@ -1,0 +1,35 @@
+import type { PackTopic } from './studyPack';
+
+/**
+ * Books, syllabus, "what did you learn today" and today's pack, opened over
+ * the tabs with `useNavigation().openPack(route)` (state/NavigationProvider)
+ * and drawn by screens/BooksScreen and screens/PackScreen.
+ */
+export type PackRoute =
+  /** BBooks: the books, and the syllabus card. */
+  | { name: 'books' }
+  /** FBook: one book's chapters. */
+  | { name: 'book'; bookId: string }
+  /** FSyllabus: add (or redo) the syllabus. */
+  | { name: 'syllabus' }
+  /** Add a book from a PDF or photos. */
+  | { name: 'addBook' }
+  /** BLearned: what did you learn today. `back`: where closing returns to. */
+  | { name: 'learned'; back?: PackRoute }
+  /**
+   * BPack: today's pack. With `packId` that pack; with `topics` a new pack
+   * on them (a chapter's play button); with neither, today's pack, or
+   * BLearned when there is none yet. `step` opens a part straight away.
+   */
+  | {
+      name: 'pack';
+      packId?: string;
+      topics?: PackTopic[];
+      step?: 'notes' | 'mcq' | 'written' | 'done';
+      /** Where closing returns to (the book whose chapter was played). */
+      back?: PackRoute;
+    };
+
+export function isBooksRoute(r: PackRoute): boolean {
+  return r.name === 'books' || r.name === 'book' || r.name === 'syllabus' || r.name === 'addBook';
+}

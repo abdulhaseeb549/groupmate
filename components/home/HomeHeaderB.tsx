@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../Icon';
 import { PressScale } from './homeMotion';
@@ -25,9 +25,8 @@ const MANROPE = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
 };
-const CABINET_XB = 'CabinetGrotesk-Extrabold';
+const CABINET_XB = 'CabinetGrotesk-Bold';
 
 type Props = {
   /** The status bar's height; 12px of air is added under it (the board, drawn without a status bar, has 24 from the top). */
@@ -38,6 +37,10 @@ type Props = {
   hasUnseen: boolean;
   onAvatar: () => void;
   onBell: () => void;
+  /** The agent's ask button (board AHome); left out when not given. */
+  onAsk?: () => void;
+  /** Opens the calendar from the week's date range (not on the board: the calendar's one way in without a class today). */
+  onWeek?: () => void;
   /** Line one of the headline ("4 things due" / "Nothing due"). */
   headline: string;
   /** Words after the yellow pill ("by tomorrow" / "this week"). */
@@ -58,6 +61,8 @@ export function HomeHeaderB({
   hasUnseen,
   onAvatar,
   onBell,
+  onAsk,
+  onWeek,
   headline,
   headlineTail,
   week,
@@ -97,6 +102,18 @@ export function HomeHeaderB({
           </Text>
           <Text style={styles.date}>{shortDate(today)}</Text>
         </View>
+        {onAsk ? (
+          <PressScale
+            onPress={onAsk}
+            accessibilityRole="button"
+            accessibilityLabel="Ask GroupMate"
+            style={[styles.circleBtn, styles.askBtn]}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path d="M12 1.5q0 10.5 10.5 10.5q-10.5 0-10.5 10.5q0-10.5-10.5-10.5q10.5 0 10.5-10.5z" fill={look.sun} />
+            </Svg>
+          </PressScale>
+        ) : null}
         <PressScale
           onPress={onBell}
           accessibilityRole="button"
@@ -123,7 +140,22 @@ export function HomeHeaderB({
 
       <View style={styles.weekRow}>
         <Text style={styles.weekLabel}>This week</Text>
-        <Text style={styles.weekRange}>{weekRangeLabel(week)}</Text>
+        {onWeek ? (
+          <Pressable
+            onPress={onWeek}
+            accessibilityRole="button"
+            accessibilityLabel={`${weekRangeLabel(week)}. Open calendar`}
+            hitSlop={12}
+            style={({ pressed }) => [styles.weekLink, pressed && styles.weekLinkPressed]}
+          >
+            <Text style={styles.weekRange}>{weekRangeLabel(week)}</Text>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+              <Path d="m9.5 5.5 6.5 6.5-6.5 6.5" stroke="rgba(255,255,255,0.78)" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
+        ) : (
+          <Text style={styles.weekRange}>{weekRangeLabel(week)}</Text>
+        )}
       </View>
 
       <View style={styles.wk} accessibilityRole="radiogroup" accessibilityLabel="Pick a day">
@@ -195,8 +227,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // AHome: the ask button sits 8px from the bell (the row's 12 gap, less 4).
+  askBtn: {
+    marginRight: -4,
+  },
   initials: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 15,
     lineHeight: 20,
     color: '#fff',
@@ -233,9 +269,9 @@ const styles = StyleSheet.create({
   },
   h1: {
     fontFamily: CABINET_XB,
-    fontSize: 36,
-    lineHeight: 38,
-    letterSpacing: -1.2,
+    fontSize: 27,
+    lineHeight: 31,
+    letterSpacing: -0.6,
     color: '#fff',
   },
   h1Row: {
@@ -244,9 +280,9 @@ const styles = StyleSheet.create({
   },
   // The board's `.ov`: 56×30 sun pill, raised 3px off the baseline.
   ov: {
-    width: 56,
-    height: 30,
-    borderRadius: 15,
+    width: 44,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: look.sun,
     alignItems: 'center',
     justifyContent: 'center',
@@ -264,6 +300,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: '#fff',
+  },
+  weekLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginRight: -3,
+  },
+  weekLinkPressed: {
+    opacity: 0.6,
   },
   weekRange: {
     fontFamily: MANROPE.medium,
@@ -299,14 +344,14 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   dyLetter: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 11,
     lineHeight: 13,
     color: 'rgba(255,255,255,0.72)',
   },
   dyNum: {
-    fontFamily: CABINET_XB,
-    fontSize: 19,
+    fontFamily: MANROPE.medium,
+    fontSize: 16,
     lineHeight: 20,
     color: '#fff',
   },

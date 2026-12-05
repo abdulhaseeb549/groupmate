@@ -13,10 +13,9 @@ import { look } from '../../theme';
  */
 
 const MANROPE = {
-  semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
 };
-const CABINET_XB = 'CabinetGrotesk-Extrabold';
 // Board drawing colours (no token).
 const FLASK_LIQUID = '#5CCB97';
 const SUB_INK = 'rgba(30,34,87,0.72)';
@@ -174,21 +173,21 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   eyebrow: {
-    fontFamily: MANROPE.bold,
+    fontFamily: MANROPE.medium,
     fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.5,
     color: look.sunInk,
   },
   title: {
-    fontFamily: CABINET_XB,
-    fontSize: 20,
-    lineHeight: 22,
-    letterSpacing: -0.4,
+    fontFamily: MANROPE.medium,
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.2,
     color: look.navy,
   },
   sub: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.regular,
     fontSize: 12,
     lineHeight: 16,
     color: SUB_INK,

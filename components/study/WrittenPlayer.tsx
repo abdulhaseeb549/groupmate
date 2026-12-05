@@ -42,6 +42,8 @@ type Props = {
   onPractiseMissed: (results: (MarkedAnswer | null)[]) => void;
   practising: boolean;
   practiseError: string | null;
+  /** Today's pack: no result screen of its own; `onFinish` moves on to FDone. */
+  skipResult?: boolean;
 };
 
 type Step = 'writing' | 'marking' | 'marked' | 'done';
@@ -78,7 +80,7 @@ function clock(totalSeconds: number) {
  * model answer, move on. The marks of every question end on one result
  * screen, in the NQuizResult style.
  */
-export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practising, practiseError }: Props) {
+export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practising, practiseError, skipResult }: Props) {
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState<Step>('writing');
@@ -142,6 +144,7 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
   const progress = (index + (step === 'marked' ? 1 : 0)) / total;
 
   if (step === 'done') {
+    if (skipResult) return <View style={styles.flex} />;
     return (
       <ResultView
         quiz={quiz}
@@ -197,6 +200,14 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
                   fg={look.blushInk}
                   leading={practical ? <Icon name="flask" size={13} color={look.blushInk} strokeWidth={2} /> : undefined}
                 />
+                {question.source?.label ? (
+                  <Chip
+                    label={question.source.label}
+                    bg={look.mintPale}
+                    fg={look.mintInk}
+                    leading={<Glyph name="book" size={13} color={look.mintInk} strokeWidth={2} />}
+                  />
+                ) : null}
               </View>
               <Text style={styles.prompt} accessibilityRole="header">
                 {question.prompt}
@@ -548,13 +559,13 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   topb: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20 },
   body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 16 },
-  chips: { flexDirection: 'row', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   prompt: {
     marginTop: 14,
-    fontFamily: font.semiBold,
-    fontSize: 22,
-    lineHeight: 30,
-    letterSpacing: -0.3,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 26,
+    letterSpacing: -0.2,
     color: colors.ink,
   },
   answerCard: {
@@ -593,7 +604,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 10,
   },
-  footHint: { fontFamily: font.semiBold, fontSize: 12.5, lineHeight: 17, color: look.blushInk },
+  footHint: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 17, color: look.blushInk },
   footCount: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 17, color: look.soft },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 220 },
   photo: { width: 84, height: 112, borderRadius: 12, backgroundColor: colors.surfaceMuted },
@@ -618,7 +629,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  snapText: { fontFamily: font.semiBold, fontSize: 14.5, lineHeight: 20, color: colors.ink },
+  snapText: { fontFamily: font.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
   errorGap: { marginTop: 14 },
   // NMarked
   markedBody: { paddingHorizontal: 20, paddingTop: 16 },
@@ -626,21 +637,21 @@ const styles = StyleSheet.create({
   scoreNums: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   score: {
     fontFamily: font.display,
-    fontSize: 64,
-    lineHeight: 68,
-    letterSpacing: -2.5,
+    fontSize: 40,
+    lineHeight: 44,
+    letterSpacing: -0.6,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
-  of: { fontFamily: font.display, fontSize: 26, lineHeight: 30, color: look.soft },
+  of: { fontFamily: font.display, fontSize: 18, lineHeight: 24, color: look.soft },
   scoreChip: { marginBottom: 8 },
-  qEcho: { marginTop: 10, fontFamily: font.semiBold, fontSize: 16, lineHeight: 23, color: colors.ink },
+  qEcho: { marginTop: 10, fontFamily: font.medium, fontSize: 16, lineHeight: 23, color: colors.ink },
   points: { ...card, marginTop: 14, overflow: 'hidden' },
   pt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
   ptRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: look.hairline },
   ptMark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  ptStep: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, color: '#FFFFFF' },
-  ptHalf: { fontFamily: font.bold, fontSize: 13, lineHeight: 17, color: '#FFFFFF' },
+  ptStep: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: '#FFFFFF' },
+  ptHalf: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: '#FFFFFF' },
   ptText: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
   mk: {
     minWidth: 44,
@@ -650,7 +661,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mkText: { fontFamily: font.bold, fontSize: 12.5, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  mkText: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, fontVariant: ['tabular-nums'] },
   feedback: { marginTop: 12, paddingHorizontal: 4, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
   modelRow: {
     ...card,
@@ -671,15 +682,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modelLabel: { flex: 1, fontFamily: font.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  modelLabel: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
   modelBody: { ...card, borderRadius: 20, marginTop: 8, padding: 16 },
   modelText: { fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: colors.ink },
   vivaCard: { ...card, borderRadius: 20, marginTop: 12, paddingVertical: 14, paddingHorizontal: 16, gap: 6 },
-  vivaLab: { fontFamily: font.semiBold, fontSize: 13, lineHeight: 17, color: colors.muted },
+  vivaLab: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: colors.muted },
   vivaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   vivaQ: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   vivaBtn: { height: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  vivaBtnText: { fontFamily: font.semiBold, fontSize: 14, lineHeight: 19, color: colors.purple },
+  vivaBtnText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.purple },
   // Result (NQuizResult style)
   hero: { backgroundColor: look.periwinkle, paddingHorizontal: 20, paddingBottom: 62, overflow: 'hidden' },
   rings: { position: 'absolute', right: -90, top: -90 },
@@ -697,13 +708,13 @@ const styles = StyleSheet.create({
   heroScore: { marginTop: 14, flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   heroBig: {
     fontFamily: font.display,
-    fontSize: 92,
-    lineHeight: 96,
-    letterSpacing: -4,
+    fontSize: 40,
+    lineHeight: 44,
+    letterSpacing: -0.6,
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
-  heroOf: { fontFamily: font.display, fontSize: 34, lineHeight: 40, color: 'rgba(255,255,255,0.7)' },
+  heroOf: { fontFamily: font.display, fontSize: 18, lineHeight: 24, color: 'rgba(255,255,255,0.7)' },
   heroChips: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   sheet: {
     marginTop: -34,
@@ -714,7 +725,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   lab: { marginHorizontal: 2, flexDirection: 'row', justifyContent: 'space-between' },
-  labText: { fontFamily: font.semiBold, fontSize: 13, lineHeight: 17, color: colors.muted },
+  labText: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: colors.muted },
   resultRow: {
     minHeight: 64,
     paddingVertical: 12,
@@ -732,6 +743,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kindText: { fontFamily: font.display, fontSize: 16, lineHeight: 20, color: look.blushInk },
+  kindText: { fontFamily: font.medium, fontSize: 16, lineHeight: 20, color: look.blushInk },
   resultPrompt: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
 });

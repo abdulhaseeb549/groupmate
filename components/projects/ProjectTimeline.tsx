@@ -322,13 +322,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileDay: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 9.5,
     lineHeight: 11,
     letterSpacing: 0.3,
   },
   tileNum: {
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 17,
     marginTop: 2,
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   claimText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13.5,
     lineHeight: 18,
     color: '#FFFFFF',
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
     backgroundColor: look.mintPale,
   },
   nudgeText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13.5,
     lineHeight: 18,
     color: colors.purple,
@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0ECFF',
   },
   addText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 20,
     color: colors.purple,

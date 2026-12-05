@@ -180,12 +180,12 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
   },
   link: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13.5,
     lineHeight: 18,
     color: colors.purple,
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
   nudgeText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12.5,
     lineHeight: 16,
     color: colors.purple,

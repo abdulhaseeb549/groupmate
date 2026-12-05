@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   tagText: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faText: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 13,
     lineHeight: 18,
     color: colors.mintText,
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   addText: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 14,
     lineHeight: 20,
     color: colors.purple,
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   emptyTitle: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,

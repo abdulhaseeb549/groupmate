@@ -122,9 +122,9 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: font.display,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.7,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
     color: colors.ink,
   },
   list: {
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   name: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,

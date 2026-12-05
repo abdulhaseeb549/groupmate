@@ -143,9 +143,9 @@ const styles = StyleSheet.create({
   },
   h2: {
     fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.7,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
     color: colors.ink,
   },
   t: {
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   tMe: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
   },
   m: {
     fontFamily: font.regular,
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   lab: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -200,9 +200,9 @@ const styles = StyleSheet.create({
   },
   code: {
     fontFamily: font.display,
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: 3,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: 2,
     color: colors.ink,
   },
   codeLoading: {
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   rank: {
     width: 22,
     textAlign: 'center',
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 20,
     color: tint.rank,
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faceText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 18,
   },
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   score: {
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 18,
     lineHeight: 22,
     color: colors.ink,

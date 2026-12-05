@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   btn2Text: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.purple,

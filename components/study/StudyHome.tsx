@@ -1,15 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PressScale, Rise } from '../home/homeMotion';
-import { colors } from '../../theme';
+import { colors, look } from '../../theme';
+import { useNavigation } from '../../state/NavigationProvider';
+import { fetchNextExam } from '../../state/exams';
+import { PackCard } from '../pack/PackCard';
+import { Glyph as TileGlyph, GlyphName as TileGlyphName } from '../calendar/parts';
 import { Chapter, chapterBest, ChapterFilter, kindsLine, matchesFilter } from './chapters';
 import { ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
 
 /**
  * Board RStudy: "Your chapters", the filter chips, the purple "Make
- * questions" card and one colour card per chapter.
+ * questions" card and one colour card per chapter. Under the Make card,
+ * not on the board: today's pack (PackCard, "What did you learn today?"
+ * before one is made) and three tiles in RCalAdd's tile style for Books,
+ * Syllabus and Exams, so the daily-study and exam screens have a way in.
  */
 
 const FILTERS: { value: ChapterFilter; label: string }[] = [
@@ -40,6 +47,19 @@ type Props = {
 export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOpen, onJoin }: Props) {
   const [filter, setFilter] = useState<ChapterFilter>('all');
   const shown = chapters ? chapters.filter((c) => matchesFilter(c, filter)) : [];
+  const { openPack, openAgent, agentRoutes } = useNavigation();
+  // The soonest exam opens its page; with none, Exams adds one.
+  const [nextExamId, setNextExamId] = useState<string | null>(null);
+  useEffect(() => {
+    if (agentRoutes.length > 0) return;
+    let alive = true;
+    fetchNextExam()
+      .then((e) => alive && setNextExamId(e?.id ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [agentRoutes.length]);
 
   return (
     <ScrollView
@@ -107,6 +127,27 @@ export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOp
         </PressScale>
       </Rise>
 
+      <Rise delay={60}>
+        <PackCard style={styles.pack} />
+        <View style={styles.tiles}>
+          <Tile label="Books" glyph="book" bg={look.sky} ink="#2B5FB0" onPress={() => openPack({ name: 'books' })} />
+          <Tile
+            label="Syllabus"
+            glyph="checkCircle"
+            bg={look.mintPale}
+            ink={look.mintInk}
+            onPress={() => openPack({ name: 'syllabus' })}
+          />
+          <Tile
+            label="Exams"
+            glyph="examDoc"
+            bg={colors.redSoft}
+            ink={colors.red}
+            onPress={() => openAgent(nextExamId ? { name: 'exam', examId: nextExamId } : { name: 'examAdd' })}
+          />
+        </View>
+      </Rise>
+
       {error ? <ErrorNote text={error} style={styles.errorGap} /> : null}
 
       <View style={styles.list}>
@@ -123,6 +164,26 @@ export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOp
         )}
       </View>
     </ScrollView>
+  );
+}
+
+/** RCalAdd's add tile: a soft colour card, a white icon box, one word. */
+function Tile({ label, glyph, bg, ink, onPress }: { label: string; glyph: TileGlyphName; bg: string; ink: string; onPress: () => void }) {
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      containerStyle={styles.tileWrap}
+      style={[styles.tile, { backgroundColor: bg }]}
+    >
+      <View style={styles.tileIcon}>
+        <TileGlyph name={glyph} size={21} color={ink} />
+      </View>
+      <Text style={styles.tileLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </PressScale>
   );
 }
 
@@ -209,12 +270,12 @@ function MakeArt() {
         <Rect x={68} y={8} width={46} height={58} rx={6} fill="#fff" />
         <Path d="M76 22h28M76 29h30M76 36h22" stroke="#D9D6EA" strokeWidth={2.4} strokeLinecap="round" />
         <Rect x={76} y={46} width={24} height={12} rx={3} fill="#FF6B6B" />
-        <SvgText x={88} y={55} textAnchor="middle" fontFamily={font.bold} fontSize={7.5} fill="#fff">
+        <SvgText x={88} y={55} textAnchor="middle" fontFamily={font.semiBold} fontSize={7.5} fill="#fff">
           PDF
         </SvgText>
       </G>
       <Path d="M116 8h22a12 12 0 0 1 0 24h-12l-7 6v-6.4A12 12 0 0 1 116 8z" fill="#FFC94A" />
-      <SvgText x={127} y={26.5} textAnchor="middle" fontFamily={font.bold} fontSize={15} fill="#1E2257">
+      <SvgText x={127} y={26.5} textAnchor="middle" fontFamily={font.semiBold} fontSize={15} fill="#1E2257">
         ?
       </SvgText>
       <Path d="M14 22q0 7 7 7q-7 0-7 7q0-7-7-7q7 0 7-7z" fill="#fff" />
@@ -245,9 +306,9 @@ const styles = StyleSheet.create({
   h1: {
     marginTop: 2,
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   count: {
@@ -267,7 +328,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.purpleSoft,
   },
   joinText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.purple,
@@ -297,7 +358,7 @@ const styles = StyleSheet.create({
     color: '#3C3A47',
   },
   chipTextOn: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: '#FFFFFF',
   },
   makeShadow: {
@@ -317,10 +378,10 @@ const styles = StyleSheet.create({
     bottom: 6,
   },
   makeTitle: {
-    fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 28,
-    letterSpacing: -0.7,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: -0.2,
     color: '#FFFFFF',
   },
   makeSub: {
@@ -347,6 +408,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
     color: '#5836D6',
+  },
+  pack: {
+    marginTop: 12,
+  },
+  tiles: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  tileWrap: {
+    flex: 1,
+  },
+  tile: {
+    height: 100,
+    borderRadius: 24,
+    padding: 14,
+    justifyContent: 'space-between',
+  },
+  tileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileLabel: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink,
   },
   errorGap: {
     marginTop: 20,
@@ -407,7 +499,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   scoreText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.ink,
@@ -434,7 +526,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   title: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 18,
     lineHeight: 24,
     letterSpacing: -0.2,

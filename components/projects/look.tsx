@@ -13,8 +13,7 @@ export const font = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
-  display: 'CabinetGrotesk-Extrabold',
+  display: 'CabinetGrotesk-Bold',
 } as const;
 
 /** Board colours with no token in theme/colors.ts. */
@@ -193,7 +192,7 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   faceText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
   },
   nobody: {
     alignItems: 'center',
@@ -207,7 +206,7 @@ export const styles = StyleSheet.create({
     boxShadow: `0 0 0 2.5px ${look.navy}`,
   },
   nobodyText: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: look.soft,
@@ -221,7 +220,7 @@ export const styles = StyleSheet.create({
     marginBottom: 10,
   },
   labText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,

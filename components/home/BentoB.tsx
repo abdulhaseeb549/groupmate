@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { PressScale } from './homeMotion';
@@ -7,16 +8,15 @@ import { Member } from '../../data/member';
 import { colors, look } from '../../theme';
 
 /**
- * Board RHomeB bento: the project tall on the left, Study and Team chat
+ * Board RHomeB bento: the project tall on the left, Study path and Team chat
  * stacked on the right. Each tile opens its own full screen.
  */
 
 const MANROPE = {
   regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
 };
-const CABINET_XB = 'CabinetGrotesk-Extrabold';
 // The chat tile's icon stroke on the board (no token).
 const CHAT_ICON = '#5A5FD6';
 const WHITE_80 = 'rgba(255,255,255,0.8)';
@@ -59,7 +59,7 @@ export function ProjectTileB({ name, context, chip, percent, toGo, met, faces, o
         <View style={styles.chip}>
           <Text style={styles.chipText}>{chip}</Text>
         </View>
-        <Text style={styles.projectName} numberOfLines={2}>
+        <Text style={styles.projectName} numberOfLines={3}>
           {name}
         </Text>
         {context ? (
@@ -120,39 +120,138 @@ function Ring({ percent }: { percent: number }) {
   );
 }
 
-type StudyTileProps = {
-  /** "3 quizzes to go over" / "Make a quiz" */
-  line: string;
-  /** "5-min review" / "From your notes" */
-  caption: string;
+type StudyPathTileProps = {
+  /** Days in a row with a finished pack; null while it loads (nothing shown). */
+  streak: number | null;
+  /** The three days before today, oldest first: finished a pack or not. */
+  past: boolean[];
+  todayDone: boolean;
+  /** Today's pack exists, so a tap opens it (else Study). */
+  hasPack: boolean;
   onOpen: () => void;
 };
 
-/** Study, without the streak road: what Study really holds today, one tap in. */
-export function StudyTileB({ line, caption, onOpen }: StudyTileProps) {
+/**
+ * Study path (board RHomeB): the streak flame, and a road rising left to
+ * right — the last three days (navy check if a pack was finished, a grey dot
+ * if not), today big and yellow, tomorrow a hollow ring. Real days only.
+ */
+export function StudyPathTileB({ streak, past, todayDone, hasPack, onOpen }: StudyPathTileProps) {
+  const [width, setWidth] = useState(0);
+  const streakText =
+    streak === null ? '' : streak > 0 ? `${streak} day streak` : 'No streak yet';
+  const todayText = todayDone ? "Today's pack done" : hasPack ? "Today's pack ready" : 'No pack yet today';
   return (
     <PressScale
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`Study. ${line}`}
-      accessibilityHint="Opens Study"
+      accessibilityLabel={['Study path', streakText, todayText].filter(Boolean).join('. ')}
+      accessibilityHint={hasPack ? "Opens today's pack" : 'Opens Study'}
       style={styles.study}
     >
       <View style={styles.tileTop}>
-        <Text style={styles.studyTitle}>Study</Text>
-        <View style={styles.iconTileWhite}>
-          <Icon name="book" size={18} color={CHAT_ICON} strokeWidth={1.9} />
-        </View>
+        <Text style={styles.studyTitle}>Study path</Text>
+        {streak !== null ? (
+          <View style={styles.streak}>
+            <Icon
+              name="flame"
+              size={16}
+              color={streak > 0 ? FLAME_INK : look.soft}
+              fill={streak > 0 ? look.sun : 'none'}
+              strokeWidth={1.7}
+            />
+            <Text style={[styles.streakText, streak === 0 && styles.streakZero]}>{streak}</Text>
+          </View>
+        ) : null}
       </View>
-      <View style={styles.tileBottom}>
-        <Text style={styles.tileLine} numberOfLines={1}>
-          {line}
-        </Text>
-        <Text style={styles.studyCaption} numberOfLines={1}>
-          {caption}
-        </Text>
+      <View style={styles.road} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}>
+        {width > 0 ? <Road width={width} past={past} todayDone={todayDone} /> : null}
       </View>
     </PressScale>
+  );
+}
+
+// The flame's outline on the sun fill (no token).
+const FLAME_INK = '#E08A1E';
+// A day without a finished pack.
+const MISSED = 'rgba(142,138,153,0.45)';
+const ROAD_H = 62;
+
+type Pt = { x: number; y: number };
+
+/** The road: x as a share of the width, y in points from the top. */
+const NODES = [
+  { x: 0.07, y: 50 },
+  { x: 0.26, y: 45 },
+  { x: 0.45, y: 37 },
+  { x: 0.68, y: 27 }, // today
+  { x: 0.92, y: 14 }, // tomorrow
+];
+
+/** A Catmull-Rom curve through the points, as cubic Béziers. */
+function smoothPath(pts: Pt[]): string {
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] ?? p2;
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += ` C${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function Road({ width, past, todayDone }: { width: number; past: boolean[]; todayDone: boolean }) {
+  const pts = NODES.map((n) => ({ x: n.x * width, y: n.y }));
+  // Starts just inside the left edge and ends under tomorrow's ring.
+  const line = smoothPath([{ x: 3, y: 55 }, ...pts]);
+  const today = pts[3];
+  const next = pts[4];
+  return (
+    <Svg width={width} height={ROAD_H}>
+      <Path d={line} stroke="#fff" strokeWidth={5} strokeLinecap="round" fill="none" opacity={0.9} />
+      {past.slice(-3).map((done, i) => {
+        const p = pts[i];
+        return done ? (
+          <G key={i}>
+            <Circle cx={p.x} cy={p.y} r={9} fill={look.navy} />
+            <Path
+              d={`M${p.x - 4} ${p.y + 0.3} l2.8 2.8 l5.2 -5.6`}
+              stroke="#fff"
+              strokeWidth={1.9}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </G>
+        ) : (
+          <Circle key={i} cx={p.x} cy={p.y} r={5} fill={MISSED} />
+        );
+      })}
+      <Circle cx={today.x} cy={today.y} r={21} fill="#fff" opacity={0.75} />
+      <Circle cx={today.x} cy={today.y} r={16} fill={look.sun} />
+      {todayDone ? (
+        <Path
+          d={`M${today.x - 6} ${today.y + 0.5} l4 4 l8 -8.5`}
+          stroke={look.navy}
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      ) : (
+        <Path
+          d={`M${today.x - 3.5} ${today.y - 6} L${today.x + 6.5} ${today.y} L${today.x - 3.5} ${today.y + 6} Z`}
+          fill={look.navy}
+          stroke={look.navy}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+      )}
+      <Circle cx={next.x} cy={next.y} r={6.5} fill={look.lavender} stroke="#fff" strokeWidth={2.5} />
+    </Svg>
   );
 }
 
@@ -231,22 +330,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: {
-    fontFamily: MANROPE.bold,
+    fontFamily: MANROPE.medium,
     fontSize: 11,
     lineHeight: 14,
     color: '#fff',
   },
   projectName: {
     marginTop: 10,
-    fontFamily: CABINET_XB,
-    fontSize: 25,
-    lineHeight: 26,
-    letterSpacing: -0.7,
+    fontFamily: MANROPE.medium,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.3,
     color: '#fff',
   },
   context: {
     marginTop: 4,
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.regular,
     fontSize: 12,
     lineHeight: 16,
     color: WHITE_80,
@@ -281,7 +380,7 @@ const styles = StyleSheet.create({
   },
   ringLabel: {
     position: 'absolute',
-    fontFamily: CABINET_XB,
+    fontFamily: MANROPE.semiBold,
     fontSize: 14,
     lineHeight: 17,
     color: '#fff',
@@ -291,7 +390,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   toGo: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 14,
     lineHeight: 19,
     color: '#fff',
@@ -314,15 +413,26 @@ const styles = StyleSheet.create({
   },
   studyTitle: {
     fontFamily: MANROPE.semiBold,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 21,
     color: colors.ink,
   },
-  studyCaption: {
-    fontFamily: MANROPE.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    color: look.lavenderInk,
+  streak: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  streakText: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: look.navy,
+  },
+  streakZero: {
+    color: look.soft,
+  },
+  road: {
+    height: ROAD_H,
   },
   chat: {
     height: 116,
@@ -354,14 +464,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconTileWhite: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   badge: {
     minWidth: 22,
     height: 22,
@@ -372,13 +474,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    fontFamily: MANROPE.bold,
+    fontFamily: MANROPE.medium,
     fontSize: 11,
     lineHeight: 14,
     color: '#fff',
   },
   tileLine: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.ink,

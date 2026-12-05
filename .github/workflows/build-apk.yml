@@ -2,7 +2,10 @@ name: Build Android APK
 
 on:
   push:
-    branches: [master]
+    # test-apk: phone test builds of unfinished work. They are published as
+    # pre-releases, which GitHub's /releases/latest (what the in-app update
+    # check reads) never returns, so real users are never offered them.
+    branches: [master, test-apk]
   workflow_dispatch: {}
 
 # One build at a time: a newer push cancels the build still running for an
@@ -11,7 +14,8 @@ on:
 # newer one, so the download link and the in-app update both served the
 # older APK.
 concurrency:
-  group: build-apk
+  # Per branch, so a test build can never cancel a master build.
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -134,8 +138,10 @@ jobs:
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }}
+          tag_name: ${{ github.ref == 'refs/heads/master' && 'build' || 'test-build' }}-${{ github.run_number }}
+          name: ${{ github.ref == 'refs/heads/master' && 'Build' || 'Test build' }} ${{ github.run_number }}
+          prerelease: ${{ github.ref != 'refs/heads/master' }}
+          make_latest: ${{ github.ref == 'refs/heads/master' && 'true' || 'false' }}
           # Tag the commit this APK was built from, not whatever master is
           # by the time the build finishes.
           target_commitish: ${{ github.sha }}

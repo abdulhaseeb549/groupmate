@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fromText: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 18,
     color: colors.muted,
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   },
   mark: {
     backgroundColor: look.sun,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: look.navy,
   },
   cards: {
@@ -340,13 +340,13 @@ const styles = StyleSheet.create({
     backgroundColor: look.lavender,
   },
   dateDay: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 9.5,
     lineHeight: 11,
     letterSpacing: 0.3,
   },
   dateNum: {
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 18,
     marginTop: 2,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   cardTitle: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   linkText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14.5,
     lineHeight: 20,
     color: colors.purple,

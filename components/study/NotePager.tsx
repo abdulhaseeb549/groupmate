@@ -384,9 +384,9 @@ const styles = StyleSheet.create({
   },
   headingFull: {
     fontFamily: type.pageTitle.fontFamily,
-    fontSize: 32,
-    lineHeight: 35,
-    letterSpacing: -0.9,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: '#FFFFFF',
   },
   hair: {
@@ -491,9 +491,9 @@ const styles = StyleSheet.create({
   },
   butterNum: {
     fontFamily: font.display,
-    fontSize: 44,
-    lineHeight: 46,
-    letterSpacing: -1.5,
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -0.6,
     color: '#E0A400',
   },
   butterChip: {
@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
   },
   butterChipText: {
     flexShrink: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: look.butterInk,
@@ -516,9 +516,9 @@ const styles = StyleSheet.create({
   butterHeading: {
     marginTop: 14,
     fontFamily: font.display,
-    fontSize: 30,
-    lineHeight: 33,
-    letterSpacing: -0.8,
+    fontSize: 24,
+    lineHeight: 28,
+    letterSpacing: -0.5,
     color: '#3A2C00',
   },
   butterPoints: {

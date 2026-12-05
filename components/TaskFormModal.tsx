@@ -337,9 +337,9 @@ const styles = StyleSheet.create({
   h1: {
     flex: 1,
     fontFamily: font.display,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.7,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
     color: colors.ink,
   },
   // .e-f
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   pickLabelOn: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: colors.ink,
   },
   smallFields: {
@@ -424,13 +424,13 @@ const styles = StyleSheet.create({
     boxShadow: `0 0 0 2px ${colors.purple}`,
   },
   sfLabel: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 11.5,
     lineHeight: 15,
     color: look.soft,
   },
   sfValue: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15.5,
     lineHeight: 20,
     color: colors.ink,
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     flexShrink: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.muted,

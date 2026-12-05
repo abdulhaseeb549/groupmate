@@ -72,9 +72,9 @@ const styles = StyleSheet.create({
     boxShadow: '0 8px 16px rgba(30,34,87,0.22)',
   },
   pressed: { transform: [{ scale: 0.97 }] },
-  big: { fontFamily: font.display, fontSize: 22, lineHeight: 24 },
+  big: { fontFamily: font.medium, fontSize: 18, lineHeight: 22 },
   flask: { height: 24, justifyContent: 'center' },
-  small: { fontFamily: font.semiBold, fontSize: 12, lineHeight: 16 },
+  small: { fontFamily: font.medium, fontSize: 12, lineHeight: 16 },
   tick: {
     position: 'absolute',
     top: 6,

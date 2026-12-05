@@ -18,6 +18,8 @@ export type WrittenQuestion = {
   modelAnswer: string;
   /** Practicals: a likely viva question and a short model reply. */
   viva?: { question: string; answer: string };
+  /** Pack questions (study-pack `written`): the page in the student's own book. */
+  source?: { bookId?: string | null; page?: number | null; label?: string | null } | null;
 };
 
 export type WrittenQuiz = { title: string; questions: WrittenQuestion[] };

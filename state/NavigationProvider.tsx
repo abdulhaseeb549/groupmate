@@ -1,6 +1,9 @@
 import { createContext, ReactNode, useContext, useState } from 'react';
 import { NavTab } from '../components/BottomNav';
 import { Conversation } from './messages';
+import type { AgentRoute } from './agentRoutes';
+import type { PackRoute } from './packRoutes';
+import type { CalendarPage } from './calendar';
 
 type NavigationState = {
   activeTab: NavTab;
@@ -36,6 +39,21 @@ type NavigationState = {
   addDeadlineOpen: boolean;
   openAddDeadline: () => void;
   closeAddDeadline: () => void;
+  /** The study agent's screens (state/agentRoutes.ts), drawn over the tabs; the last one is on top. */
+  agentRoutes: AgentRoute[];
+  openAgent: (route: AgentRoute) => void;
+  /** Swaps the top agent screen for another (Add an exam → its plan). */
+  replaceAgent: (route: AgentRoute) => void;
+  /** Closes the top agent screen, or every one with `all`. */
+  closeAgent: (all?: boolean) => void;
+  /** Books, syllabus, "what I learned" and today's pack (state/packRoutes.ts), drawn over the tabs. */
+  packRoute: PackRoute | null;
+  openPack: (route: PackRoute) => void;
+  closePack: () => void;
+  /** Calendar, timetable photo and attendance (screens/CalendarScreen.tsx), drawn over the tabs; null = closed. */
+  calendarPage: CalendarPage | null;
+  openCalendar: (page?: CalendarPage) => void;
+  closeCalendar: () => void;
 };
 
 const NavigationContext = createContext<NavigationState | null>(null);
@@ -56,6 +74,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const [studySetupRequested, setStudySetupRequested] = useState(false);
   const [requestedConversation, setRequestedConversation] = useState<Conversation | null>(null);
   const [addDeadlineOpen, setAddDeadlineOpen] = useState(false);
+  const [agentRoutes, setAgentRoutes] = useState<AgentRoute[]>([]);
+  const [packRoute, setPackRoute] = useState<PackRoute | null>(null);
+  const [calendarPage, setCalendarPage] = useState<CalendarPage | null>(null);
 
   function goToNewQuiz() {
     setActiveTab('study');
@@ -97,6 +118,16 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         addDeadlineOpen,
         openAddDeadline: () => setAddDeadlineOpen(true),
         closeAddDeadline: () => setAddDeadlineOpen(false),
+        agentRoutes,
+        openAgent: (route: AgentRoute) => setAgentRoutes((r) => [...r, route]),
+        replaceAgent: (route: AgentRoute) => setAgentRoutes((r) => [...r.slice(0, -1), route]),
+        closeAgent: (all?: boolean) => setAgentRoutes((r) => (all ? [] : r.slice(0, -1))),
+        packRoute,
+        openPack: (route: PackRoute) => setPackRoute(route),
+        closePack: () => setPackRoute(null),
+        calendarPage,
+        openCalendar: (page: CalendarPage = 'day') => setCalendarPage(page),
+        closeCalendar: () => setCalendarPage(null),
       }}
     >
       {children}

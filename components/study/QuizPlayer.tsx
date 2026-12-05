@@ -7,12 +7,19 @@ import { useReduceMotion } from '../home/homeMotion';
 import { ExtractedQuestion, ExtractedQuiz, formatDuration } from '../../state/studyQuiz';
 import { colors } from '../../theme';
 import { QuestionFigure } from './QuestionFigure';
-import { CircleButton, Flame, font, Glyph, PrimaryButton, ProgressLine, TimerChip } from './ui';
+import { BottomBar, CircleButton, Flame, font, Glyph, PrimaryButton, ProgressLine, TimerChip } from './ui';
+import { choiceLabel, QuestionChips, QuestionDetailBlock, questionStem, SlipCard, slipFor } from './QuestionParts';
+import { look } from '../../theme';
 
 /**
  * The MCQ question, in the new look of FWritten: close, the pink progress
  * line with "3 / 10", the clock and the streak. Tapping an answer checks it
  * at once; the choices sit in the thumb zone (`.b-opt`).
+ *
+ * Study-agent questions (board BQuestion) add a level chip, the source page,
+ * the statements / lists / passage of their kind, and "Your slip" after a
+ * wrong answer. `variant="pack"` is BQuestion itself: no clock or streak, a
+ * periwinkle line, the choices under the question and Next at the bottom.
  */
 
 const KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -24,14 +31,18 @@ type Props = {
   quiz: ExtractedQuiz;
   index: number;
   selected: number | null;
-  streak: number;
+  streak?: number;
   onAnswer: (choiceIndex: number) => void;
   onNext: () => void;
   onExit: () => void;
-  moreComing: boolean;
-  expectedTotal: number;
-  timeLeftMs: number;
-  clockPaused: boolean;
+  moreComing?: boolean;
+  expectedTotal?: number;
+  timeLeftMs?: number;
+  clockPaused?: boolean;
+  /** 'timed' (Study quizzes, the default) or 'pack' (BQuestion: no clock). */
+  variant?: 'timed' | 'pack';
+  /** Why the chosen wrong option was tempting, from record_answer. Falls back to the question's own slips. */
+  slip?: string | null;
 };
 
 export function QuizPlayer({
@@ -40,15 +51,18 @@ export function QuizPlayer({
   quiz,
   index,
   selected,
-  streak,
+  streak = 0,
   onAnswer,
   onNext,
   onExit,
-  moreComing,
-  expectedTotal,
-  timeLeftMs,
-  clockPaused,
+  moreComing = false,
+  expectedTotal = 0,
+  timeLeftMs = 0,
+  clockPaused = false,
+  variant = 'timed',
+  slip: slipFromServer,
 }: Props) {
+  const pack = variant === 'pack';
   const reduce = useReduceMotion();
   const question: ExtractedQuestion = quiz.questions[index];
   // While parts are still writing, count against what was asked for.
@@ -58,6 +72,7 @@ export function QuizPlayer({
   const waiting = moreComing && index + 1 >= quiz.questions.length;
   const isLast = !moreComing && index + 1 >= total;
   const secs = Math.ceil(timeLeftMs / 1000);
+  const slip = answered && !isCorrect ? slipFor(question, selected, slipFromServer) : null;
 
   // The question block slides in fresh for every question.
   const enter = useRef(new Animated.Value(0)).current;
@@ -91,45 +106,67 @@ export function QuizPlayer({
           progress={(index + (answered ? 1 : 0)) / Math.max(1, total)}
           label={`${index + 1} / ${total}`}
           accessibilityLabel={`Question ${index + 1} of ${total}`}
+          color={pack ? look.periwinkle : undefined}
         />
-        <TimerChip
-          seconds={secs}
-          accessibilityLabel={`${formatDuration(secs * 1000)} left${clockPaused ? ', paused while questions are written' : ''}`}
-        />
-        <StreakChip streak={streak} />
+        {pack ? null : (
+          <>
+            <TimerChip
+              seconds={secs}
+              accessibilityLabel={`${formatDuration(secs * 1000)} left${clockPaused ? ', paused while questions are written' : ''}`}
+            />
+            <StreakChip streak={streak} />
+          </>
+        )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.body, pack && { paddingTop: 18, paddingBottom: 120 + bottomInset }]}
+        showsVerticalScrollIndicator={false}
+      >
         <Animated.View {...enterLayer} style={[styles.block, enterStyle]}>
+          <QuestionChips question={question} />
           {question.image ? <QuestionFigure key={`fig-${index}`} image={question.image} /> : null}
-          <Text style={styles.prompt} accessibilityRole="header">
-            {question.prompt}
+          <QuestionDetailBlock question={question} />
+          <Text style={[styles.prompt, pack && styles.promptPack]} accessibilityRole="header">
+            {questionStem(question)}
           </Text>
-          {answered ? <Explanation correct={isCorrect} text={question.explanation} /> : null}
+          {pack ? (
+            <View style={styles.choicesInline} accessibilityRole="radiogroup" accessibilityLabel="Answers">
+              {question.choices.map((choice, i) => renderOption(choice, i))}
+            </View>
+          ) : null}
+          {answered ? (
+            slip ? (
+              <FadeIn>
+                <SlipCard slip={slip} explanation={question.explanation} />
+              </FadeIn>
+            ) : (
+              <Explanation correct={isCorrect} text={question.explanation} />
+            )
+          ) : null}
         </Animated.View>
       </ScrollView>
 
-      {/* Choices sit in the thumb zone; one tap answers. */}
+      {pack ? (
+        answered ? (
+          <BottomBar bottomInset={bottomInset}>
+            <PrimaryButton
+              label={isLast ? 'See how you did' : 'Next'}
+              onPress={onNext}
+              trailing={<Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
+              style={styles.flex}
+            />
+          </BottomBar>
+        ) : null
+      ) : (
+      /* Choices sit in the thumb zone; one tap answers. */
       <Animated.View
         {...enterLayer}
         style={[styles.choices, { paddingBottom: bottomInset + 26 }, enterStyle]}
         accessibilityRole="radiogroup"
         accessibilityLabel="Answers"
       >
-        {question.choices.map((choice, i) => {
-          const isRight = i === question.correctIndex;
-          const state: OptionState = !answered ? 'idle' : isRight ? 'right' : selected === i ? 'wrong' : 'dim';
-          return (
-            <OptionRow
-              key={`${index}-${i}`}
-              letter={KEYS[i] ?? String(i + 1)}
-              label={choice}
-              state={state}
-              disabled={answered}
-              onPress={() => onAnswer(i)}
-            />
-          );
-        })}
+        {question.choices.map((choice, i) => renderOption(choice, i))}
         {answered ? (
           <FadeIn>
             <PrimaryButton
@@ -143,8 +180,25 @@ export function QuizPlayer({
           </FadeIn>
         ) : null}
       </Animated.View>
+      )}
     </View>
   );
+
+  function renderOption(choice: string, i: number) {
+    const isRight = i === question.correctIndex;
+    const state: OptionState = !answered ? 'idle' : isRight ? 'right' : selected === i ? 'wrong' : 'dim';
+    return (
+      <OptionRow
+        key={`${index}-${i}`}
+        letter={KEYS[i] ?? String(i + 1)}
+        label={choiceLabel(question, choice)}
+        state={state}
+        mine={pack && state === 'wrong'}
+        disabled={answered}
+        onPress={() => onAnswer(i)}
+      />
+    );
+  }
 }
 
 function StreakChip({ streak }: { streak: number }) {
@@ -192,12 +246,15 @@ function OptionRow({
   letter,
   label,
   state,
+  mine,
   disabled,
   onPress,
 }: {
   letter: string;
   label: string;
   state: OptionState;
+  /** BQuestion's "Yours" on the wrong pick. */
+  mine?: boolean;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -258,6 +315,7 @@ function OptionRow({
           )}
         </View>
         <Text style={[styles.optText, { color: tone.fg }]}>{label}</Text>
+        {mine ? <Text style={styles.yours}>Yours</Text> : null}
       </Pressable>
     </Animated.View>
   );
@@ -281,10 +339,10 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   prompt: {
-    fontFamily: font.semiBold,
-    fontSize: 22,
-    lineHeight: 30,
-    letterSpacing: -0.3,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 26,
+    letterSpacing: -0.2,
     color: colors.ink,
   },
   explain: {
@@ -312,6 +370,21 @@ const styles = StyleSheet.create({
   choices: {
     paddingHorizontal: 20,
     gap: 10,
+  },
+  promptPack: {
+    fontSize: 18,
+    lineHeight: 25,
+    letterSpacing: -0.2,
+  },
+  choicesInline: {
+    gap: 10,
+    marginTop: 4,
+  },
+  yours: {
+    fontFamily: font.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.redText,
   },
   opt: {
     minHeight: 58,
@@ -341,7 +414,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   keyText: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
   },
@@ -370,7 +443,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(21,21,26,0.05)',
   },
   streakText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],

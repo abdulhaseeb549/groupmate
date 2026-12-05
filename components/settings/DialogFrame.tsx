@@ -114,9 +114,9 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: font.display,
-    fontSize: 24,
-    lineHeight: 27,
-    letterSpacing: -0.5,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.4,
     color: colors.ink,
   },
   message: {

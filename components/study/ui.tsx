@@ -26,8 +26,7 @@ export const font = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
-  display: 'CabinetGrotesk-Extrabold',
+  display: 'CabinetGrotesk-Bold',
   displayBold: 'CabinetGrotesk-Bold',
 } as const;
 
@@ -356,11 +355,14 @@ export function ProgressLine({
   progress,
   label,
   accessibilityLabel,
+  color,
 }: {
   /** 0..1 */
   progress: number;
   label: string;
   accessibilityLabel: string;
+  /** The fill; pink by default (BQuestion uses periwinkle). */
+  color?: string;
 }) {
   const reduce = useReduceMotion();
   const width = useRef(new Animated.Value(progress)).current;
@@ -380,7 +382,11 @@ export function ProgressLine({
     <View style={ui.progRow}>
       <View style={ui.progTrack} accessible accessibilityRole="progressbar" accessibilityLabel={accessibilityLabel}>
         <Animated.View
-          style={[ui.progFill, { width: width.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}
+          style={[
+            ui.progFill,
+            color ? { backgroundColor: color } : null,
+            { width: width.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
+          ]}
         />
       </View>
       <Text style={ui.progLabel}>{label}</Text>
@@ -579,7 +585,7 @@ const ui = StyleSheet.create({
     opacity: 0.45,
   },
   softLabel: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.purple,
@@ -608,7 +614,7 @@ const ui = StyleSheet.create({
     minHeight: 17,
   },
   labText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -632,7 +638,7 @@ const ui = StyleSheet.create({
     boxShadow: '0 4px 10px rgba(28,22,51,0.1)',
   },
   segText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 19,
     color: colors.muted,
@@ -648,7 +654,7 @@ const ui = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -684,7 +690,7 @@ const ui = StyleSheet.create({
     backgroundColor: tint.pink,
   },
   progLabel: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -702,7 +708,7 @@ const ui = StyleSheet.create({
     boxShadow: '0 0 0 0.5px rgba(17,17,17,0.1)',
   },
   timerText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],

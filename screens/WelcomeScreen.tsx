@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14.5,
     lineHeight: 20,
   },
@@ -226,12 +226,12 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingHorizontal: 24,
   },
-  // .e-h: Cabinet Grotesk 800, 38/40, -1.3.
+  // Page title: Cabinet Grotesk Bold 26/30 (owner's size rule, 5 Dec).
   title: {
     fontFamily: font.display,
-    fontSize: 38,
-    lineHeight: 40,
-    letterSpacing: -1.3,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   // .a-sub at 15.5/21, 10 under the headline.

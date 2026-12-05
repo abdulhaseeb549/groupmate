@@ -9,7 +9,12 @@ import { ActivitySheet } from '../components/ActivitySheet';
 import { TaskDetailModal } from '../components/TaskDetailModal';
 import { HomeHeaderB } from '../components/home/HomeHeaderB';
 import { UpNextBar } from '../components/home/UpNextBar';
-import { ChatTileB, ProjectTileB, StudyTileB } from '../components/home/BentoB';
+import { AgentCard } from '../components/home/AgentCard';
+import { NextClassBar, nextClass, useTodayClasses } from '../components/home/NextClassBar';
+import { PackCard } from '../components/pack/PackCard';
+import { SnapCard } from '../components/calendar/AddSheet';
+import { fetchSubjects } from '../state/calendar';
+import { ChatTileB, ProjectTileB, StudyPathTileB } from '../components/home/BentoB';
 import { DayListB } from '../components/home/DayListB';
 import { Rise } from '../components/home/homeMotion';
 import { buildWeekPlan, DayEntry, dayTone, WEEKDAY, whenLabel } from '../components/home/dayPlan';
@@ -22,8 +27,9 @@ import { conversationKey } from '../state/messages';
 import { useNavigation } from '../state/NavigationProvider';
 import { useProject } from '../state/ProjectRepository';
 import { daysUntil, fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
-import { fetchQuizzes } from '../state/studyQuiz';
+import { useStudyPath } from '../state/studyStreak';
 import { buildDueSoon } from '../state/today';
+import { useAgentNotice } from '../state/studyAgent';
 import { colors, look } from '../theme';
 import { formatShortDate, formatTime } from '../utils/dates';
 
@@ -39,18 +45,36 @@ type Props = {
  * Home B (boards RHomeB / RHomeBLong): a periwinkle header with the week's
  * headline and a day picker, then a sheet with Up next, the bento (project,
  * Study, Team chat) and the picked day's list. Everything on it is the
- * app's real data; the boards' streak, XP and agent parts are left out
- * until the app can back them.
+ * app's real data: the Study path's streak and days come from the owner's
+ * own finished packs; the boards' XP is left out until the app can back it.
  */
 export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
   const { project, tasks, projectState, members, membersById, schedule, setTaskStatus, onlineUserIds } = useProject();
   const { session, profile } = useAuth();
   const { hasUnread, summaries, isUnread } = useChatUnread();
-  const { goToChat, openSettings, openAddDeadline, setActiveTab } = useNavigation();
+  const { goToChat, openSettings, openAddDeadline, setActiveTab, openAgent, openCalendar, calendarPage, openPack, packRoute } =
+    useNavigation();
   const { deadlines, setDone } = useDeadlines();
-  const [quizCount, setQuizCount] = useState(0);
   const currentUserId = session?.user.id;
+  // The agent (board AHome): the quiet re-plan on app open leaves its card
+  // here; today's classes give the headline and the Next class bar.
+  const [agentNotice, setAgentNotice] = useAgentNotice(!!currentUserId);
+  const { classes, now } = useTodayClasses(!!currentUserId);
+  const next = nextClass(classes, now);
+  // No subjects = no timetable yet: Home offers the timetable photo in the
+  // pack card's place (RCalAdd's "Snap your timetable" card).
+  const [noTimetable, setNoTimetable] = useState(false);
+  useEffect(() => {
+    if (!currentUserId || calendarPage !== null) return;
+    let alive = true;
+    fetchSubjects()
+      .then((rows) => alive && setNoTimetable(rows.length === 0))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [currentUserId, calendarPage]);
   const [activityOpen, setActivityOpen] = useState(false);
   // Null until the stored stamp has loaded — before that nothing can be
   // called unseen, or the dot would flash on every cold start.
@@ -96,18 +120,9 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     }
   }
 
-  useEffect(() => {
-    if (!currentUserId) return;
-    let cancelled = false;
-    fetchQuizzes(currentUserId)
-      .then((rows) => {
-        if (!cancelled) setQuizCount(rows.length);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUserId]);
+  // Study path: read again whenever the pack screens close, like PackCard.
+  const studyPath = useStudyPath(!!currentUserId && packRoute === null, packRoute === null);
+  const todayPack = studyPath?.todayPack ?? null;
 
   const myTasks = useMemo(() => tasks.filter((t) => t.assigneeId === currentUserId), [tasks, currentUserId]);
   const myOpenTasks = useMemo(
@@ -146,11 +161,26 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const tones = week.map((d) => dayTone(plan[ymd(d)] ?? []));
   const restOfWeekOpen = week.slice(todayIndex).some((d) => (plan[ymd(d)] ?? []).some((e) => !e.done));
 
-  const headline = byTomorrow > 0 ? `${byTomorrow} ${byTomorrow === 1 ? 'thing' : 'things'} due` : 'Nothing due';
-  const headlineTail = byTomorrow > 0 || restOfWeekOpen ? 'by tomorrow' : 'this week';
+  // With classes today (AHome): "3 classes, / 2 due today". Else Home B's line.
+  const dueToday = dueItems.filter((i) => i.days <= 0).length;
+  const headline =
+    classes.length > 0
+      ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'},`
+      : byTomorrow > 0
+        ? `${byTomorrow} ${byTomorrow === 1 ? 'thing' : 'things'} due`
+        : 'Nothing due';
+  const headlineTail =
+    classes.length > 0
+      ? dueToday > 0
+        ? `${dueToday} due today`
+        : 'nothing due'
+      : byTomorrow > 0 || restOfWeekOpen
+        ? 'by tomorrow'
+        : 'this week';
 
-  // ---- Up next: the item Home treats as most urgent.
-  const upNext = dueItems[0] ?? null;
+  // ---- Up next: the item Home treats as most urgent. A class still to come
+  // today takes the yellow bar instead; the item then stays in the day list.
+  const upNext = next ? null : (dueItems[0] ?? null);
   const upNextTask = upNext?.source === 'task' ? tasks.find((t) => t.id === upNext.id) : undefined;
   const upNextDeadline = upNext?.source === 'deadline' ? deadlines.find((d) => d.id === upNext.id) : undefined;
   const upNextSub = upNextTask
@@ -236,6 +266,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             hasUnseen={hasUnseen}
             onAvatar={openSettings}
             onBell={openActivity}
+            onAsk={() => openAgent({ name: 'ask' })}
+            onWeek={() => openCalendar('day')}
             headline={headline}
             headlineTail={headlineTail}
             week={week}
@@ -249,7 +281,11 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
           />
 
           <View style={[styles.sheet, { paddingBottom: 140 + insets.bottom }]}>
-            {upNext ? (
+            {next ? (
+              <Rise>
+                <NextClassBar item={next} now={now} onOpen={() => openCalendar('day')} />
+              </Rise>
+            ) : upNext ? (
               <Rise>
                 <UpNextBar
                   title={upNext.title}
@@ -262,8 +298,31 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
               </Rise>
             ) : null}
 
+            {agentNotice ? (
+              <Rise delay={30}>
+                <AgentCard
+                  first={!next && !upNext}
+                  change={agentNotice}
+                  onGone={() => setAgentNotice(null)}
+                  onOpen={(c) => openAgent({ name: 'change', change: c })}
+                />
+              </Rise>
+            ) : null}
+
+            {/* Today's pack (BPack), or the timetable photo before there is a timetable. */}
+            <Rise delay={45}>
+              {noTimetable ? (
+                <SnapCard
+                  onPress={() => openCalendar('timetable')}
+                  style={next || upNext || agentNotice ? styles.cardAfter : undefined}
+                />
+              ) : (
+                <PackCard style={next || upNext || agentNotice ? styles.cardAfter : undefined} />
+              )}
+            </Rise>
+
             <Rise delay={60}>
-              <View style={[styles.bento, upNext ? styles.bentoAfterBar : null]}>
+              <View style={[styles.bento, styles.bentoAfterCard]}>
                 <ProjectTileB
                   name={project.name}
                   context={[project.course, project.team].filter(Boolean).join(' · ')}
@@ -277,10 +336,16 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
                   onOpen={() => onSelectTab('projects')}
                 />
                 <View style={styles.bentoColumn}>
-                  <StudyTileB
-                    line={quizCount > 0 ? `${quizCount} ${quizCount === 1 ? 'quiz' : 'quizzes'} to review` : 'Make a quiz'}
-                    caption={quizCount > 0 ? '5-min review' : 'From your notes'}
-                    onOpen={() => setActiveTab('study')}
+                  <StudyPathTileB
+                    streak={studyPath ? studyPath.streak : null}
+                    past={studyPath ? studyPath.past.map((d) => d.done) : [false, false, false]}
+                    todayDone={studyPath?.todayDone ?? false}
+                    hasPack={!!todayPack}
+                    onOpen={() =>
+                      todayPack
+                        ? openPack({ name: 'pack', packId: todayPack.id, step: todayPack.done ? 'done' : undefined })
+                        : setActiveTab('study')
+                    }
                   />
                   <ChatTileB unread={unreadThreads} line={chatLine} caption={chatCaption} onOpen={() => goToChat()} />
                 </View>
@@ -361,9 +426,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  bentoAfterBar: {
-    marginTop: 16,
+  // AHome: the bento sits 12 under the agent card (and the pack card).
+  bentoAfterCard: {
+    marginTop: 12,
   },
+  cardAfter: {
+    marginTop: 12,
+  },
+
   bentoColumn: {
     flex: 1,
     gap: 12,

@@ -9,12 +9,11 @@ import { colors, gradients, look, type } from '../../theme';
  * slide, auth_top, b_signin, b_signup). Values are the mockup's own.
  */
 
-/** Manrope by weight, and Cabinet Grotesk 800 for headlines. Manrope 800 isn't bundled; 700 stands in. */
+/** Manrope by weight (400-600; 700 reads too heavy), and Cabinet Grotesk 800 for headlines. */
 export const font = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
   display: type.hero.fontFamily,
 } as const;
 
@@ -238,7 +237,7 @@ export function MiniRing({
         />
       </Svg>
       <View style={[StyleSheet.absoluteFill, pill.center]}>
-        <Text style={{ fontFamily: font.display, fontSize: labelSize, lineHeight: labelSize + 2, color: labelColor }}>
+        <Text style={{ fontFamily: font.semiBold, fontSize: labelSize, lineHeight: labelSize + 2, color: labelColor }}>
           {pct}%
         </Text>
       </View>

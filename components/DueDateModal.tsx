@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     flex: 1.4,
   },
   label: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: colors.muted,

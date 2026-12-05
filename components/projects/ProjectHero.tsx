@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   context: {
-    fontFamily: font.semiBold,
+    fontFamily: font.regular,
     fontSize: 12.5,
     lineHeight: 17,
     color: colors.muted,
@@ -254,9 +254,9 @@ const styles = StyleSheet.create({
   title: {
     flexShrink: 1,
     fontFamily: font.display,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.7,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   // .n-hero
@@ -310,15 +310,15 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   healthText: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
   },
   days: {
-    fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 28,
-    letterSpacing: -0.6,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.2,
     color: '#fff',
   },
   faceRow: {
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   },
   dueText: {
     flexShrink: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12.5,
     lineHeight: 17,
     color: 'rgba(255,255,255,0.85)',
@@ -360,13 +360,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   statNum: {
-    fontFamily: font.display,
-    fontSize: 30,
-    lineHeight: 32,
-    letterSpacing: -0.6,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: -0.2,
   },
   statOf: {
-    fontSize: 17,
+    fontSize: 13,
     opacity: 0.6,
   },
   statLabel: {

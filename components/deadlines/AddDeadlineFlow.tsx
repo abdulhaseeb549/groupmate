@@ -374,13 +374,13 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   tileTitle: {
-    fontFamily: font.display,
-    fontSize: 19,
-    lineHeight: 23,
-    letterSpacing: -0.3,
+    fontFamily: font.semiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.1,
   },
   tileSub: {
-    fontFamily: font.semiBold,
+    fontFamily: font.regular,
     fontSize: 12.5,
     lineHeight: 17,
     opacity: 0.75,
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   tipEyebrow: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0.4,
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tipChipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     color: '#FFFFFF',

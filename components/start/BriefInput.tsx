@@ -359,9 +359,9 @@ const styles = StyleSheet.create({
   // .e-h at 40/42.
   h1: {
     fontFamily: font.display,
-    fontSize: 40,
-    lineHeight: 42,
-    letterSpacing: -1.3,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: '#FFFFFF',
   },
   body: {
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileLabel: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,

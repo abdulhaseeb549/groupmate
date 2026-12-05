@@ -1,0 +1,359 @@
+import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import { supabase } from '../lib/supabase';
+import { deviceTimezone } from './deadlines';
+import { requestAlarmReschedule } from './studyAlarm';
+
+/**
+ * The study agent (docs/STUDY_AGENT_API.md, section 5.4): exam plans, the
+ * quiet re-plan on app open, and the ask box. The agent never changes
+ * anything by itself except `replan`; every change is an `agent_changes`
+ * row the student can Apply, Undo or dismiss.
+ */
+
+// ---------------------------------------------------------------------------
+// Shapes (as the study-agent function returns them)
+// ---------------------------------------------------------------------------
+
+export type ChangeStatus = 'proposed' | 'applied' | 'undone' | 'dismissed';
+
+export type PlanDayKind = 'unit' | 'rest' | 'mock' | 'review' | 'exam';
+
+export type ExamPlanPreview = {
+  kind: 'exam_plan';
+  examId: string;
+  title: string;
+  examOn: string;
+  examTime: string | null;
+  daysLeft: number;
+  sessions: number;
+  minutesPerDay: number;
+  mockTests: number;
+  restDays: number;
+  unscheduled: number;
+  busyDays: number;
+  units: { unitId: string | null; index: number; title: string; label: string }[];
+  byDay: { date: string; kind: PlanDayKind; unitIndex?: number }[];
+  thisWeek: { date: string; time: string; title: string; minutes: number; kind: string }[];
+};
+
+export type ReplanPreview = {
+  kind: 'replan';
+  moved: { id: string; title: string; from: string; to: string }[];
+  missed: { id: string; title: string }[];
+};
+
+export type ExamAddedPreview = {
+  kind: 'exam_added';
+  exam: { id: string; title: string; examOn: string; examTime: string | null; unitsLabel: string | null; subject: string | null };
+  sessions: number;
+  minutes: number;
+  firstDays: string[];
+  plan: ExamPlanPreview | { kind: 'exam_plan' };
+};
+
+export type DeadlineAddedPreview = {
+  kind: 'deadline_added';
+  deadline: { id: string; title: string; course: string | null; dueOn: string; dueTime: string | null };
+};
+
+export type SessionAddedPreview = {
+  kind: 'session_added';
+  session: { id: string; title: string; date: string; time: string; minutes: number };
+};
+
+export type MovedPreview = {
+  kind: 'moved';
+  sessions: {
+    id: string;
+    title: string;
+    from: { date: string; time: string };
+    to: { date: string; time: string } | null;
+    minutes: number;
+  }[];
+};
+
+export type AttendancePreview = {
+  kind: 'attendance';
+  subject: string;
+  date: string;
+  status: 'absent' | 'cancelled';
+  catchUp: { date?: string; time?: string; title?: string } | null;
+};
+
+export type ChangePreview =
+  | ExamPlanPreview
+  | ReplanPreview
+  | ExamAddedPreview
+  | DeadlineAddedPreview
+  | SessionAddedPreview
+  | MovedPreview
+  | AttendancePreview;
+
+export type AgentChange = {
+  id: string;
+  status: ChangeStatus;
+  summary: string;
+  reason: string | null;
+  preview: ChangePreview | null;
+  created_at?: string;
+  /** Set when the function tried to apply it and the apply failed. */
+  applyError?: string;
+};
+
+export type PlannedSession = {
+  id: string;
+  title: string;
+  kind: string;
+  planned_on: string;
+  starts_at: string;
+  minutes: number;
+};
+
+export type PlanResult = { change: AgentChange; sessions: PlannedSession[] };
+
+export type AskAnswer = { kind: string; title: string; lines: string[] };
+
+export type AskResult =
+  | { type: 'change'; intent: string; change: AgentChange }
+  | { type: 'answer'; intent: string; answer: AskAnswer }
+  | { type: 'reply'; intent: string; reply: string; suggestions: string[] };
+
+export type AgentError = { message: string; code: string };
+
+/** One row that moves: what a change card and the change sheet list. */
+export type MoveRow = {
+  id: string;
+  title: string;
+  from: { date: string; time: string };
+  to: { date: string; time: string } | null;
+};
+
+/** Replan and ask describe moves in two shapes; the cards read one. */
+export function moveRows(preview: ChangePreview | null): MoveRow[] {
+  if (!preview) return [];
+  if (preview.kind === 'replan') {
+    const split = (s: string) => {
+      const [date, time] = s.split(' ');
+      return { date, time: (time ?? '').slice(0, 5) };
+    };
+    return [
+      ...preview.moved.map((m) => ({ id: m.id, title: m.title, from: split(m.from), to: split(m.to) })),
+    ];
+  }
+  if (preview.kind === 'moved') {
+    return preview.sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      from: { date: s.from.date, time: (s.from.time ?? '').slice(0, 5) },
+      to: s.to ? { date: s.to.date, time: (s.to.time ?? '').slice(0, 5) } : null,
+    }));
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
+// Calls
+// ---------------------------------------------------------------------------
+
+const NETWORK = "Couldn't reach GroupMate. Try again.";
+export const STALE_MESSAGE = 'This changed since. Ask again.';
+
+/**
+ * The preview builds (DEV_PREVIEW) swap these in, the same way the
+ * deadlines flow does; nothing in a release build sets them.
+ */
+export const agentDevOverrides: {
+  invoke?: (body: Record<string, unknown>) => Promise<{ data: any; error: AgentError | null }>;
+  rpc?: (fn: 'apply' | 'undo' | 'dismiss', change: AgentChange) => Promise<{ change: AgentChange | null; error: AgentError | null }>;
+} = {};
+
+async function invokeAgent<T>(body: Record<string, unknown>): Promise<{ data: T | null; error: AgentError | null }> {
+  const full = { timezone: deviceTimezone(), ...body };
+  if (agentDevOverrides.invoke) return agentDevOverrides.invoke(full);
+  try {
+    const { data, error } = await supabase.functions.invoke<T & { error?: string; code?: string }>('study-agent', {
+      body: full,
+    });
+    if (error) {
+      // A cap is HTTP 429; its message for the student is in the body.
+      let message: string | undefined;
+      let code = 'server';
+      try {
+        const res = await (error as { context?: Response }).context?.json();
+        if (res && typeof res.error === 'string') message = res.error;
+        if (res && typeof res.code === 'string') code = res.code;
+      } catch {
+        // not JSON
+      }
+      return { data: null, error: { message: message ?? NETWORK, code } };
+    }
+    if (!data) return { data: null, error: { message: NETWORK, code: 'server' } };
+    if (typeof data.error === 'string') return { data: null, error: { message: data.error, code: data.code ?? 'server' } };
+    return { data, error: null };
+  } catch {
+    return { data: null, error: { message: NETWORK, code: 'server' } };
+  }
+}
+
+export async function planExam(examId: string): Promise<{ plan: PlanResult | null; error: AgentError | null }> {
+  const { data, error } = await invokeAgent<PlanResult>({ action: 'plan_exam', examId });
+  if (error || !data?.change) return { plan: null, error: error ?? { message: NETWORK, code: 'server' } };
+  return { plan: { change: data.change, sessions: data.sessions ?? [] }, error: null };
+}
+
+export async function askAgent(text: string): Promise<{ result: AskResult | null; error: AgentError | null }> {
+  const { data, error } = await invokeAgent<any>({ action: 'ask', text: text.slice(0, 300), autoApply: true });
+  if (error || !data) return { result: null, error: error ?? { message: NETWORK, code: 'server' } };
+  const intent = String(data.intent ?? '');
+  if (data.change) return { result: { type: 'change', intent, change: data.change as AgentChange }, error: null };
+  if (data.answer) return { result: { type: 'answer', intent, answer: data.answer as AskAnswer }, error: null };
+  return {
+    result: {
+      type: 'reply',
+      intent,
+      reply: typeof data.reply === 'string' ? data.reply : '',
+      suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+    },
+    error: null,
+  };
+}
+
+async function replanOnce(): Promise<AgentChange | null> {
+  const { data } = await invokeAgent<{ change: AgentChange | null }>({ action: 'replan', autoApply: true });
+  if (data?.change) requestAlarmReschedule();
+  return data?.change ?? null;
+}
+
+const RPC_NAME = { apply: 'apply_agent_change', undo: 'undo_agent_change', dismiss: 'dismiss_agent_change' } as const;
+
+/** The change log's SQL errors, in words for the student. */
+function rpcMessage(code: string | undefined, fallback: string): string {
+  if (code === 'GM409') return STALE_MESSAGE;
+  if (code === 'GM410') return 'Already done.';
+  if (code === 'GM404') return 'That change is gone.';
+  return fallback;
+}
+
+async function changeRpc(fn: 'apply' | 'undo' | 'dismiss', change: AgentChange): Promise<{ change: AgentChange | null; error: AgentError | null }> {
+  if (agentDevOverrides.rpc) return agentDevOverrides.rpc(fn, change);
+  try {
+    const { data, error } = await supabase.rpc(RPC_NAME[fn], { p_change_id: change.id });
+    if (error) {
+      return { change: null, error: { message: rpcMessage(error.code, NETWORK), code: error.code ?? 'server' } };
+    }
+    const status: ChangeStatus = fn === 'apply' ? 'applied' : fn === 'undo' ? 'undone' : 'dismissed';
+    // Applied or undone sessions move the study alarms.
+    if (fn !== 'dismiss') requestAlarmReschedule();
+    const row = (Array.isArray(data) ? data[0] : data) as Partial<AgentChange> | null;
+    return { change: { ...change, status: (row?.status as ChangeStatus) ?? status, applyError: undefined }, error: null };
+  } catch {
+    return { change: null, error: { message: NETWORK, code: 'server' } };
+  }
+}
+
+export const applyChange = (c: AgentChange) => changeRpc('apply', c);
+export const undoChange = (c: AgentChange) => changeRpc('undo', c);
+export const dismissChange = (c: AgentChange) => changeRpc('dismiss', c);
+
+// ---------------------------------------------------------------------------
+// The quiet re-plan on app open, and the card it leaves on Home
+// ---------------------------------------------------------------------------
+
+/** Re-plan again when the app comes back after this long. */
+const REPLAN_AFTER_MS = 15 * 60_000;
+
+let notice: AgentChange | null = null;
+let lastReplanAt = 0;
+let running = false;
+let appStateHooked = false;
+const listeners = new Set<(c: AgentChange | null) => void>();
+
+function setNotice(next: AgentChange | null) {
+  notice = next;
+  listeners.forEach((l) => l(next));
+}
+
+/** Runs `replan` at most once per REPLAN_AFTER_MS; nothing shows if nothing was missed or the call failed. */
+export async function replanQuietly(force = false): Promise<void> {
+  if (running) return;
+  if (!force && Date.now() - lastReplanAt < REPLAN_AFTER_MS) return;
+  running = true;
+  lastReplanAt = Date.now();
+  try {
+    const change = await replanOnce();
+    if (change && (change.status === 'applied' || change.status === 'proposed')) setNotice(change);
+  } finally {
+    running = false;
+  }
+}
+
+/** Takes the card off Home if it shows this change (it was undone elsewhere). */
+export function clearAgentNotice(changeId: string) {
+  if (notice?.id === changeId) setNotice(null);
+}
+
+/** Puts a change on Home's agent card (an ask or a plan the student just made). */
+export function showAgentNotice(change: AgentChange | null) {
+  setNotice(change);
+}
+
+/**
+ * Home's agent card: the newest change the agent made on its own. Calls
+ * `replan` when first used (app open) and again when the app returns to
+ * the foreground after a while.
+ */
+export function useAgentNotice(enabled: boolean): [AgentChange | null, (c: AgentChange | null) => void] {
+  const [current, setCurrent] = useState<AgentChange | null>(notice);
+  useEffect(() => {
+    listeners.add(setCurrent);
+    setCurrent(notice);
+    return () => {
+      listeners.delete(setCurrent);
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    void replanQuietly();
+    if (appStateHooked) return;
+    appStateHooked = true;
+    AppState.addEventListener('change', (s) => {
+      if (s === 'active') void replanQuietly();
+    });
+  }, [enabled]);
+  return [current, setNotice];
+}
+
+// ---------------------------------------------------------------------------
+// Words shared by the cards
+// ---------------------------------------------------------------------------
+
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function parseYmd(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+/** "8:00 PM" (the boards always show minutes). */
+export function clock12(hhmm: string, suffix = true): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const base = `${h12}:${String(m || 0).padStart(2, '0')}`;
+  return suffix ? `${base} ${h >= 12 ? 'PM' : 'AM'}` : base;
+}
+
+export function weekdayShort(ymdStr: string): string {
+  return WEEKDAY[parseYmd(ymdStr).getDay()];
+}
+
+export function monthShort(ymdStr: string): string {
+  return MONTH[parseYmd(ymdStr).getMonth()];
+}
+
+/** "Mon 7 Dec". */
+export function dayMonth(ymdStr: string): string {
+  const d = parseYmd(ymdStr);
+  return `${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
+}

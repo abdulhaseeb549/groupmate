@@ -12,6 +12,10 @@ import { font, Group, ListRow, Notice, SoftField, TopBar } from '../components/s
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
+import { booksApi } from '../state/books';
+import { aboutChip, loadAboutYou } from '../state/aboutYou';
+import { ClassScreen } from './ClassScreen';
+import { StudyTimeGroup } from '../components/focus/StudyTimeGroup';
 import { colors, look } from '../theme';
 import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -20,6 +24,7 @@ type SettingsView = 'list' | 'profile' | 'password';
 
 // Board NSettings: the Profile/Password icon stroke has no token.
 const ACCOUNT_INK = '#5A5FD6';
+const BOOKS_INK = '#2B5FB0';
 
 /**
  * Board NSettings. Reached by tapping the avatar on Home. A local `view`
@@ -27,16 +32,20 @@ const ACCOUNT_INK = '#5A5FD6';
  * every other multi-step flow in this app (Study, Chat) does the same.
  *
  * Drawn on the board but not here, because the app can't do them yet:
- * the class chip on the card ("CSE 3B · College"), Study time, Paused apps,
- * and Books and syllabus.
+ * Study time and Paused apps. The class chip on the card comes from the
+ * first-run About you (state/aboutYou.ts). Books and syllabus opens the
+ * books screen over this one; Class opens the class space (NClass).
  */
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const { closeSettings } = useNavigation();
+  const { closeSettings, packRoute } = useNavigation();
   const [view, setView] = useState<SettingsView>('list');
+  // Settings › Class opens the class space (board NClass) over this screen.
+  const [classOpen, setClassOpen] = useState(false);
 
   const back = () => (view === 'list' ? closeSettings() : setView('list'));
-  useHardwareBackHandler(back);
+  // The books screen (opened from here) handles back while it is open.
+  useHardwareBackHandler(back, packRoute === null && !classOpen);
 
   return (
     <KeyboardAvoider style={styles.screen}>
@@ -49,22 +58,54 @@ export function SettingsScreen() {
         <TopBar onBack={back} title={view === 'list' ? 'Settings' : view === 'profile' ? 'Profile' : 'Password'} />
 
         {view === 'list' ? (
-          <SettingsList onOpenProfile={() => setView('profile')} onOpenPassword={() => setView('password')} />
+          <SettingsList onOpenProfile={() => setView('profile')} onOpenPassword={() => setView('password')} onOpenClass={() => setClassOpen(true)} />
         ) : view === 'profile' ? (
           <ProfileView />
         ) : (
           <ChangePasswordView />
         )}
       </ScrollView>
+      {classOpen ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ClassScreen onClose={() => setClassOpen(false)} />
+        </View>
+      ) : null}
     </KeyboardAvoider>
   );
 }
 
-function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => void; onOpenPassword: () => void }) {
+function SettingsList({
+  onOpenProfile,
+  onOpenPassword,
+  onOpenClass,
+}: {
+  onOpenProfile: () => void;
+  onOpenPassword: () => void;
+  onOpenClass: () => void;
+}) {
   const { session, profile, signOut } = useAuth();
+  // The "CSE 3B · College" chip: from the first-run About you, kept on this phone.
+  const [chip, setChip] = useState<string | null>(null);
+  useEffect(() => {
+    const id = session?.user.id;
+    if (id) void loadAboutYou(id).then((a) => setChip(aboutChip(a)));
+  }, [session?.user.id]);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const notifications = useNotificationStatus();
   const update = useUpdateCheck();
+  const { openPack, packRoute } = useNavigation();
+  const [bookCount, setBookCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (packRoute !== null) return;
+    let alive = true;
+    booksApi
+      .list()
+      .then((out) => alive && out.ok && setBookCount(out.data.length))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [packRoute]);
 
   return (
     <>
@@ -86,6 +127,13 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
             <Text style={styles.email} numberOfLines={1}>
               {session?.user.email}
             </Text>
+            {chip ? (
+              <View style={styles.heroChip}>
+                <Text style={styles.heroChipText} numberOfLines={1}>
+                  {chip}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </Rise>
@@ -109,8 +157,20 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
             onPress={notifications.open}
             accessibilityHint={notifications.hint}
           />
+          <ListRow
+            glyph="book"
+            tile={look.sky}
+            ink={BOOKS_INK}
+            label="Books and syllabus"
+            value={bookCount === null ? undefined : `${bookCount} ${bookCount === 1 ? 'book' : 'books'}`}
+            onPress={() => openPack({ name: 'books' })}
+          />
+          <ListRow glyph="team" tile={look.butter} ink={look.butterInk} label="Class" onPress={onOpenClass} />
         </Group>
       </Rise>
+
+      {/* Study time and Focus (board FFocusSet), phase 4. */}
+      <StudyTimeGroup />
 
       {/* Check for update moved here from the bottom of Home when Home got its new look. */}
       <Rise delay={150}>
@@ -403,9 +463,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faceText: {
-    fontFamily: font.semiBold,
-    fontSize: 21,
-    lineHeight: 26,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 22,
     color: colors.purple,
   },
   heroText: {
@@ -414,10 +474,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   name: {
-    fontFamily: font.display,
-    fontSize: 24,
-    lineHeight: 29,
-    letterSpacing: -0.5,
+    fontFamily: font.semiBold,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.2,
     color: '#FFFFFF',
   },
   email: {
@@ -425,6 +485,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: 'rgba(255,255,255,0.85)',
+  },
+  heroChip: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    height: 24,
+    paddingHorizontal: 9,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    justifyContent: 'center',
+  },
+  heroChipText: {
+    fontFamily: font.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#FFFFFF',
   },
   group: {
     marginTop: 12,
@@ -444,9 +519,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bigFaceText: {
-    fontFamily: font.semiBold,
-    fontSize: 28,
-    lineHeight: 36,
+    fontFamily: font.medium,
+    fontSize: 22,
+    lineHeight: 28,
   },
   fields: {
     gap: 10,

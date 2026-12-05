@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
   // 12/800 in the board; Manrope 800 isn't bundled, 700 stands in.
   eyebrow: {
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0.5,
@@ -248,8 +248,8 @@ const styles = StyleSheet.create({
   code: {
     flexShrink: 1,
     fontFamily: font.display,
-    fontSize: 44,
-    lineHeight: 46,
+    fontSize: 36,
+    lineHeight: 40,
     letterSpacing: 2,
     color: look.navy,
   },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   },
   teamText: {
     flex: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,
@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   newCodeText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14.5,
     lineHeight: 20,
     color: colors.muted,

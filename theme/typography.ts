@@ -5,7 +5,6 @@ const family = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
 } as const;
 
 // Cabinet Grotesk, and only at the top of the hierarchy — the two roles
@@ -29,18 +28,19 @@ type Role = Pick<TextStyle, 'fontFamily' | 'fontSize' | 'lineHeight' | 'letterSp
 // Weights: 400 reserved for fine print (captions, metadata) · 500 is the
 // workhorse — body copy, labels, list-item titles, so reading text doesn't
 // look thin on mobile while a busy list still doesn't read as a wall of bold ·
-// 600 reserved for section headings, metrics, and actions — things that should
-// visibly lead their section · 700 hero & page titles only, one per screen.
+// 600 reserved for section headings, key numbers, and primary actions — things
+// that should visibly lead their section (card titles, badges, chips and the
+// active tab stay 500) · 700 hero & page titles only, one per screen.
 // Bold is scarce on purpose: if everything is emphasized, nothing is.
 export const type = {
   // Display sizes carry more negative tracking and tighter leading than
   // the text sizes below: letterfit that reads as generous at 15px reads
   // as loose at 30, and a display face set on text leading looks unset.
-  hero: { fontFamily: display.extraBold, fontSize: 30, lineHeight: 33, letterSpacing: -0.9 },
-  pageTitle: { fontFamily: display.bold, fontSize: 28, lineHeight: 31, letterSpacing: -0.7 },
-  sectionHeading: { fontFamily: family.semiBold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
-  statNumber: { fontFamily: family.semiBold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
-  projectTitle: { fontFamily: family.semiBold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
+  hero: { fontFamily: display.bold, fontSize: 26, lineHeight: 30, letterSpacing: -0.6 },
+  pageTitle: { fontFamily: display.bold, fontSize: 26, lineHeight: 30, letterSpacing: -0.6 },
+  sectionHeading: { fontFamily: family.semiBold, fontSize: 16, lineHeight: 21, letterSpacing: -0.1 },
+  statNumber: { fontFamily: family.semiBold, fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
+  projectTitle: { fontFamily: family.medium, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   greeting: { fontFamily: family.medium, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   taskTitle: { fontFamily: family.medium, fontSize: 15, lineHeight: 21, letterSpacing: -0.1 },
   body: { fontFamily: family.medium, fontSize: 15, lineHeight: 22, letterSpacing: 0 },
@@ -48,14 +48,14 @@ export const type = {
   button: { fontFamily: family.semiBold, fontSize: 14, lineHeight: 20, letterSpacing: 0 },
   caption: { fontFamily: family.regular, fontSize: 13, lineHeight: 18, letterSpacing: 0 },
   percent: { fontFamily: family.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0 },
-  badge: { fontFamily: family.semiBold, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
+  badge: { fontFamily: family.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
   metadata: { fontFamily: family.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
-  category: { fontFamily: family.semiBold, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
-  avatarInitials: { fontFamily: family.semiBold, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
+  category: { fontFamily: family.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
+  avatarInitials: { fontFamily: family.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
   statLabel: { fontFamily: family.medium, fontSize: 11, lineHeight: 15, letterSpacing: 0 },
   tinyLabel: { fontFamily: family.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0 },
   navigation: { fontFamily: family.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0 },
-  navigationActive: { fontFamily: family.semiBold, fontSize: 11, lineHeight: 14, letterSpacing: 0 },
+  navigationActive: { fontFamily: family.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0 },
 } satisfies Record<string, Role>;
 
 export {

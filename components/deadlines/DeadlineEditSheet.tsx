@@ -166,14 +166,14 @@ const styles = StyleSheet.create({
   },
   h2: {
     fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.6,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
     color: colors.ink,
   },
   // .a-lab: 13/600 muted.
   label: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -210,9 +210,9 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   dayNum: {
-    fontFamily: font.display,
-    fontSize: 22,
-    lineHeight: 26,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 22,
     color: colors.ink,
   },
   onText: {
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   choiceTextOn: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: '#FFFFFF',
   },
   done: {
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   removeText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14.5,
     lineHeight: 20,
     color: colors.redText,

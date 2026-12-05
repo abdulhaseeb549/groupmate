@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
   },
   projectName: {
     flexShrink: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.75)',
   },
   chipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -674,9 +674,9 @@ const styles = StyleSheet.create({
   h1: {
     marginTop: 10,
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
   },
   facts: {
     flexDirection: 'row',
@@ -692,7 +692,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   factText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13.5,
     lineHeight: 18,
   },
@@ -717,7 +717,7 @@ const styles = StyleSheet.create({
   },
   claimText: {
     flex: 1,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 15.5,
     lineHeight: 21,
     color: colors.ink,
@@ -757,7 +757,7 @@ const styles = StyleSheet.create({
   },
   writeLabel: {
     flex: 1,
-    fontFamily: font.bold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: look.butterInk,
@@ -779,7 +779,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   helpButtonText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13.5,
     lineHeight: 18,
     color: '#FFFFFF',
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
   },
   outlineNum: {
     width: 30,
-    fontFamily: font.display,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 20,
   },
@@ -850,7 +850,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   pickLabelOn: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: colors.ink,
   },
   labPlan: {
@@ -916,7 +916,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   behindText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 11.5,
     lineHeight: 15,
     color: colors.redText,
@@ -936,7 +936,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   reqChipText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 12.5,
     lineHeight: 17,
     color: look.lavenderInk,

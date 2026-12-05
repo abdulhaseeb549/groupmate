@@ -16,16 +16,15 @@ type Props = {
   /** Corner radius; round by default. */
   radius?: number;
   fontSize: number;
-  /** The boards use 600 for round faces and 700 for the square tiles. */
-  weight?: '600' | '700';
   /** A ring in the surface colour behind it, for overlapping stacks. */
   borderColor?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-const FAMILY = { '600': 'Manrope_600SemiBold', '700': 'Manrope_700Bold' } as const;
+// Initials are a name: Manrope 500 at every size (the old 600/700 weights read as too heavy).
+const INITIALS_FONT = 'Manrope_500Medium';
 
-export function ChatFace({ initials, bg, fg, avatarUrl, size, radius, fontSize, weight = '600', borderColor, style }: Props) {
+export function ChatFace({ initials, bg, fg, avatarUrl, size, radius, fontSize, borderColor, style }: Props) {
   const r = radius ?? size / 2;
   return (
     <View
@@ -45,7 +44,7 @@ export function ChatFace({ initials, bg, fg, avatarUrl, size, radius, fontSize, 
       {avatarUrl ? (
         <Image source={{ uri: avatarUrl }} style={{ width: size, height: size, borderRadius: r }} resizeMode="cover" />
       ) : (
-        <Text style={{ fontFamily: FAMILY[weight], fontSize, lineHeight: Math.round(fontSize * 1.3), color: fg }}>{initials}</Text>
+        <Text style={{ fontFamily: INITIALS_FONT, fontSize, lineHeight: Math.round(fontSize * 1.3), color: fg }}>{initials}</Text>
       )}
     </View>
   );

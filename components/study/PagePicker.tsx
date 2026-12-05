@@ -186,9 +186,9 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontFamily: font.display,
-    fontSize: 22,
-    lineHeight: 28,
+    fontFamily: font.medium,
+    fontSize: 18,
+    lineHeight: 24,
     color: colors.ink,
     padding: 0,
   },
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   moreText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 14,
     lineHeight: 20,
     color: colors.purple,

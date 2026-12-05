@@ -307,9 +307,9 @@ export function BottomFade({ height = 120 }: { height?: number }) {
 export const startType = StyleSheet.create({
   h1: {
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   // .a-sub
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   softLabel: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.purple,
@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   labText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: colors.muted,
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tickText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 18,
     color: look.mintInk,
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
     marginLeft: -7,
   },
   faceText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
   },
   fade: {
     position: 'absolute',

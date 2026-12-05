@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Do Not Disturb during a focus session. A normal permission: the
+       student still grants "Do Not Disturb access" in system settings. -->
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+  <!-- Lets the study alarm ring on the minute once the student allows
+       "Alarms and reminders" (Android 12+). Not USE_EXACT_ALARM, which
+       Google Play keeps for clock and calendar apps. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+</manifest>

@@ -59,9 +59,8 @@ const MANROPE = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
 };
-const CABINET = { bold: 'CabinetGrotesk-Bold', extraBold: 'CabinetGrotesk-Extrabold' };
+const CABINET = { bold: 'CabinetGrotesk-Bold' };
 
 // Board values with no token (theme/colors.ts is not edited for these).
 const COUNT_GREY = '#BDB9CB';
@@ -222,7 +221,7 @@ export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: P
                       style={styles.dm}
                     >
                       <View>
-                        <ChatFace {...member} size={54} radius={18} fontSize={16} weight="700" />
+                        <ChatFace {...member} size={54} radius={18} fontSize={16} />
                         {online ? <View style={styles.onDot} /> : null}
                       </View>
                       <View style={styles.dmText}>
@@ -281,10 +280,10 @@ const styles = StyleSheet.create({
   },
   h1: {
     marginTop: 2,
-    fontFamily: CABINET.extraBold,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -1.1,
+    fontFamily: CABINET.bold,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   count: {
@@ -340,7 +339,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   inviteText: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     color: colors.purple,
   },
   teamCardSpace: {
@@ -375,16 +374,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   newPillText: {
-    fontFamily: MANROPE.bold,
+    fontFamily: MANROPE.medium,
     fontSize: 12,
     lineHeight: 16,
     color: look.navy,
   },
   teamTitle: {
-    fontFamily: CABINET.extraBold,
-    fontSize: 28,
-    lineHeight: 29,
-    letterSpacing: -0.8,
+    fontFamily: MANROPE.semiBold,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.3,
     color: '#fff',
   },
   teamTitleUnderPill: {
@@ -455,7 +454,7 @@ const styles = StyleSheet.create({
   },
   dmName: {
     flex: 1,
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 16,
     lineHeight: 21,
     letterSpacing: -0.1,
@@ -472,7 +471,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   timeUnread: {
-    fontFamily: MANROPE.bold,
+    fontFamily: MANROPE.medium,
     color: colors.purple,
   },
   preview: {
@@ -494,7 +493,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.purple,
   },
   sayHi: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 14,
     lineHeight: 20,
     color: colors.purple,

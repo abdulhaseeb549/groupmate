@@ -25,8 +25,7 @@ export const font = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
-  bold: 'Manrope_700Bold',
-  display: 'CabinetGrotesk-Extrabold',
+  display: 'CabinetGrotesk-Bold',
 } as const;
 
 /** Board greys with no token. */
@@ -266,9 +265,9 @@ const styles = StyleSheet.create({
   },
   h1: {
     fontFamily: font.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -1.1,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.6,
     color: colors.ink,
   },
   card: {
@@ -316,7 +315,7 @@ const styles = StyleSheet.create({
   },
   // Log out is the one row in a colour (#C4403B, 600), as drawn.
   rowDanger: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     color: colors.redText,
   },
   rowEnd: {

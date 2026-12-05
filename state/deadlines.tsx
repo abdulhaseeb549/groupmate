@@ -48,6 +48,8 @@ export type Deadline = {
   dueTime: string | null;
   details: string | null;
   doneAt: string | null;
+  /** Set on a class deadline (0025): added by a rep, shown to the whole class. */
+  classSpaceId?: string | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -199,6 +201,9 @@ type DeadlinesState = {
   setDone: (id: string, done: boolean) => Promise<void>;
   remove: (id: string) => Promise<void>;
   reload: () => Promise<void>;
+  /** The class screen's "Add for class": while set, saved deadlines go to that class space. */
+  classTarget?: string | null;
+  setClassTarget?: (spaceId: string | null) => void;
 };
 
 export const DeadlinesContext = createContext<DeadlinesState | null>(null);
@@ -209,17 +214,38 @@ const LOOKBACK_DAYS = 14;
 export function DeadlinesProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [loading, setLoading] = useState(true);
+  const [classTarget, setClassTarget] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const since = addDaysYmd(ymd(new Date()), -LOOKBACK_DAYS);
-    const { data, error } = await supabase
-      .from('deadlines')
-      .select('id, title, course, kind, due_on, due_time, details, deadline_completions(done_at)')
-      .eq('owner_id', userId)
-      .gte('due_on', since)
-      .order('due_on', { ascending: true })
-      .order('due_time', { ascending: true, nullsFirst: false });
-    if (!error && data) setDeadlines((data as unknown as Row[]).map(fromRow));
+    const [mine, classes] = await Promise.all([
+      supabase
+        .from('deadlines')
+        .select('id, title, course, kind, due_on, due_time, details, deadline_completions(done_at)')
+        .eq('owner_id', userId)
+        .gte('due_on', since)
+        .order('due_on', { ascending: true })
+        .order('due_time', { ascending: true, nullsFirst: false }),
+      // The classes this account is in (0025): RLS returns only spaces it
+      // belongs to. Until 0025 is on the database this errors and is ignored.
+      supabase
+        .from('deadlines')
+        .select('id, title, course, kind, due_on, due_time, details, class_space_id, deadline_completions(done_at)')
+        .not('class_space_id', 'is', null)
+        .gte('due_on', since),
+    ]);
+    if (!mine.error && mine.data) {
+      const own = (mine.data as unknown as Row[]).map(fromRow);
+      const spaceRows = classes.error || !classes.data ? [] : (classes.data as unknown as (Row & { class_space_id: string })[]);
+      const bySpace = new Map(spaceRows.map((r) => [r.id, r.class_space_id]));
+      const seen = new Set(own.map((d) => d.id));
+      const merged = [
+        ...own.map((d) => (bySpace.has(d.id) ? { ...d, classSpaceId: bySpace.get(d.id) } : d)),
+        ...spaceRows.filter((r) => !seen.has(r.id)).map((r) => ({ ...fromRow(r), classSpaceId: r.class_space_id })),
+      ];
+      merged.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'));
+      setDeadlines(merged);
+    }
     setLoading(false);
   }, [userId]);
 
@@ -250,6 +276,8 @@ export function DeadlinesProvider({ userId, children }: { userId: string; childr
           details: d.details?.trim() ? d.details.trim().slice(0, 1000) : null,
           source,
           source_text: sourceText ? sourceText.slice(0, 4000) : null,
+          // Only sent for a class deadline, so personal saves never name a column 0025 adds.
+          ...(classTarget ? { class_space_id: classTarget } : null),
         }));
       if (rows.length === 0) return { error: null };
       const { error } = await supabase.from('deadlines').insert(rows);
@@ -257,7 +285,7 @@ export function DeadlinesProvider({ userId, children }: { userId: string; childr
       await reload();
       return { error: null };
     },
-    [userId, reload]
+    [userId, reload, classTarget]
   );
 
   const setDone = useCallback(
@@ -282,8 +310,8 @@ export function DeadlinesProvider({ userId, children }: { userId: string; childr
   );
 
   const value = useMemo(
-    () => ({ deadlines, loading, save, setDone, remove, reload }),
-    [deadlines, loading, save, setDone, remove, reload]
+    () => ({ deadlines, loading, save, setDone, remove, reload, classTarget, setClassTarget }),
+    [deadlines, loading, save, setDone, remove, reload, classTarget]
   );
   return <DeadlinesContext.Provider value={value}>{children}</DeadlinesContext.Provider>;
 }

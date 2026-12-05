@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   text: {
-    fontFamily: type.button.fontFamily,
+    fontFamily: type.body.fontFamily,
     fontSize: 15,
     lineHeight: 20,
   },
