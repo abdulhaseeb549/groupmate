@@ -196,6 +196,7 @@ const EXPLAIN_REACTION = {
 function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
+  if (/chapters|syllabus/.test(s)) return { intent: 'question', answer: { kind: 'syllabus', title: 'No syllabus added yet', lines: [] }, change: null };
   if (/osmosis|define|kya hai|simpler/.test(s)) return { intent: 'explain', explain: EXPLAIN_DEFINITION, change: null };
   if (/how fast|velocity|speeds up|sum/.test(s)) return { intent: 'explain', explain: EXPLAIN_SUM, change: null };
   if (/explain|chatelier|equilibrium|example|why/.test(s)) return { intent: 'explain', explain: EXPLAIN_REACTION, change: null };

@@ -64,6 +64,9 @@ export function thoughtLabel(ms: number) {
   return `Thought for ${s} second${s === 1 ? '' : 's'}`;
 }
 
+/** Follow-ups Ask can't do: it answers in words only. */
+export const NOT_IN_WORDS = /diagram|draw|sketch|picture|image|graph|chart|figure|video|photo/i;
+
 export function ExplainCard({
   explain,
   thoughtMs,
@@ -77,6 +80,7 @@ export function ExplainCard({
   onFollowUp: (text: string) => void;
 }) {
   const groups = useMemo(() => groupBlocks(explain.blocks), [explain.blocks]);
+  const followUps = explain.suggestions.filter((s) => !NOT_IN_WORDS.test(s));
   const words = useMemo(() => explain.keywords.map((k) => k.word), [explain.keywords]);
   // One key word open at a time, shown under the block it was tapped in.
   const [open, setOpen] = useState<{ word: string; at: number } | null>(null);
@@ -142,10 +146,10 @@ export function ExplainCard({
           ))}
         </View>
       </Reveal>
-      {explain.suggestions.length ? (
+      {followUps.length ? (
         <Reveal index={n + 2} animate={animate}>
           <View style={styles.follow}>
-            {explain.suggestions.map((s) => (
+            {followUps.map((s) => (
               <PressScale key={s} onPress={() => onFollowUp(s)} accessibilityRole="button" accessibilityLabel={s} style={styles.chip}>
                 <Text style={styles.chipText}>{s}</Text>
               </PressScale>

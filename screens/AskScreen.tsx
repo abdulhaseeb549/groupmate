@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { ChangeCard } from '../components/agent/ChangeCard';
-import { AskLoader, ExplainCard, StopMark } from '../components/agent/ExplainCard';
+import { AskLoader, ExplainCard, NOT_IN_WORDS, StopMark } from '../components/agent/ExplainCard';
 import { AgentMark, CircleButton, ErrorLine, F, Glyph } from '../components/agent/parts';
 import { PressScale } from '../components/home/homeMotion';
 import { useNavigation } from '../state/NavigationProvider';
@@ -37,7 +37,7 @@ let lastExplained: { question: string; followUps: string[] } | null = null;
  */
 export function AskScreen() {
   const insets = useSafeAreaInsets();
-  const { closeAgent, openAgent, setActiveTab } = useNavigation();
+  const { closeAgent, openAgent, openPack, setActiveTab } = useNavigation();
   const [turns, setTurns] = useState<Turn[]>(saved);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -98,6 +98,11 @@ export function AskScreen() {
     if (s === 'Open Study') {
       closeAgent(true);
       setActiveTab('study');
+      return;
+    }
+    if (s === 'Add syllabus') {
+      closeAgent(true);
+      openPack({ name: 'syllabus' });
       return;
     }
     void send(s);
@@ -171,17 +176,27 @@ export function AskScreen() {
             );
           }
           if (r.type === 'answer') {
+            const noSyllabus = r.answer.kind === 'syllabus' && r.answer.lines.length === 0;
             return (
-              <View key={t.id} style={styles.it}>
-                <Text style={styles.answerTitle}>{r.answer.title}</Text>
-                {r.answer.lines.map((line, k) => (
-                  <Text key={k} style={styles.answerLine}>
-                    {line}
-                  </Text>
-                ))}
+              <View key={t.id} style={styles.replyWrap}>
+                <View style={styles.it}>
+                  <Text style={styles.answerTitle}>{r.answer.title}</Text>
+                  {r.answer.lines.map((line, k) => (
+                    <Text key={k} style={styles.answerLine}>
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+                {noSyllabus ? (
+                  <View style={styles.replySugs}>
+                    <Sug label="Add syllabus" onPress={() => suggestion('Add syllabus')} />
+                  </View>
+                ) : null}
               </View>
             );
           }
+          // The starter chips sit under the input before the talk starts; never again under a reply.
+          const sugs = r.suggestions.filter((s) => !SUGGESTIONS.includes(s) && !NOT_IN_WORDS.test(s));
           return (
             <View key={t.id} style={styles.replyWrap}>
               {r.reply ? (
@@ -189,9 +204,9 @@ export function AskScreen() {
                   <Text style={styles.replyText}>{r.reply}</Text>
                 </View>
               ) : null}
-              {r.suggestions.length ? (
+              {sugs.length ? (
                 <View style={styles.replySugs}>
-                  {r.suggestions.map((s) => (
+                  {sugs.map((s) => (
                     <Sug key={s} label={s} onPress={() => suggestion(s)} />
                   ))}
                 </View>
@@ -201,17 +216,19 @@ export function AskScreen() {
         })}
       </ScrollView>
 
-      <ScrollView
-        horizontal
-        style={styles.sugRow}
-        contentContainerStyle={styles.sugs}
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {SUGGESTIONS.map((s) => (
-          <Sug key={s} label={s} onPress={() => suggestion(s)} />
-        ))}
-      </ScrollView>
+      {turns.length === 0 ? (
+        <ScrollView
+          horizontal
+          style={styles.sugRow}
+          contentContainerStyle={styles.sugs}
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {SUGGESTIONS.map((s) => (
+            <Sug key={s} label={s} onPress={() => suggestion(s)} />
+          ))}
+        </ScrollView>
+      ) : null}
 
       <View style={[styles.bar, { marginBottom: Math.max(insets.bottom, 0) + 24 }]}>
         <TextInput
