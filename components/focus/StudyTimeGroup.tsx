@@ -17,7 +17,7 @@ const STUDY_INK = '#9A6400';
  * FFocusSet. Focus shows only where the phone can pin (the Android app).
  */
 export function StudyTimeGroup({ delay = 120 }: { delay?: number }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'time' | 'focus' | null>(null);
   const [time, setTime] = useState<string | undefined>(undefined);
   const [focus, setFocus] = useState<string | undefined>(undefined);
 
@@ -48,13 +48,13 @@ export function StudyTimeGroup({ delay = 120 }: { delay?: number }) {
     <>
       <Rise delay={delay}>
         <Group style={styles.group}>
-          <ListRow first glyph="clock" tile={look.butter} ink={STUDY_INK} label="Study time" value={time} onPress={() => setOpen(true)} />
+          <ListRow first glyph="clock" tile={look.butter} ink={STUDY_INK} label="Study time" value={time} onPress={() => setOpen('time')} />
           {FocusLock.available ? (
-            <ListRow glyph="lock" tile={night.coralPale} ink={night.coral} label="Focus" value={focus} onPress={() => setOpen(true)} />
+            <ListRow glyph="lock" tile={night.coralPale} ink={night.coral} label="Focus" value={focus} onPress={() => setOpen('focus')} />
           ) : null}
         </Group>
       </Rise>
-      <FocusSettingsPage visible={open} onClose={() => setOpen(false)} />
+      <FocusSettingsPage visible={open !== null} section={open ?? 'time'} onClose={() => setOpen(null)} />
     </>
   );
 }

@@ -20,13 +20,29 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
     return { status: 'unknown', message: 'Build numbers only apply to the installed APK, not this dev session.' };
   }
 
+  // A test APK (built from the test-apk branch) also offers newer test
+  // builds; a normal install only ever sees /releases/latest, which skips
+  // pre-releases, so students never get a test build.
+  const testChannel = Constants.expoConfig?.extra?.channel === 'test';
+
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-    if (!res.ok) {
-      return { status: 'unknown', message: 'Could not reach GitHub to check for updates.' };
+    let data: { tag_name?: string; assets?: unknown[]; html_url?: string };
+    if (testChannel) {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`);
+      if (!res.ok) {
+        return { status: 'unknown', message: 'Could not reach GitHub to check for updates.' };
+      }
+      const list = (await res.json()) as { tag_name?: string; assets?: unknown[]; html_url?: string }[];
+      const num = (t?: string) => Number(/^(?:test-)?build-(\d+)$/.exec(t ?? '')?.[1] ?? 0);
+      data = list.reduce((best, r) => (num(r.tag_name) > num(best.tag_name) ? r : best), {} as (typeof list)[number]);
+    } else {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
+      if (!res.ok) {
+        return { status: 'unknown', message: 'Could not reach GitHub to check for updates.' };
+      }
+      data = await res.json();
     }
-    const data = await res.json();
-    const match = /^build-(\d+)$/.exec(data.tag_name ?? '');
+    const match = /^(?:test-)?build-(\d+)$/.exec(data.tag_name ?? '');
     const latestBuild = match ? Number(match[1]) : 0;
     const asset = ((data.assets ?? []) as { name: string; browser_download_url: string }[]).find((a) =>
       a.name.endsWith('.apk')
@@ -40,7 +56,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       currentBuild,
       latestBuild,
       downloadUrl: asset.browser_download_url,
-      releaseUrl: data.html_url,
+      releaseUrl: data.html_url ?? '',
     };
   } catch {
     return { status: 'unknown', message: 'Could not reach GitHub to check for updates.' };

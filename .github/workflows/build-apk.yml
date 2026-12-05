@@ -49,7 +49,7 @@ jobs:
             const fs = require('fs');
             const p = './app.json';
             const j = JSON.parse(fs.readFileSync(p, 'utf8'));
-            j.expo.extra = Object.assign({}, j.expo.extra, { buildNumber: ${{ github.run_number }} });
+            j.expo.extra = Object.assign({}, j.expo.extra, { buildNumber: ${{ github.run_number }}, channel: '${{ github.ref == 'refs/heads/master' && 'release' || 'test' }}' });
             fs.writeFileSync(p, JSON.stringify(j, null, 2));
           "
 

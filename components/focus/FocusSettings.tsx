@@ -27,10 +27,12 @@ import { font, Icon, IconName, night } from './parts';
  * needs the Accessibility API (restricted on Google Play), so this list has
  * the pin and Do Not Disturb instead.
  */
-export function FocusSettingsPage({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export type FocusSection = 'time' | 'focus';
+
+export function FocusSettingsPage({ visible, section = 'time', onClose }: { visible: boolean; section?: FocusSection; onClose: () => void }) {
   return (
     <PageModal visible={visible} onRequestClose={onClose}>
-      {visible ? <FocusSettings onClose={onClose} /> : null}
+      {visible ? <FocusSettings section={section} onClose={onClose} /> : null}
     </PageModal>
   );
 }
@@ -63,7 +65,8 @@ function join(h: number, m: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function FocusSettings({ onClose }: { onClose: () => void }) {
+export function FocusSettings({ section = 'time', onClose }: { section?: FocusSection; onClose: () => void }) {
+  const isTime = section === 'time';
   const insets = useSafeAreaInsets();
   const [loaded, setLoaded] = useState(false);
   const [time, setTime] = useState(DEFAULT_STUDY_TIME.studyTime);
@@ -151,9 +154,11 @@ export function FocusSettings({ onClose }: { onClose: () => void }) {
           <CircleButton glyph="back" label="Back" onPress={onClose} />
         </View>
         <Text style={s.h1} accessibilityRole="header">
-          Study time
+          {isTime ? 'Study time' : 'Focus'}
         </Text>
 
+        {isTime ? (
+        <>
         <View style={[card, s.timeCard, !loaded && s.dim]}>
           <View style={s.timeRow}>
             <Text style={s.big} accessibilityLabel={`Study time ${hour12}:${String(m).padStart(2, '0')} ${pm ? 'PM' : 'AM'}`}>
@@ -209,24 +214,32 @@ export function FocusSettings({ onClose }: { onClose: () => void }) {
           <Seg value={minutes} options={LENGTHS} onChange={setMinutes} label="Session length" />
         </View>
 
-        <Text style={s.lab}>While I study</Text>
+        <Text style={s.lab}>Reminder</Text>
         <View style={card}>
           <View style={s.clip}>
             <ToggleRow first icon="bell" tile={BELL_TILE} ink={look.sun} label="Alarm" value={alarm} onChange={setAlarm} />
+            {FocusLock.available && !exactOk ? (
+              <ToggleRow
+                icon="clock"
+                tile={look.butter}
+                ink={night.amber}
+                label="Ring on time"
+                value={false}
+                onChange={() => void FocusLock.openExactAlarmSettings()}
+              />
+            ) : null}
+          </View>
+        </View>
+        </>
+        ) : (
+        <>
+        <Text style={[s.lab, { marginTop: 4 }]}>While I study</Text>
+        <View style={card}>
+          <View style={s.clip}>
             {FocusLock.available ? (
               <>
-                <ToggleRow icon="pin" tile={look.lavender} ink={PIN_INK} label="Pin GroupMate" value={pin} onChange={setPin} />
+                <ToggleRow first icon="pin" tile={look.lavender} ink={PIN_INK} label="Pin GroupMate" value={pin} onChange={setPin} />
                 <ToggleRow icon="moon" tile={look.mintPale} ink={look.mintInk} label="Do Not Disturb" value={dnd && dndAccess} onChange={toggleDnd} />
-                {exactOk ? null : (
-                  <ToggleRow
-                    icon="clock"
-                    tile={look.butter}
-                    ink={night.amber}
-                    label="Ring on time"
-                    value={false}
-                    onChange={() => void FocusLock.openExactAlarmSettings()}
-                  />
-                )}
               </>
             ) : null}
           </View>
@@ -236,6 +249,8 @@ export function FocusSettings({ onClose }: { onClose: () => void }) {
           <Icon name="phone" size={15} color={look.mintInk} />
           <Text style={s.callsText}>Calls always come through</Text>
         </View>
+        </>
+        )}
 
         {error ? <ErrorNote text={error} style={{ marginTop: 16 }} /> : null}
       </ScrollView>
