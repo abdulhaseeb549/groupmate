@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { NotePage } from '../../state/studyQuiz';
-import { colors, look } from '../../theme';
+import { colors } from '../../theme';
+import { DeckProgress } from './NoteDeck';
 import { NotePager } from './NotePager';
 import { CircleButton, font } from './ui';
 
@@ -26,14 +27,11 @@ export function NotesReader({ topInset, bottomInset, title, pages, onClose }: Pr
     <View style={[styles.root, { paddingTop: topInset + 20, paddingBottom: bottomInset + 20 }]}>
       <View style={styles.top}>
         <CircleButton onPress={onClose} label="Close" glyph="close" />
-        <View style={styles.segs} accessible accessibilityLabel={`Card ${index + 1} of ${total}`}>
-          {pages.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.seg, i < index && styles.segPast, i === index && styles.segNow]}
-            />
-          ))}
-        </View>
+        <DeckProgress
+          style={styles.segs}
+          label={`Card ${index + 1} of ${total}`}
+          states={pages.map((_, i) => (i < index ? 'past' : i === index ? 'now' : 'future'))}
+        />
         <Text style={styles.count}>
           {index + 1} / {total}
         </Text>
@@ -42,7 +40,7 @@ export function NotesReader({ topInset, bottomInset, title, pages, onClose }: Pr
         {title}
       </Text>
       <View style={styles.body}>
-        <NotePager pages={pages} full onIndexChange={setIndex} onDone={onClose} />
+        <NotePager pages={pages} onIndexChange={setIndex} onDone={onClose} />
       </View>
     </View>
   );
@@ -60,22 +58,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segs: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 4,
     marginHorizontal: 14,
-  },
-  seg: {
-    flex: 1,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E4E1EC',
-  },
-  segPast: {
-    backgroundColor: look.periwinkle,
-  },
-  segNow: {
-    backgroundColor: look.navy,
   },
   count: {
     minWidth: 36,
