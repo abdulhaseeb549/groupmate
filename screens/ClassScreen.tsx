@@ -7,10 +7,13 @@ import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { Sheet } from '../components/Sheet';
 import { PressScale, Rise } from '../components/home/homeMotion';
 import { ActionButton, CircleButton, ErrorNote, StartGlyph } from '../components/start/parts';
+import { ClassFocusCard } from '../components/focus/timer/ClassFocusCard';
 import { aboutChip, loadAboutYou } from '../state/aboutYou';
 import { useAuth } from '../state/AuthProvider';
 import { classShareMessage, classSpaceApi, MySpace, SpaceDeadline, SpaceDetail } from '../state/classSpace';
 import { daysUntil, formatClock, fromYmd, useDeadlines } from '../state/deadlines';
+import { forgetMyClass } from '../state/focusBoard';
+import { useFocusRoutes } from '../state/focusTimer';
 import { useNavigation } from '../state/NavigationProvider';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, look } from '../theme';
@@ -205,7 +208,9 @@ function ClassSpaceView({
     void loadDetail();
   }, [addDeadlineOpen, setClassTarget, loadDetail]);
 
-  useHardwareBackHandler(onClose, !menuOpen && !joinOpen && !leaveOpen && !addDeadlineOpen);
+  // The focus room and board open over this page and take back themselves.
+  const focusOver = useFocusRoutes().length > 0;
+  useHardwareBackHandler(onClose, !menuOpen && !joinOpen && !leaveOpen && !addDeadlineOpen && !focusOver);
 
   async function share() {
     try {
@@ -237,6 +242,7 @@ function ClassSpaceView({
       return;
     }
     void reloadHome();
+    forgetMyClass();
     onLeft();
   }
 
@@ -282,6 +288,12 @@ function ClassSpaceView({
           </Rise>
 
           {error ? <ErrorNote style={styles.errorGap}>{error}</ErrorNote> : null}
+
+          <Rise delay={40}>
+            <View style={styles.focusGap}>
+              <ClassFocusCard spaceId={space.id} spaceName={space.name} />
+            </View>
+          </Rise>
 
           <Rise delay={60}>
             <View style={styles.lab}>
@@ -519,7 +531,10 @@ function JoinBox({ onJoined }: { onJoined: (spaceId: string) => void }) {
     const out = await classSpaceApi.join(code);
     setJoining(false);
     if (out.error !== null) setError(out.error);
-    else onJoined(out.data);
+    else {
+      forgetMyClass();
+      onJoined(out.data);
+    }
   }
 
   return (
@@ -723,6 +738,9 @@ const styles = StyleSheet.create({
   },
   errorGap: {
     marginTop: 12,
+  },
+  focusGap: {
+    marginTop: 22,
   },
   errorBottom: {
     marginBottom: 4,

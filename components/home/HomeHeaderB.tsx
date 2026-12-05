@@ -40,6 +40,8 @@ type Props = {
   onBell?: () => void;
   /** The agent's ask button (board AHome); left out when not given. */
   onAsk?: () => void;
+  /** The focus timer (TStart, or the timer already running); left out when not given. */
+  onFocus?: () => void;
   /** Opens the calendar from the week's date range (not on the board: the calendar's one way in without a class today). */
   onWeek?: () => void;
   /** Line one of the headline ("4 things due" / "Nothing due"). */
@@ -63,6 +65,7 @@ export function HomeHeaderB({
   onAvatar,
   onBell,
   onAsk,
+  onFocus,
   onWeek,
   headline,
   headlineTail,
@@ -103,6 +106,19 @@ export function HomeHeaderB({
           </Text>
           <Text style={styles.date}>{shortDate(today)}</Text>
         </View>
+        {onFocus ? (
+          <PressScale
+            onPress={onFocus}
+            accessibilityRole="button"
+            accessibilityLabel="Focus timer"
+            style={[styles.circleBtn, styles.askBtn]}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+              <Circle cx={12} cy={13.5} r={7.5} stroke="#fff" strokeWidth={1.8} />
+              <Path d="M12 9.5v4l2.5 1.5M10 2.5h4M12 2.5V6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </PressScale>
+        ) : null}
         {onAsk ? (
           <PressScale
             onPress={onAsk}

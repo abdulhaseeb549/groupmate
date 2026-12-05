@@ -30,6 +30,7 @@ import { PackScreens } from './components/pack/PackScreens';
 import { CalendarOverlay } from './screens/CalendarScreen';
 import { FirstRunGate } from './components/setup/SetupScreens';
 import { FocusLayer } from './components/focus/FocusLayer';
+import { FocusTimerLayer } from './components/focus/timer/FocusTimerLayer';
 import { StudyAlarmHost } from './components/focus/StudyAlarmHost';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
@@ -120,6 +121,7 @@ function AppShell() {
             {/* Study alarm (BAlarm) and focus mode (BFocus), over everything. */}
             <StudyAlarmHost />
             <FocusLayer />
+            <FocusTimerLayer />
           </ProjectProvider>
         </FirstRunGate>
       </DeadlinesProvider>

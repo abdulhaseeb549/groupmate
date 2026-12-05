@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { FocusLock } from '../modules/focus-lock';
 import { supabase } from '../lib/supabase';
 import { STUDY_ALARM_CHANNEL, loadFocusPrefs } from './studyAlarm';
+import { restoreTimer, showTimer, timerHoldsPhone, timerIsLive } from './focusTimer';
 
 /**
  * Focus mode (boards BFocus, BBlocked → the "Focus is on" screen): one
@@ -196,7 +197,8 @@ async function finishRow(r: FocusRun, endedEarly: boolean) {
   const end = r.finishedAt ?? Date.now();
   const done = {
     ended_at: new Date(end).toISOString(),
-    focused_seconds: Math.min(86_400, Math.round(focusedMs(r, end) / 1000)),
+    // 12 hours at most (0039_focus_sessions.sql).
+    focused_seconds: Math.min(43_200, Math.round(focusedMs(r, end) / 1000)),
     ended_early: endedEarly,
     breaks: r.breaks.slice(-50),
   };
@@ -231,6 +233,11 @@ async function finishRow(r: FocusRun, endedEarly: boolean) {
 
 /** Opens focus mode. A run already counting is shown again instead of replaced. */
 export function startFocus(input: StartFocus) {
+  // One focus at a time: a focus timer already counting is shown instead.
+  if (timerIsLive()) {
+    showTimer();
+    return;
+  }
   if (run && run.finishedAt === null) {
     set({ ...run, view: 'full' }, false);
     return;
@@ -315,6 +322,9 @@ export function closeFocus() {
  */
 export async function restoreFocus(): Promise<void> {
   if (run) return;
+  // The focus timer may hold the pin; it is not this run's to give back.
+  await restoreTimer();
+  const timerHolds = timerHoldsPhone();
   let saved: FocusRun | null = null;
   try {
     const raw = await AsyncStorage.getItem(STORE_KEY);
@@ -323,7 +333,7 @@ export async function restoreFocus(): Promise<void> {
     saved = null;
   }
   if (!saved || typeof saved.startedAt !== 'number') {
-    unlockPhone();
+    if (!timerHolds) unlockPhone();
     return;
   }
   if (saved.finishedAt !== null) {

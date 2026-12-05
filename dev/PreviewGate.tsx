@@ -22,6 +22,8 @@ import { installPackFixtures, PackPreviewStart } from './packFixtures';
 import { installSetupFixtures, SetupPreviewStart } from './setupFixtures';
 import { FocusLayer } from '../components/focus/FocusLayer';
 import { FocusPreviewStart, installFocusFixtures } from './focusFixtures';
+import { FocusTimerLayer } from '../components/focus/timer/FocusTimerLayer';
+import { FocusTimerPreviewStart, installFocusTimerFixtures } from './focusTimerFixtures';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
 import { computeSchedule } from '../state/projectSchedule';
@@ -64,6 +66,8 @@ export function PreviewGate() {
   installSetupFixtures();
   // Alarm and focus fakes; ?focus=alarm|focus|pinned|settings opens one on web.
   installFocusFixtures();
+  // Focus timer, class room and board fakes; ?focus2=start|timer|break|done|class|room|board opens one on web.
+  installFocusTimerFixtures();
   return (
     <AuthContext.Provider value={FAKE_AUTH}>
       <NavigationProvider>
@@ -202,6 +206,8 @@ function FakeProject() {
           <SetupPreviewStart />
           <FocusLayer />
           <FocusPreviewStart />
+          <FocusTimerPreviewStart />
+          <FocusTimerLayer />
         </View>
         <AddDeadlineFlow />
       </ProjectContext.Provider>

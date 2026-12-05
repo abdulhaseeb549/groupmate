@@ -8,6 +8,7 @@ import { GlassScene, GlassTarget } from '../components/Glass';
 import { ActivitySheet } from '../components/ActivitySheet';
 import { TaskDetailModal } from '../components/TaskDetailModal';
 import { HomeHeaderB } from '../components/home/HomeHeaderB';
+import { openFocusStart } from '../components/focus/timer/FocusTimerLayer';
 import { UpNextBar } from '../components/home/UpNextBar';
 import { AgentCard } from '../components/home/AgentCard';
 import { NextClassBar, nextClass, nextSession, useTodayClasses } from '../components/home/NextClassBar';
@@ -284,6 +285,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             onAvatar={openSettings}
             onBell={projectId ? openActivity : undefined}
             onAsk={() => openAgent({ name: 'ask' })}
+            onFocus={openFocusStart}
             onWeek={() => openCalendar('day')}
             headline={headline}
             headlineTail={headlineTail}
