@@ -1,0 +1,324 @@
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { Icon } from '../Icon';
+import { PressScale } from './homeMotion';
+import { DAY_LETTER, DayTone, shortDate, spokenDate, weekRangeLabel } from './dayPlan';
+import { colors, look } from '../../theme';
+
+/**
+ * Home B's periwinkle header (boards RHomeB / RHomeBLong): who you are and
+ * the bell, the week's headline in Cabinet Grotesk, and the week strip.
+ * Picking a day here changes the list on the sheet below.
+ */
+
+// Board values with no token (theme/colors.ts is not edited for these).
+const BELL_DOT = '#FF6B66';
+const BELL_DOT_RING = '#8D91F1';
+const DOT: Record<DayTone, string> = {
+  done: colors.green,
+  late: colors.red,
+  soon: colors.amber,
+  later: '#B9B5C4',
+};
+
+const MANROPE = {
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semiBold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
+};
+const CABINET_XB = 'CabinetGrotesk-Extrabold';
+
+type Props = {
+  /** The status bar's height; 12px of air is added under it (the board, drawn without a status bar, has 24 from the top). */
+  topInset: number;
+  initials: string;
+  firstName: string;
+  today: Date;
+  hasUnseen: boolean;
+  onAvatar: () => void;
+  onBell: () => void;
+  /** Line one of the headline ("4 things due" / "Nothing due"). */
+  headline: string;
+  /** Words after the yellow pill ("by tomorrow" / "this week"). */
+  headlineTail: string;
+  week: Date[];
+  /** Per day, Monday-first, aligned with `week`. */
+  tones: (DayTone | null)[];
+  selected: number;
+  todayIndex: number;
+  onSelect: (index: number) => void;
+};
+
+export function HomeHeaderB({
+  topInset,
+  initials,
+  firstName,
+  today,
+  hasUnseen,
+  onAvatar,
+  onBell,
+  headline,
+  headlineTail,
+  week,
+  tones,
+  selected,
+  todayIndex,
+  onSelect,
+}: Props) {
+  const padTop = topInset + 12;
+  return (
+    <View style={[styles.top, { paddingTop: padTop }]}>
+      {/* Board offsets are from a 24px top padding; shifted by the real one. */}
+      <View style={[styles.circles, { top: padTop - 24 - 70 }]} pointerEvents="none">
+        <Svg width={220} height={220} viewBox="0 0 220 220">
+          <Circle cx={110} cy={110} r={108} fill="#fff" opacity={0.07} />
+          <Circle cx={110} cy={110} r={66} fill="#fff" opacity={0.06} />
+        </Svg>
+      </View>
+      <View style={[styles.sparkle, { top: padTop - 24 + 104 }]} pointerEvents="none">
+        <Svg width={40} height={40} viewBox="0 0 40 40">
+          <Path d="M20 4q0 16 16 16q-16 0-16 16q0-16-16-16q16 0 16-16z" fill={look.sun} />
+        </Svg>
+      </View>
+
+      <View style={styles.row}>
+        <PressScale
+          onPress={onAvatar}
+          accessibilityRole="button"
+          accessibilityLabel="Account settings"
+          style={styles.circleBtn}
+        >
+          <Text style={styles.initials}>{initials}</Text>
+        </PressScale>
+        <View style={styles.hello}>
+          <Text style={styles.helloText} numberOfLines={1}>
+            Hello, {firstName}
+          </Text>
+          <Text style={styles.date}>{shortDate(today)}</Text>
+        </View>
+        <PressScale
+          onPress={onBell}
+          accessibilityRole="button"
+          accessibilityLabel={hasUnseen ? 'Activity, new items' : 'Activity'}
+          style={styles.circleBtn}
+        >
+          <Icon name="bell" size={20} color="#fff" strokeWidth={1.8} />
+          {hasUnseen ? <View style={styles.bellDot} /> : null}
+        </PressScale>
+      </View>
+
+      <View style={styles.headline} accessible accessibilityRole="header" accessibilityLabel={`${headline} ${headlineTail}`}>
+        <Text style={styles.h1}>{headline}</Text>
+        <View style={styles.h1Row}>
+          <View style={styles.ov}>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+              <Circle cx={12} cy={12} r={8.5} stroke={look.navy} strokeWidth={2.4} />
+              <Path d="M12 7.5V12l3 2" stroke={look.navy} strokeWidth={2.4} strokeLinecap="round" />
+            </Svg>
+          </View>
+          <Text style={styles.h1}>{headlineTail}</Text>
+        </View>
+      </View>
+
+      <View style={styles.weekRow}>
+        <Text style={styles.weekLabel}>This week</Text>
+        <Text style={styles.weekRange}>{weekRangeLabel(week)}</Text>
+      </View>
+
+      <View style={styles.wk} accessibilityRole="radiogroup" accessibilityLabel="Pick a day">
+        {week.map((date, i) => {
+          const on = i === selected;
+          const isToday = i === todayIndex;
+          const past = i < todayIndex;
+          const tone = tones[i];
+          return (
+            <PressScale
+              key={i}
+              to={0.94}
+              onPress={() => onSelect(i)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on, checked: on }}
+              accessibilityLabel={`${spokenDate(date)}${isToday ? ', today' : ''}${toneWords(tone)}`}
+              hitSlop={{ top: 4, bottom: 4 }}
+              style={[styles.dy, isToday && styles.dyToday, on && styles.dyOn]}
+            >
+              <Text style={[styles.dyLetter, on && styles.dyInkOn]}>{DAY_LETTER[date.getDay()]}</Text>
+              <Text style={[styles.dyNum, past && styles.dyNumPast, on && styles.dyInkOn]}>{date.getDate()}</Text>
+              <View
+                style={[
+                  styles.dyDot,
+                  { backgroundColor: tone ? (on ? look.periwinkle : DOT[tone]) : 'transparent' },
+                ]}
+              />
+            </PressScale>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function toneWords(tone: DayTone | null): string {
+  if (tone === 'done') return ', all done';
+  if (tone === 'late') return ', something due';
+  if (tone === 'soon') return ', due soon';
+  if (tone === 'later') return ', something due';
+  return '';
+}
+
+const styles = StyleSheet.create({
+  top: {
+    backgroundColor: look.periwinkle,
+    paddingHorizontal: 20,
+    paddingBottom: 60,
+    overflow: 'hidden',
+  },
+  circles: {
+    position: 'absolute',
+    right: -80,
+  },
+  sparkle: {
+    position: 'absolute',
+    right: 30,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  circleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initials: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#fff',
+  },
+  hello: {
+    flex: 1,
+    gap: 1,
+  },
+  helloText: {
+    fontFamily: MANROPE.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#fff',
+  },
+  date: {
+    fontFamily: MANROPE.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  bellDot: {
+    position: 'absolute',
+    top: 10,
+    right: 11,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: BELL_DOT,
+    borderWidth: 2,
+    borderColor: BELL_DOT_RING,
+  },
+  headline: {
+    marginTop: 18,
+  },
+  h1: {
+    fontFamily: CABINET_XB,
+    fontSize: 36,
+    lineHeight: 38,
+    letterSpacing: -1.2,
+    color: '#fff',
+  },
+  h1Row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  // The board's `.ov`: 56×30 sun pill, raised 3px off the baseline.
+  ov: {
+    width: 56,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: look.sun,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 6,
+    marginTop: -2,
+  },
+  weekRow: {
+    marginTop: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  weekLabel: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#fff',
+  },
+  weekRange: {
+    fontFamily: MANROPE.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  wk: {
+    marginTop: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  dy: {
+    width: 44,
+    height: 70,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  dyToday: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.75)',
+  },
+  dyOn: {
+    backgroundColor: '#fff',
+    borderWidth: 0,
+    shadowColor: look.navy,
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  dyLetter: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 11,
+    lineHeight: 13,
+    color: 'rgba(255,255,255,0.72)',
+  },
+  dyNum: {
+    fontFamily: CABINET_XB,
+    fontSize: 19,
+    lineHeight: 20,
+    color: '#fff',
+  },
+  dyNumPast: {
+    color: 'rgba(255,255,255,0.62)',
+  },
+  dyInkOn: {
+    color: look.periwinkleInk,
+  },
+  dyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+});

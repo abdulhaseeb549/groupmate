@@ -1,64 +1,68 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { BottomNav, NavTab } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
-import { Card, CardDivider } from '../components/Card';
 import { ActivitySheet } from '../components/ActivitySheet';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FadeIn } from '../components/FadeIn';
-import { Icon } from '../components/Icon';
-import { SectionHeader } from '../components/SectionHeader';
-import { AttentionRow } from '../components/home/AttentionRow';
-import { MiniTile, OnlineFaces, ProjectTile } from '../components/home/BentoTiles';
-import { TaskRow } from '../components/home/TaskRow';
-import { WeekCard } from '../components/home/WeekCard';
-import { DueSoon } from '../components/home/DueSoon';
-import { ReviewCard } from '../components/home/ReviewCard';
+import { TaskDetailModal } from '../components/TaskDetailModal';
+import { HomeHeaderB } from '../components/home/HomeHeaderB';
+import { UpNextBar } from '../components/home/UpNextBar';
+import { ChatTileB, ProjectTileB, StudyTileB } from '../components/home/BentoB';
+import { DayListB } from '../components/home/DayListB';
+import { Rise } from '../components/home/homeMotion';
+import { buildWeekPlan, DayEntry, dayTone, WEEKDAY, whenLabel } from '../components/home/dayPlan';
 import { weekDates } from '../components/home/WeekStrip';
 import { Priority, Task } from '../data/tasks';
-import { RequirementState } from '../state/projectState';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
 import { loadLastSeen, markActivitySeen } from '../state/activity';
+import { conversationKey } from '../state/messages';
 import { useNavigation } from '../state/NavigationProvider';
 import { useProject } from '../state/ProjectRepository';
-import { useDeadlines } from '../state/deadlines';
+import { daysUntil, fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
 import { fetchQuizzes } from '../state/studyQuiz';
-import { buildDueSoon, DueItem, weekDots } from '../state/today';
-import { colors, layout, radius, type } from '../theme';
-import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
-import { formatLongDate } from '../utils/dates';
+import { buildDueSoon } from '../state/today';
+import { colors, look } from '../theme';
+import { formatShortDate, formatTime } from '../utils/dates';
 
-const NEXT_LIMIT = 3;
-const ATTENTION_PREVIEW = 2;
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
-// Row padding + leading element + gap, so dividers start where the row's text does.
-const TASK_DIVIDER_INSET = 16 + layout.checkboxSize + 12;
-const ATTENTION_DIVIDER_INSET = 16 + layout.iconTile + 12;
+const SHEET_BG = colors.bg;
 
 type Props = {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
 };
 
+/**
+ * Home B (boards RHomeB / RHomeBLong): a periwinkle header with the week's
+ * headline and a day picker, then a sheet with Up next, the bento (project,
+ * Study, Team chat) and the picked day's list. Everything on it is the
+ * app's real data; the boards' streak, XP and agent parts are left out
+ * until the app can back them.
+ */
 export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
   const { project, tasks, projectState, members, membersById, schedule, setTaskStatus, onlineUserIds } = useProject();
   const { session, profile } = useAuth();
-  const { hasUnread, summaries } = useChatUnread();
+  const { hasUnread, summaries, isUnread } = useChatUnread();
   const { goToChat, openSettings, openAddDeadline, setActiveTab } = useNavigation();
   const { deadlines, setDone } = useDeadlines();
   const [quizCount, setQuizCount] = useState(0);
   const currentUserId = session?.user.id;
-  const [showAllAttention, setShowAllAttention] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   // Null until the stored stamp has loaded — before that nothing can be
   // called unseen, or the dot would flash on every cold start.
   const [lastSeen, setLastSeen] = useState<string | null | undefined>(undefined);
-  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const today = useMemo(() => new Date(), []);
+  const week = useMemo(() => weekDates(today), [today]);
+  const todayIndex = (today.getDay() + 6) % 7;
+  const [selected, setSelected] = useState(todayIndex);
+  const [pickedOnce, setPickedOnce] = useState(false);
+  // Rows ticked here stay on the day they were ticked from (see dayPlan.ts).
+  const [pinned, setPinned] = useState<Record<string, string>>({});
 
   // Falls back to the account email's local part while the profiles row is
   // still loading right after first sign-in.
@@ -76,10 +80,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     };
   }, [project.id, currentUserId]);
 
-  // The dot used to be painted on unconditionally, under a bell that had
-  // no onPress: it announced things had happened and led nowhere. It now
-  // means one specific thing — something arrived that this device has not
-  // opened the activity list since.
+  // The dot means one specific thing — something arrived that this device
+  // has not opened the activity list since.
   const newestActivity = Object.values(summaries)
     .filter((summary) => summary.lastAuthorId !== currentUserId)
     .reduce<string>((newest, summary) => (summary.lastAt > newest ? summary.lastAt : newest), '');
@@ -107,34 +109,14 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     };
   }, [currentUserId]);
 
-  async function handleCheckForUpdate() {
-    if (checkingUpdate) return;
-    setCheckingUpdate(true);
-    const result = await checkForUpdate();
-    setCheckingUpdate(false);
-    setUpdateCheck(result);
-  }
+  const myTasks = useMemo(() => tasks.filter((t) => t.assigneeId === currentUserId), [tasks, currentUserId]);
+  const myOpenTasks = useMemo(
+    () => myTasks.filter((t) => t.status !== 'completed').sort((a, b) => urgency(a) - urgency(b)),
+    [myTasks]
+  );
 
-  const myOpenTasks = tasks
-    .filter((t) => t.assigneeId === currentUserId && t.status !== 'completed')
-    .sort((a, b) => urgency(a) - urgency(b));
-  const nextTasks = myOpenTasks.slice(0, NEXT_LIMIT);
-
-  // One entry per day of this week: how many of your unfinished tasks have
-  // to be done by then, from the scheduling engine's latestFinish (the real
-  // "last safe day" for a task) rather than an invented per-task deadline.
-  const weekCounts = useMemo(() => {
-    const days = weekDates(today);
-    return days.map(
-      (day) =>
-        myOpenTasks.filter((t) => {
-          const finish = schedule.byTaskId[t.id]?.latestFinish;
-          return finish ? finish.toDateString() === day.toDateString() : false;
-        }).length
-    );
-  }, [myOpenTasks, schedule, today]);
-
-  // Board PToday: deadlines + your tasks with a day, one list.
+  // Deadlines + your tasks with a day, most urgent first: the same list and
+  // the same "by tomorrow" count Home has always led with.
   const dueItems = useMemo(
     () =>
       buildDueSoon({
@@ -146,262 +128,192 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       }),
     [deadlines, myOpenTasks, schedule, project.name, today]
   );
-  const dueInfo = {
-    byTomorrow: dueItems.filter((i) => i.days <= 1).length,
-    late: dueItems.filter((i) => i.days < 0).length,
-    dots: weekDots(weekDates(today), dueItems, today),
-  };
+  const byTomorrow = dueItems.filter((i) => i.days <= 1).length;
 
-  function completeDue(item: DueItem) {
-    if (item.source === 'deadline') void setDone(item.id, true);
-    else setTaskStatus(item.id, 'completed');
-  }
-
-  const weekStart = weekDates(today)[0];
-  const doneThisWeek = tasks.filter(
-    (t) =>
-      t.assigneeId === currentUserId &&
-      t.status === 'completed' &&
-      t.completedAt !== undefined &&
-      new Date(t.completedAt) >= weekStart
-  ).length;
-  const urgentCount = myOpenTasks.filter((t) => t.dueUrgent).length;
-  const openHours = myOpenTasks.reduce((sum, t) => sum + (t.effortHours ?? 0), 0);
-
-  // The newest message in any of your conversations, for the chat tile's one live line.
-  const latestMessage = Object.values(summaries).reduce<(typeof summaries)[string] | null>(
-    (newest, summary) => (!newest || summary.lastAt > newest.lastAt ? summary : newest),
-    null
+  const plan = useMemo(
+    () =>
+      buildWeekPlan({
+        week,
+        today,
+        deadlines,
+        myTasks,
+        taskDay: (t) => schedule.byTaskId[t.id]?.latestFinish ?? null,
+        projectName: project.name,
+        pinned,
+      }),
+    [week, today, deadlines, myTasks, schedule, project.name, pinned]
   );
-  const latestAuthor = latestMessage
-    ? latestMessage.lastAuthorId === currentUserId
+  const tones = week.map((d) => dayTone(plan[ymd(d)] ?? []));
+  const restOfWeekOpen = week.slice(todayIndex).some((d) => (plan[ymd(d)] ?? []).some((e) => !e.done));
+
+  const headline = byTomorrow > 0 ? `${byTomorrow} ${byTomorrow === 1 ? 'thing' : 'things'} due` : 'Nothing due';
+  const headlineTail = byTomorrow > 0 || restOfWeekOpen ? 'by tomorrow' : 'this week';
+
+  // ---- Up next: the item Home treats as most urgent.
+  const upNext = dueItems[0] ?? null;
+  const upNextTask = upNext?.source === 'task' ? tasks.find((t) => t.id === upNext.id) : undefined;
+  const upNextDeadline = upNext?.source === 'deadline' ? deadlines.find((d) => d.id === upNext.id) : undefined;
+  const upNextSub = upNextTask
+    ? upNextTask.outline?.[0]
+      ? `First step: ${upNextTask.outline[0]}`
+      : project.name
+    : upNextDeadline
+      ? upNextDeadline.course
+        ? `${upNextDeadline.course} · ${KIND_LABEL[upNextDeadline.kind]}`
+        : KIND_LABEL[upNextDeadline.kind]
+      : '';
+
+  function tick(entry: DayEntry) {
+    setPinned((p) => ({ ...p, [entry.key]: ymd(week[selected]) }));
+    if (entry.source === 'deadline') void setDone(entry.id, true);
+    else setTaskStatus(entry.id, 'completed');
+  }
+
+  // ---- The picked day's list.
+  const selDate = week[selected];
+  const isToday = selected === todayIndex;
+  const isPast = selected < todayIndex;
+  const also = isToday && upNext !== null && upNext.days <= 0;
+  let entries = plan[ymd(selDate)] ?? [];
+  if (also && upNext) entries = entries.filter((e) => e.key !== upNext.key);
+  const allDone = entries.length > 0 && entries.every((e) => e.done);
+  const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
+  const listTitle = isToday ? (also ? 'Also today' : 'Today') : WEEKDAY[selDate.getDay()];
+  let listSub: string;
+  if (isToday) {
+    if (also) listSub = entries.length > 0 ? `${entries.length} more` : 'Nothing else';
+    else listSub = entries.length === 0 ? 'Free day' : allDone ? 'All done' : things(entries.length);
+  } else if (isPast) {
+    listSub = allDone ? 'All done' : '';
+  } else if (selected - todayIndex === 1) {
+    listSub = 'Tomorrow';
+  } else {
+    listSub = entries.length === 0 ? 'Free day' : things(entries.length);
+  }
+
+  // ---- Project tile: requirements met, so the ring, "N to go" and "X of Y met" agree.
+  const daysLeft = daysUntil(project.dueDate, today);
+  const chip =
+    daysLeft < 0 ? 'Past due' : daysLeft === 0 ? 'Due today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
+  const req = projectState.requirementProgress;
+  const tp = projectState.taskProgress;
+  const byRequirements = req.total > 0;
+  const percent = Math.round((byRequirements ? req.pct : tp.pct) * 100);
+  const left = byRequirements ? req.total - req.met : tp.total - tp.done;
+  const toGo = left > 0 ? `${left} to go` : byRequirements ? 'All met' : 'All done';
+  const metLine = byRequirements ? `${req.met} of ${req.total} met` : `${tp.done} of ${tp.total} done`;
+  const others = members.filter((m) => m.id !== currentUserId);
+  const faces = (others.length > 0 ? others : members)
+    .slice()
+    .sort((a, b) => Number(onlineUserIds.has(b.id)) - Number(onlineUserIds.has(a.id)));
+
+  // ---- Team chat tile: the team thread's newest line; the badge counts threads with something new.
+  const memberIds = new Set(members.map((m) => m.id));
+  const unreadThreads = Object.values(summaries).filter(
+    (s) => (s.conversation.type === 'group' || memberIds.has(s.conversation.otherUserId)) && isUnread(s.conversation)
+  ).length;
+  const team = summaries[conversationKey({ type: 'group' })];
+  const teamAuthor = team
+    ? team.lastAuthorId === currentUserId
       ? 'You'
-      : membersById[latestMessage.lastAuthorId]?.name.split(' ')[0]
+      : membersById[team.lastAuthorId]?.name.split(' ')[0]
     : undefined;
-  const chatCaption = latestMessage
-    ? latestAuthor
-      ? `${latestAuthor}: ${latestMessage.preview}`
-      : latestMessage.preview
-    : 'Say hi to your team';
-  const othersOnline = members.filter((m) => m.id !== currentUserId && onlineUserIds.has(m.id)).length;
-
-  const unmet = projectState.requirementStates
-    .filter((r) => r.status !== 'met')
-    .sort((a, b) => risk(a, currentUserId) - risk(b, currentUserId) || b.blockingTasks.length - a.blockingTasks.length);
-  const attention = showAllAttention ? unmet : unmet.slice(0, ATTENTION_PREVIEW);
-  const hiddenAttention = unmet.length - ATTENTION_PREVIEW;
-
-  const goToProjects = () => onSelectTab('projects');
-
-  function toggleAttention() {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setShowAllAttention((v) => !v);
-  }
-
-  function taskContext(task: Task) {
-    const requirements = (projectState.blockingRequirementsByTask[task.id] ?? []).map((r) => r.label);
-    return [...requirements, task.metadata].filter(Boolean).join(' · ');
-  }
+  const chatLine = team ? (teamAuthor ? `${teamAuthor}: ${team.preview}` : team.preview) : 'Say hi to your team';
+  const chatCaption = team ? `Team chat · ${messageTime(team.lastAt, today)}` : 'Team chat';
 
   return (
     <GlassScene style={styles.screen}>
+      <StatusBar style="light" />
+      {/* Behind the scroll: what an iOS pull-down bounce shows above the header. */}
+      <View style={styles.backdrop} pointerEvents="none" />
       <GlassTarget>
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: Math.max(insets.top, 40) + 14, paddingBottom: 130 + insets.bottom },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <FadeIn>
-        <View style={styles.intro}>
-          <View style={styles.header}>
-            <Pressable
-              onPress={openSettings}
-              accessibilityRole="button"
-              accessibilityLabel="Account settings"
-              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
-            >
-              <Text style={[type.avatarInitials, styles.avatarText]}>{initials}</Text>
-            </Pressable>
-            <View style={styles.headerText}>
-              <Text style={[type.metadata, styles.muted, styles.eyebrow]}>{formatLongDate(today).toUpperCase()}</Text>
-              <Text style={[type.greeting, styles.ink]}>Hello, {firstName}</Text>
-            </View>
-            <Pressable
-              onPress={openActivity}
-              accessibilityRole="button"
-              accessibilityLabel={hasUnseen ? 'Activity, new items' : 'Activity'}
-              style={({ pressed }) => [styles.bell, pressed && styles.pressedLift]}
-            >
-              <Icon name="bell" size={20} color={colors.ink} />
-              {hasUnseen ? <View style={styles.bellDot} /> : null}
-            </Pressable>
-          </View>
-
-          <WeekCard
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <HomeHeaderB
+            topInset={insets.top}
+            initials={initials}
+            firstName={firstName}
             today={today}
-            counts={weekCounts}
-            openCount={myOpenTasks.length}
-            doneThisWeek={doneThisWeek}
-            urgentCount={urgentCount}
-            hours={openHours}
-            due={dueInfo}
+            hasUnseen={hasUnseen}
+            onAvatar={openSettings}
+            onBell={openActivity}
+            headline={headline}
+            headlineTail={headlineTail}
+            week={week}
+            tones={tones}
+            selected={selected}
+            todayIndex={todayIndex}
+            onSelect={(i) => {
+              setPickedOnce(true);
+              setSelected(i);
+            }}
           />
-        </View>
-        </FadeIn>
 
-        {/* Bento: the project on the left, the two live things about your team on the right. */}
-        <FadeIn delay={80}>
-          <View style={styles.bento}>
-            <ProjectTile
-              project={project}
-              state={projectState}
-              today={today}
-              onOpen={goToProjects}
-            />
-            <View style={styles.bentoColumn}>
-              <MiniTile
-                lead={
-                  <View style={styles.chatTile}>
-                    <Icon name="chat" size={18} color={colors.purple} strokeWidth={1.9} />
-                  </View>
-                }
-                badge={
-                  hasUnread ? (
-                    <View style={styles.newPill}>
-                      <Text style={[type.badge, styles.action]}>New</Text>
-                    </View>
-                  ) : null
-                }
-                title="Team chat"
-                caption={chatCaption}
-                accessibilityLabel={`Team chat${hasUnread ? ', new messages' : ''}. ${chatCaption}`}
-                onPress={() => goToChat()}
-              />
-              <MiniTile
-                lead={<OnlineFaces members={members} onlineIds={onlineUserIds} />}
-                title="Your team"
-                caption={
-                  othersOnline > 0
-                    ? `${othersOnline} online now`
-                    : `${members.length} ${members.length === 1 ? 'member' : 'members'}`
-                }
-                accessibilityLabel={`Your team, ${members.length} members${othersOnline > 0 ? `, ${othersOnline} online now` : ''}`}
-                onPress={goToProjects}
-              />
-            </View>
-          </View>
-        </FadeIn>
+          <View style={[styles.sheet, { paddingBottom: 140 + insets.bottom }]}>
+            {upNext ? (
+              <Rise>
+                <UpNextBar
+                  title={upNext.title}
+                  when={whenLabel(upNext.days, upNext.dueOn, upNext.dueTime, fromYmd)}
+                  sub={upNextSub}
+                  art={upNextDeadline?.kind === 'lab' ? 'flask' : 'page'}
+                  onOpen={upNext.source === 'task' ? () => setOpenTaskId(upNext.id) : undefined}
+                  onDone={upNext.source === 'deadline' ? () => void setDone(upNext.id, true) : undefined}
+                />
+              </Rise>
+            ) : null}
 
-        {/* Right under the three cards (his call, 13 Nov): the daily review. */}
-        <FadeIn delay={140}>
-          <ReviewCard quizCount={quizCount} onStart={() => setActiveTab('study')} />
-        </FadeIn>
-
-        <FadeIn delay={200}>
-          <DueSoon items={dueItems} today={today} onComplete={completeDue} onAdd={openAddDeadline} />
-        </FadeIn>
-
-        {projectState.health === 'ready' ? (
-          <View style={styles.readyBanner}>
-            <View style={styles.readyIconTile}>
-              <Icon name="check" size={20} color={colors.mintText} strokeWidth={2.6} />
-            </View>
-            <View style={styles.readyText}>
-              <Text style={[type.taskTitle, styles.ink]}>Ready to submit</Text>
-              <Text style={[type.caption, styles.muted]}>
-                Every requirement is met — {project.name} is good to go.
-              </Text>
-            </View>
-          </View>
-        ) : unmet.length > 0 ? (
-          <View style={styles.section}>
-            <SectionHeader
-              title="Needs attention"
-              subtitle={`${unmet.length} ${unmet.length === 1 ? 'requirement' : 'requirements'} left before you can submit`}
-            />
-            <Card>
-              {attention.map((state, i) => (
-                <View key={state.requirement.id}>
-                  {i > 0 ? <CardDivider inset={ATTENTION_DIVIDER_INSET} /> : null}
-                  <AttentionRow state={state} currentUserId={currentUserId} onPress={goToProjects} />
+            <Rise delay={60}>
+              <View style={[styles.bento, upNext ? styles.bentoAfterBar : null]}>
+                <ProjectTileB
+                  name={project.name}
+                  context={[project.course, project.team].filter(Boolean).join(' · ')}
+                  chip={chip}
+                  percent={percent}
+                  toGo={toGo}
+                  met={metLine}
+                  faces={faces}
+                  onlineIds={onlineUserIds}
+                  accessibilityLabel={`${project.name}, ${percent} percent done, ${toGo}, ${chip}`}
+                  onOpen={() => onSelectTab('projects')}
+                />
+                <View style={styles.bentoColumn}>
+                  <StudyTileB
+                    line={quizCount > 0 ? `${quizCount} ${quizCount === 1 ? 'quiz' : 'quizzes'} to review` : 'Make a quiz'}
+                    caption={quizCount > 0 ? '5-min review' : 'From your notes'}
+                    onOpen={() => setActiveTab('study')}
+                  />
+                  <ChatTileB unread={unreadThreads} line={chatLine} caption={chatCaption} onOpen={() => goToChat()} />
                 </View>
-              ))}
-              {hiddenAttention > 0 ? (
-                <>
-                  <CardDivider />
-                  <Pressable
-                    onPress={toggleAttention}
-                    accessibilityRole="button"
-                    aria-expanded={showAllAttention}
-                    style={({ pressed }) => [styles.moreRow, pressed && styles.rowPressed]}
-                  >
-                    <Text style={[type.button, styles.action]}>
-                      {showAllAttention ? 'Show less' : `Show ${hiddenAttention} more`}
-                    </Text>
-                    <Icon
-                      name={showAllAttention ? 'chevronUp' : 'chevronDown'}
-                      size={16}
-                      color={colors.purple}
-                      strokeWidth={2}
-                    />
-                  </Pressable>
-                </>
-              ) : null}
-            </Card>
-          </View>
-        ) : null}
+              </View>
+            </Rise>
 
-        {/* Moved out of the header, where it sat between the greeting and the date. */}
-        <Pressable
-          onPress={handleCheckForUpdate}
-          disabled={checkingUpdate}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.updateRow, pressed && styles.pressed]}
-        >
-          <Icon name="download" size={15} color={colors.muted} strokeWidth={1.9} />
-          <Text style={[type.caption, styles.muted]}>{checkingUpdate ? 'Checking…' : 'Check for app update'}</Text>
-        </Pressable>
-      </ScrollView>
+            <Rise delay={pickedOnce ? 0 : 120} replayKey={selected}>
+              <DayListB
+                title={listTitle}
+                sub={listSub}
+                entries={entries}
+                past={isPast}
+                emptyTitle={also ? 'Nothing else due' : 'Nothing due'}
+                emptySub={isPast ? null : 'Enjoy the day, or get ahead.'}
+                onTick={tick}
+                onAdd={openAddDeadline}
+              />
+            </Rise>
+          </View>
+        </ScrollView>
       </GlassTarget>
+
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(250,249,247,0)', 'rgba(250,249,247,0.92)', SHEET_BG]}
+        locations={[0, 0.6, 1]}
+        style={styles.fadeB}
+      />
 
       <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} />
 
-      <ActivitySheet
-        visible={activityOpen}
-        onClose={() => setActivityOpen(false)}
-        onOpenConversation={goToChat}
-      />
-
-      <ConfirmDialog
-        visible={updateCheck !== null}
-        title={
-          updateCheck?.status === 'update_available'
-            ? 'Update available'
-            : updateCheck?.status === 'up_to_date'
-              ? "You're up to date"
-              : "Couldn't check"
-        }
-        message={
-          updateCheck?.status === 'update_available'
-            ? `Build ${updateCheck.latestBuild} is ready — you have build ${updateCheck.currentBuild}.`
-            : updateCheck?.status === 'up_to_date'
-              ? `You already have the latest build (${updateCheck.currentBuild}).`
-              : updateCheck?.status === 'unknown'
-                ? updateCheck.message
-                : undefined
-        }
-        confirmLabel={updateCheck?.status === 'update_available' ? 'Update now' : 'OK'}
-        cancelLabel={updateCheck?.status === 'update_available' ? 'Later' : 'Close'}
-        onConfirm={() => {
-          if (updateCheck?.status === 'update_available') {
-            void Linking.openURL(updateCheck.downloadUrl);
-          }
-          setUpdateCheck(null);
-        }}
-        onCancel={() => setUpdateCheck(null)}
-      />
+      <ActivitySheet visible={activityOpen} onClose={() => setActivityOpen(false)} onOpenConversation={goToChat} />
+      <TaskDetailModal taskId={openTaskId} onClose={() => setOpenTaskId(null)} />
     </GlassScene>
   );
 }
@@ -411,175 +323,56 @@ function urgency(task: Task) {
   return (task.dueUrgent ? 0 : task.dueLabel ? 3 : 6) + PRIORITY_RANK[task.priority];
 }
 
-// Untouched requirements before half-done ones, and your own before anyone else's.
-function risk(state: RequirementState, currentUserId: string | undefined) {
-  const onYou = state.blockingTasks.some((t) => t.assigneeId === currentUserId);
-  return (state.status === 'not_started' ? 0 : 2) + (onYou ? 0 : 1);
+/** "10:20 AM" today, "Yesterday", else "9 Dec". */
+function messageTime(iso: string, today: Date): string {
+  const at = new Date(iso);
+  const days = daysUntil(ymd(at), today);
+  if (days === 0) return formatTime(at);
+  if (days === -1) return 'Yesterday';
+  return formatShortDate(at, today);
 }
 
 const styles = StyleSheet.create({
-  // Shadowed views shrink when pressed instead of fading: a faded view shows
-  // its Android shadow through it as a grey box.
-  pressedLift: {
-    transform: [{ scale: 0.97 }],
-  },
   screen: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: SHEET_BG,
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 320,
+    backgroundColor: look.periwinkle,
   },
   content: {
-    paddingHorizontal: layout.screenPadding,
-    gap: layout.sectionGap,
+    flexGrow: 1,
   },
-  // Small, because the week card's mascot already rises into this space.
-  intro: {
-    gap: layout.sectionGap,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  avatar: {
-    width: layout.avatarHeader,
-    height: layout.avatarHeader,
-    borderRadius: layout.avatarHeader / 2,
-    backgroundColor: colors.purpleSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: colors.purple,
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  headerText: {
-    flex: 1,
-    gap: 2,
-  },
-  eyebrow: {
-    letterSpacing: 0.6,
+  sheet: {
+    flexGrow: 1,
+    marginTop: -34,
+    backgroundColor: SHEET_BG,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingTop: 20,
+    paddingHorizontal: 20,
   },
   bento: {
     flexDirection: 'row',
     gap: 12,
-    minHeight: 236,
+  },
+  bentoAfterBar: {
+    marginTop: 16,
   },
   bentoColumn: {
     flex: 1,
     gap: 12,
   },
-  chatTile: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.purpleSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  newPill: {
-    minHeight: 22,
-    paddingHorizontal: 8,
-    borderRadius: 11,
-    backgroundColor: colors.purpleSoft,
-    justifyContent: 'center',
-  },
-  updateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  ink: {
-    color: colors.ink,
-  },
-  muted: {
-    color: colors.muted,
-  },
-  action: {
-    color: colors.purple,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  bell: {
-    width: layout.avatarHeader,
-    height: layout.avatarHeader,
-    borderRadius: layout.avatarHeader / 2,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(17,17,17,0.06)',
-    shadowColor: '#1C1633',
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  bellDot: {
+  fadeB: {
     position: 'absolute',
-    top: 10,
-    right: 11,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.red,
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
-  section: {
-    gap: 12,
-  },
-  moreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    minHeight: 48,
-  },
-  rowPressed: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  emptyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 16,
-  },
-  emptyTile: {
-    width: layout.iconTile,
-    height: layout.iconTile,
-    borderRadius: layout.iconTileRadius,
-    backgroundColor: colors.mint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: {
-    flex: 1,
-    gap: 2,
-  },
-  readyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.mint,
-    borderRadius: radius.card,
-    padding: 16,
-  },
-  readyIconTile: {
-    width: layout.iconTile,
-    height: layout.iconTile,
-    borderRadius: layout.iconTileRadius,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  readyText: {
-    flex: 1,
-    gap: 2,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 120,
   },
 });

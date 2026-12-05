@@ -138,6 +138,8 @@ export const previewDeadlines: Deadline[] = [
   { id: 'dl-1', title: 'Lab record: Experiment 7', course: 'Physics', kind: 'lab', dueOn: todayYmd(), dueTime: null, details: null, doneAt: null },
   { id: 'dl-2', title: 'Assignment 3: ER diagram', course: 'DBMS', kind: 'assignment', dueOn: addDaysYmd(todayYmd(), 1), dueTime: '17:00', details: 'Submit in the lab', doneAt: null },
   { id: 'dl-3', title: 'Unit test 2', course: 'Maths', kind: 'test', dueOn: addDaysYmd(todayYmd(), 4), dueTime: '10:00', details: 'ch 4-5 only', doneAt: null },
+  // Done yesterday: Home B shows a past day's finished things (mint dot, "All done").
+  { id: 'dl-4', title: 'Physics lab viva', course: 'Physics', kind: 'viva', dueOn: addDaysYmd(todayYmd(), -1), dueTime: '14:00', details: null, doneAt: new Date(Date.now() - 86_400_000).toISOString() },
 ];
 
 export const PREVIEW_DEADLINE_MESSAGE =

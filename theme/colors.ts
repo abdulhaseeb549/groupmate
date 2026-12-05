@@ -40,6 +40,35 @@ export const colors = {
   redText: '#C4403B',
 } as const;
 
+// New look (Dec 2026 mockups, Design canvas rows "New look", "Start", "The rest of the app").
+// Colour surfaces: a filled header or tile, with its own darker ink for text on the pale version.
+// Purple above stays the action colour; these never replace it on buttons or links.
+export const look = {
+  periwinkle: '#7479EE',
+  periwinkleInk: '#3F44B8',
+  navy: '#1E2257',
+  night: '#14152F',
+  sun: '#FFCD4D',
+  sunInk: '#8A6A00',
+  lavender: '#ECEBFF',
+  lavenderInk: '#3F44B8',
+  butter: '#FFF1CC',
+  butterInk: '#6B5000',
+  blush: '#FDE6EF',
+  blushInk: '#A33461',
+  mintPale: '#DDF3E8',
+  mintInk: '#147A52',
+  sky: '#E1EEFF',
+  skyInk: '#2B5FB0',
+  peach: '#FFE8D9',
+  peachInk: '#A8501A',
+  // Filled input and segmented-control track.
+  field: '#F1EFF5',
+  // Secondary text on a pale surface, and decorative greys.
+  soft: '#8E8A99',
+  hairline: '#ECEAF0',
+} as const;
+
 // Reserved for the create and send buttons, so they stay the only glossy surfaces.
 export const gradients = {
   purpleDeep: ['#8468F0', '#5836D6'] as const,

@@ -1,23 +1,27 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Animated,
+  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
+  TextInput,
+  TextInputProps,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FadeIn } from '../components/FadeIn';
-import { FormField as Field } from '../components/FormField';
-import { Glow } from '../components/Glow';
+import { StatusBar } from 'expo-status-bar';
 import { GoogleMark } from '../components/GoogleMark';
-import { GradientButton, WhiteButton } from '../components/GradientButton';
 import { Icon } from '../components/Icon';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
+import { Decor, Float, Pop, Rise, Sparkle, Twinkle, useReduceMotion } from '../components/intro/motion';
+import { font, Glyph, GlyphName, MiniRing, miniCard, PillButton, tint } from '../components/intro/parts';
+import { Halo } from '../components/intro/WelcomeScenes';
 import { isGoogleSignInEnabled, supabase } from '../lib/supabase';
 import { useAuth } from '../state/AuthProvider';
-import { colors, type } from '../theme';
+import { colors, look } from '../theme';
 import { useIncomingInviteCode } from '../utils/inviteLink';
 
 type Mode = 'signIn' | 'signUp' | 'forgotPassword';
@@ -27,12 +31,22 @@ type InviteLookup =
   | { status: 'found'; projectName: string }
   | { status: 'not_found' };
 
-/** GSignIn board. Sign in, Create account and Forgot password share one screen. */
-export function AuthScreen() {
+type Props = {
+  /** Which form to open on: the welcome slides' "Get started" opens Create account, "Skip" opens Sign in. */
+  initialMode?: 'signIn' | 'signUp';
+  /** An invite code that arrived before this screen mounted (while the welcome slides were up). */
+  initialInviteCode?: string | null;
+};
+
+/**
+ * ESignIn / ESignUp boards. Sign in, Create account and Forgot password share
+ * one screen: a periwinkle top with the GroupMate mark and floating cards,
+ * and a sheet over it holding the form.
+ */
+export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }: Props) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
-  const [mode, setMode] = useState<Mode>('signIn');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [googleBusy, setGoogleBusy] = useState(false);
   // Hidden until the project confirms Google is actually switched on — the
   // button used to render unconditionally and error on every tap while the
@@ -41,7 +55,11 @@ export function AuthScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  // The invite field folds away behind a link until there's a code to show.
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteLookup, setInviteLookup] = useState<InviteLookup>({ status: 'idle' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,10 +68,12 @@ export function AuthScreen() {
 
   // Opened from a shared invite link: jump to Create account with the code
   // already filled in, since joining is the only reason to follow one.
-  const incomingCode = useIncomingInviteCode();
+  const linkedCode = useIncomingInviteCode();
+  const incomingCode = linkedCode ?? initialInviteCode;
   useEffect(() => {
     if (!incomingCode) return;
     setInviteCode(incomingCode);
+    setInviteOpen(true);
     setMode('signUp');
   }, [incomingCode]);
 
@@ -78,6 +98,7 @@ export function AuthScreen() {
     setError(null);
     setSignedUp(false);
     setResetSent(false);
+    setPasswordTouched(false);
   }
 
   // Debounced preview — "You'll join {Project Name}" — so a mistyped code
@@ -137,405 +158,690 @@ export function AuthScreen() {
     }
   }
 
-  // Board .wash: a 60% x 55% ellipse at 50% 40% of a box that overhangs the
-  // screen by 60 each side and 120 at the top, fading out at 70%.
-  const washWidth = width + 120;
+  // The boards draw the top for a phone whose status bar fits in its first 20 points.
+  const topExtra = Math.max(0, insets.top - 20);
+  const topHeight = (isSignUp ? 210 : 250) + topExtra;
+  const sheetTop = (isSignUp ? 176 : 214) + topExtra;
+  const strength = passwordStrength(password);
+  const tooShort = isSignUp && passwordTouched && password.length > 0 && password.length < 6;
+  const showGoogle = googleAvailable && !isForgotPassword;
 
   return (
     <KeyboardAvoider style={styles.screen}>
+      <StatusBar style="light" />
+      {/* Below the fold the page is the sheet's colour, so an overscroll never shows periwinkle under it. */}
+      <View style={styles.lowerFill} />
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: Math.max(insets.top, 40) + 32, paddingBottom: insets.bottom + 32 },
-        ]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Glow
-          width={washWidth}
-          height={420}
-          cy={168}
-          rx={washWidth * 0.6}
-          ry={231}
-          opacity={0.16}
-          fadeAt={0.7}
-          style={styles.wash}
-        />
+        {/* Each mode is its own board, so switching plays its entrance again. */}
+        <View key={mode} style={styles.board}>
+          <AuthTop height={topHeight} topExtra={topExtra} tonight={!isSignUp} />
 
-        <View style={styles.top}>
-          <FadeIn>
-            <View style={styles.brand}>
-              <View style={styles.mark}>
-                <Icon name="documentLines" size={28} color={colors.purple} strokeWidth={1.8} />
-              </View>
-              <View style={styles.brandText}>
+          <Rise distance={60} duration={700} style={[styles.sheetWrap, { marginTop: sheetTop }]}>
+            <View style={[styles.sheet, { paddingBottom: 30 + insets.bottom }]}>
+              <Rise delay={200}>
                 <Text style={styles.title} accessibilityRole="header">
-                  GroupMate
+                  {isForgotPassword ? 'Reset password' : isSignUp ? 'Create your\naccount' : 'Welcome back'}
                 </Text>
-                <Text style={styles.tagline}>Turn assignments into teamwork.</Text>
-              </View>
-            </View>
-          </FadeIn>
+                {isForgotPassword ? (
+                  <Text style={styles.helper}>Enter your account email and we'll send you a link to set a new password.</Text>
+                ) : null}
+              </Rise>
 
-          <FadeIn delay={60}>
-            {isForgotPassword ? (
-              <Pressable
-                onPress={() => switchMode('signIn')}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
-              >
-                <Icon name="back" size={18} color={colors.muted} strokeWidth={2} />
-                <Text style={styles.backText}>Back to sign in</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.segs} accessibilityRole="tablist" accessibilityLabel="Account">
-                <ModeTab label="Sign in" active={mode === 'signIn'} onPress={() => switchMode('signIn')} />
-                <ModeTab label="Create account" active={mode === 'signUp'} onPress={() => switchMode('signUp')} />
-              </View>
-            )}
-          </FadeIn>
+              <Rise delay={300} style={[styles.fields, { marginTop: isSignUp ? 20 : 22 }]}>
+                {isSignUp ? (
+                  <SoftField
+                    icon="user"
+                    placeholder="Your name"
+                    value={fullName}
+                    onChangeText={setFullName}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                  />
+                ) : null}
 
-          <FadeIn delay={120}>
-            <View style={styles.form}>
-              {isForgotPassword ? (
-                <Text style={styles.helper}>
-                  Enter your account email and we'll send you a link to set a new password.
-                </Text>
-              ) : null}
-
-              {isSignUp ? (
-                <Field
-                  label="Your name"
-                  value={fullName}
-                  onChangeText={setFullName}
-                  placeholder="Your full name"
-                  autoCapitalize="words"
-                  autoComplete="name"
+                <SoftField
+                  icon="mail"
+                  placeholder="Email"
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
                 />
-              ) : null}
 
-              <Field
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@university.edu"
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-              />
+                {isForgotPassword ? null : (
+                  <SoftField
+                    icon="lock"
+                    placeholder="Password"
+                    value={password}
+                    onChangeText={setPassword}
+                    onBlur={() => setPasswordTouched(true)}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                    trailing={
+                      <Pressable
+                        onPress={() => setShowPassword((v) => !v)}
+                        accessibilityRole="button"
+                        accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                        style={({ pressed }) => [styles.eye, pressed && styles.pressed]}
+                      >
+                        <Glyph name={showPassword ? 'eyeOff' : 'eye'} size={20} color={look.soft} />
+                      </Pressable>
+                    }
+                  />
+                )}
 
-              {isForgotPassword ? null : (
-                <Field
-                  label="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder={isSignUp ? 'At least 6 characters' : '••••••••'}
-                  secureTextEntry
-                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                  // Board: the masked dots sit at 18px with 3px tracking.
-                  inputStyle={password.length > 0 ? styles.dots : undefined}
-                />
-              )}
+                {isSignUp && password.length > 0 ? <StrengthMeter level={strength} /> : null}
+                {tooShort ? <Text style={styles.fieldError}>Use at least 6 characters.</Text> : null}
+
+                {isSignUp && inviteOpen ? (
+                  <>
+                    <SoftField
+                      icon="ticket"
+                      placeholder="Invite code (optional)"
+                      value={inviteCode}
+                      onChangeText={setInviteCode}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                    />
+                    {inviteLookup.status === 'found' ? (
+                      <Text style={styles.fieldNote}>
+                        You'll join <Text style={styles.foundName}>{inviteLookup.projectName}</Text>
+                      </Text>
+                    ) : inviteLookup.status === 'not_found' ? (
+                      <Text style={styles.fieldError}>No project uses that code — check it and try again.</Text>
+                    ) : null}
+                  </>
+                ) : null}
+              </Rise>
 
               {mode === 'signIn' ? (
-                <Pressable
-                  onPress={() => switchMode('forgotPassword')}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.forgot, pressed && styles.pressed]}
-                >
-                  <Text style={styles.link}>Forgot password?</Text>
-                </Pressable>
+                <Rise delay={350} style={styles.forgotRow}>
+                  <Pressable
+                    onPress={() => switchMode('forgotPassword')}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.forgot, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.forgotText}>Forgot password?</Text>
+                  </Pressable>
+                </Rise>
               ) : null}
 
-              {isSignUp ? (
-                <Field
-                  label="Invite code (optional)"
-                  value={inviteCode}
-                  onChangeText={setInviteCode}
-                  placeholder="e.g. 7F3KQ9LP"
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                >
-                  {inviteLookup.status === 'found' ? (
-                    <Text style={styles.m}>
-                      You'll join <Text style={styles.foundName}>{inviteLookup.projectName}</Text>
-                    </Text>
-                  ) : inviteLookup.status === 'not_found' ? (
-                    <Text style={[styles.m, styles.coral]}>No project uses that code — check it and try again.</Text>
-                  ) : (
-                    <Text style={styles.m}>
-                      Have a code from a teammate? Enter it to join their project instead of starting your own.
-                    </Text>
-                  )}
-                </Field>
-              ) : null}
-
-              {error ? (
-                <FadeIn>
-                  <View style={styles.errorBox}>
-                    <Icon name="exclamation" size={18} color={colors.redText} strokeWidth={2.2} />
+              <View style={mode === 'signIn' ? null : styles.beforeButton}>
+                {error ? (
+                  <View style={styles.errorBox} accessibilityLiveRegion="polite">
+                    <Icon name="exclamation" size={16} color={colors.redText} strokeWidth={2.4} />
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
-                </FadeIn>
-              ) : null}
-
-              {signedUp ? (
-                <FadeIn>
-                  <View style={styles.noticeBox}>
-                    <Icon name="joined" size={18} color={colors.mintText} strokeWidth={2.2} />
+                ) : null}
+                {signedUp ? (
+                  <View style={styles.noticeBox} accessibilityLiveRegion="polite">
+                    <Icon name="joined" size={16} color={colors.mintText} strokeWidth={2.4} />
                     <Text style={styles.noticeText}>Account created. Check your email to confirm it, then sign in.</Text>
                   </View>
-                </FadeIn>
-              ) : null}
-
-              {resetSent ? (
-                <FadeIn>
-                  <View style={styles.noticeBox}>
-                    <Icon name="joined" size={18} color={colors.mintText} strokeWidth={2.2} />
+                ) : null}
+                {resetSent ? (
+                  <View style={styles.noticeBox} accessibilityLiveRegion="polite">
+                    <Icon name="joined" size={16} color={colors.mintText} strokeWidth={2.4} />
                     <Text style={styles.noticeText}>If that email has an account, a reset link is on its way.</Text>
                   </View>
-                </FadeIn>
+                ) : null}
+                <Rise delay={400} room>
+                  <PillButton
+                    label={isForgotPassword ? 'Send reset link' : isSignUp ? 'Create account' : 'Sign in'}
+                    onPress={submit}
+                    disabled={!canSubmit}
+                    loading={submitting}
+                  />
+                </Rise>
+              </View>
+
+              {showGoogle ? (
+                <>
+                  <Rise delay={450}>
+                    <View style={styles.or} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      <View style={styles.orLine} />
+                      <Text style={styles.orText}>or</Text>
+                      <View style={styles.orLine} />
+                    </View>
+                  </Rise>
+                  <Rise delay={500} room>
+                    <GoogleButton onPress={handleGoogle} loading={googleBusy} />
+                  </Rise>
+                </>
               ) : null}
+
+              {/* The boards put this line 22 (18 on Create account) under the button; the 44 tap row takes 12 of it. */}
+              <Rise delay={550} style={{ marginTop: isSignUp ? 6 : 10 }}>
+                {isForgotPassword ? (
+                  <SwitchLine action="Back to sign in" onPress={() => switchMode('signIn')} />
+                ) : isSignUp ? (
+                  <>
+                    <SwitchLine lead="Have an account?" action="Sign in" onPress={() => switchMode('signIn')} />
+                    {inviteOpen ? null : <SwitchLine action="Have an invite code?" onPress={() => setInviteOpen(true)} />}
+                  </>
+                ) : (
+                  <SwitchLine lead="New here?" action="Create account" onPress={() => switchMode('signUp')} />
+                )}
+              </Rise>
             </View>
-          </FadeIn>
+          </Rise>
         </View>
-
-        <View style={styles.spacer} />
-
-        <FadeIn delay={180}>
-          <View style={styles.bottom}>
-            <GradientButton
-              label={isForgotPassword ? 'Send reset link' : isSignUp ? 'Create account' : 'Sign in'}
-              onPress={submit}
-              disabled={!canSubmit}
-              loading={submitting}
-            />
-
-            {googleAvailable && !isForgotPassword ? (
-              <>
-                <View style={styles.or} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <View style={styles.orLine} />
-                  <Text style={styles.orText}>or</Text>
-                  <View style={styles.orLine} />
-                </View>
-                <WhiteButton
-                  label="Continue with Google"
-                  onPress={handleGoogle}
-                  loading={googleBusy}
-                  leading={<GoogleMark size={18} />}
-                />
-              </>
-            ) : null}
-          </View>
-        </FadeIn>
       </ScrollView>
     </KeyboardAvoider>
   );
 }
 
-function ModeTab({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+/** auth_top: the periwinkle band, its halo, the GroupMate mark and the floating cards. */
+function AuthTop({ height, topExtra, tonight }: { height: number; topExtra: number; tonight: boolean }) {
+  return (
+    <View style={[styles.top, { height }]}>
+      <Decor style={StyleSheet.absoluteFill}>
+        <Halo size={320} inner={98} opacities={[0.08, 0.07]} style={{ right: -110, top: -120 }} />
+      </Decor>
+      <Rise style={[styles.brand, { top: 40 + topExtra }]}>
+        <View style={styles.brandTile}>
+          <Sparkle size={20} fill={look.sun} />
+        </View>
+        <Text style={styles.brandName} accessibilityRole="header">
+          GroupMate
+        </Text>
+      </Rise>
+      <Decor style={StyleSheet.absoluteFill}>
+        <Float style={StyleSheet.absoluteFill}>
+          <Pop delay={350} rotate={5} style={[miniCard, styles.readyCard, { top: 96 + topExtra }]}>
+            <View style={styles.readyRow}>
+              <MiniRing />
+              <View>
+                <Text style={styles.readyTitle}>Ready</Text>
+                <Text style={styles.readySub}>Maths</Text>
+              </View>
+            </View>
+          </Pop>
+          {tonight ? (
+            <Pop delay={500} rotate={-6} style={[miniCard, styles.tonightCard, { top: 150 + topExtra }]}>
+              <Text style={styles.tonightEyebrow}>TONIGHT · 8 PM</Text>
+              <Text style={styles.tonightTitle}>12 questions</Text>
+            </Pop>
+          ) : null}
+        </Float>
+        <Twinkle x={40} y={150 + topExtra} size={16} fill="#FFFFFF" delay={400} />
+        <Twinkle x={170} y={70 + topExtra} size={22} fill={look.sun} delay={1000} />
+      </Decor>
+    </View>
+  );
+}
+
+type SoftFieldProps = TextInputProps & {
+  icon: GlyphName;
+  placeholder: string;
+  /** Sits at the right end of the field (the show-password button). */
+  trailing?: ReactNode;
+};
+
+/**
+ * .e-f: a 60-high soft field (#F1EFF5, radius 20) with a grey icon. While
+ * typing it turns white inside a 2px purple ring, fading over .2s.
+ */
+function SoftField({ icon, placeholder, trailing, onFocus, onBlur, style, ...input }: SoftFieldProps) {
+  const reduce = useReduceMotion();
+  const focus = useRef(new Animated.Value(0)).current;
+
+  function fadeTo(value: number) {
+    if (reduce) {
+      focus.setValue(value);
+      return;
+    }
+    Animated.timing(focus, { toValue: value, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }
+
+  return (
+    <View style={styles.field}>
+      <Animated.View pointerEvents="none" style={[styles.fieldFocus, { opacity: focus }]} />
+      <Glyph name={icon} size={20} color={look.soft} />
+      <TextInput
+        accessibilityLabel={placeholder}
+        placeholder={placeholder}
+        placeholderTextColor={look.soft}
+        selectionColor={colors.purple}
+        {...input}
+        onFocus={(e) => {
+          fadeTo(1);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          fadeTo(0);
+          onBlur?.(e);
+        }}
+        style={[styles.input, style]}
+      />
+      {trailing}
+    </View>
+  );
+}
+
+const LEVELS = [
+  null,
+  { label: 'Weak', bar: colors.red, text: colors.redText },
+  { label: 'OK', bar: colors.amber, text: colors.yellowText },
+  { label: 'Good', bar: colors.green, text: colors.mintText },
+  { label: 'Strong', bar: colors.green, text: colors.mintText },
+] as const;
+
+/** 0 = empty; 1–4 = Weak, OK, Good, Strong, from its length and how many kinds of character it mixes. */
+function passwordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
+  if (password.length === 0) return 0;
+  if (password.length < 6) return 1;
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
+  let points = 0;
+  if (password.length >= 8) points += 1;
+  if (password.length >= 12) points += 1;
+  if (kinds >= 2) points += 1;
+  if (kinds >= 3) points += 1;
+  return points <= 1 ? 1 : points === 2 ? 2 : points === 3 ? 3 : 4;
+}
+
+/** Four 4-high bars that fill left to right (e-fill, .5s, .15s apart) and the word in the matching colour. */
+function StrengthMeter({ level }: { level: number }) {
+  const info = LEVELS[level];
+  return (
+    <View style={styles.meter} accessible accessibilityLabel={info ? `Password strength: ${info.label}` : undefined}>
+      {[0, 1, 2, 3].map((i) => (
+        <MeterBar key={i} index={i} on={i < level} color={info?.bar ?? tint.track} />
+      ))}
+      <Text style={[styles.meterLabel, { color: info?.text ?? look.soft }]}>{info?.label ?? ''}</Text>
+    </View>
+  );
+}
+
+function MeterBar({ index, on, color }: { index: number; on: boolean; color: string }) {
+  const reduce = useReduceMotion();
+  const fill = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduce) {
+      fill.setValue(on ? 1 : 0);
+      return;
+    }
+    const animation = Animated.timing(fill, {
+      toValue: on ? 1 : 0,
+      duration: on ? 500 : 250,
+      // Filling runs left to right, emptying right to left.
+      delay: on ? index * 150 : (3 - index) * 60,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [on, index, reduce, fill]);
+  return (
+    <View style={styles.bar}>
+      <Animated.View style={[styles.barFill, { backgroundColor: color, transform: [{ scaleX: fill }] }]} />
+    </View>
+  );
+}
+
+/** .e-g: the white 56-high pill with Google's mark. */
+function GoogleButton({ onPress, loading }: { onPress: () => void; loading: boolean }) {
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="tab"
-      aria-selected={active}
-      style={({ pressed }) => [styles.seg, active && styles.segOn, pressed && !active && styles.pressed]}
+      disabled={loading}
+      accessibilityRole="button"
+      accessibilityLabel="Continue with Google"
+      accessibilityState={{ busy: loading }}
+      style={({ pressed }) => [styles.google, pressed && !loading && styles.googlePressed]}
     >
-      <Text style={[styles.segText, active && styles.segTextOn]} numberOfLines={1}>
-        {label}
-      </Text>
+      {loading ? <ActivityIndicator color={colors.ink} size="small" /> : <GoogleMark size={20} />}
+      <Text style={styles.googleLabel}>Continue with Google</Text>
     </Pressable>
+  );
+}
+
+/** "New here? Create account": grey lead, purple 600 link, in a 44-high tap row. */
+function SwitchLine({ lead, action, onPress }: { lead?: string; action: string; onPress: () => void }) {
+  return (
+    <View style={styles.switchRow}>
+      {lead ? <Text style={styles.switchLead}>{lead} </Text> : null}
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        hitSlop={{ left: 8, right: 8 }}
+        style={({ pressed }) => [styles.switchHit, pressed && styles.pressed]}
+      >
+        <Text style={styles.switchAction}>{action}</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    backgroundColor: look.periwinkle,
+  },
+  lowerFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    bottom: 0,
     backgroundColor: colors.bg,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 20,
   },
-  wash: {
-    position: 'absolute',
-    left: -60,
-    top: -120,
+  board: {
+    flexGrow: 1,
   },
   pressed: {
     opacity: 0.6,
   },
   top: {
-    gap: 32,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    backgroundColor: look.periwinkle,
+    overflow: 'hidden',
   },
-  spacer: {
-    flex: 1,
-    minHeight: 32,
-  },
-  // Brand: 60 white tile, 14 gap, Cabinet 34/38 and a 15/21 muted line.
+  // Brand: 40 navy tile (radius 14) with the sparkle, 10 from Cabinet 22 white.
   brand: {
+    position: 'absolute',
+    left: 24,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 10,
   },
-  mark: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
+  brandTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: look.navy,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 10px 26px rgba(88,54,214,0.16), 0 0 0 0.5px rgba(17,17,17,0.06)',
   },
-  brandText: {
+  brandName: {
+    fontFamily: font.display,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
+    color: '#FFFFFF',
+  },
+  readyCard: {
+    right: 26,
+    width: 132,
+    backgroundColor: '#FFFFFF',
+  },
+  readyRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
+  readyTitle: {
+    fontFamily: font.bold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.ink,
+  },
+  readySub: {
+    fontFamily: font.regular,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.muted,
+  },
+  tonightCard: {
+    right: 118,
+    width: 124,
+    backgroundColor: look.sun,
+  },
+  tonightEyebrow: {
+    fontFamily: font.bold,
+    fontSize: 10.5,
+    lineHeight: 14,
+    letterSpacing: 0.4,
+    color: look.navy,
+  },
+  tonightTitle: {
+    fontFamily: font.display,
+    fontSize: 15,
+    lineHeight: 19,
+    color: look.navy,
+    marginTop: 2,
+  },
+  sheetWrap: {
+    flexGrow: 1,
+  },
+  // .e-sheet: #FAF9F7, 34 top corners, 28 24 30.
+  sheet: {
+    flexGrow: 1,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    paddingTop: 28,
+    paddingHorizontal: 24,
+  },
+  // .e-h: Cabinet Grotesk 800, 38/40, -1.3.
   title: {
-    fontFamily: type.pageTitle.fontFamily,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -0.9,
+    fontFamily: font.display,
+    fontSize: 38,
+    lineHeight: 40,
+    letterSpacing: -1.3,
     color: colors.ink,
-    textAlign: 'center',
-  },
-  tagline: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.muted,
-    textAlign: 'center',
-  },
-  // KIT .segs / .seg / .seg.on
-  segs: {
-    flexDirection: 'row',
-    gap: 4,
-    padding: 4,
-    borderRadius: 16,
-    backgroundColor: 'rgba(21,21,26,0.05)',
-  },
-  seg: {
-    flex: 1,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segOn: {
-    backgroundColor: colors.surface,
-    boxShadow: '0 2px 8px rgba(28,22,51,0.08), 0 0 0 0.5px rgba(17,17,17,0.06)',
-  },
-  segText: {
-    fontFamily: type.taskTitle.fontFamily,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.muted,
-  },
-  segTextOn: {
-    fontFamily: type.button.fontFamily,
-    color: colors.ink,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 44,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    fontFamily: type.button.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.muted,
-  },
-  form: {
-    gap: 16,
   },
   helper: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
+    fontFamily: font.medium,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: colors.muted,
+    marginTop: 10,
+  },
+  fields: {
+    gap: 10,
+  },
+  field: {
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: look.field,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 16,
+    paddingRight: 8,
+  },
+  // :focus-within: white, a 2px purple ring and a soft purple shadow.
+  fieldFocus: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 0 2px #6C4CE8, 0 10px 22px rgba(108,76,232,0.14)',
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    fontFamily: font.medium,
+    fontSize: 16,
+    color: colors.ink,
+    paddingVertical: 0,
+    // The ring is drawn by the field; no browser focus outline on web.
+    outlineWidth: 0,
+  },
+  eye: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Meter: 8 under the password field, inset 4 each side.
+  meter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: -2,
+    marginHorizontal: 4,
+  },
+  bar: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: tint.track,
+    overflow: 'hidden',
+  },
+  barFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    transformOrigin: 'left',
+  },
+  // A fixed slot, so the bars don't change length as the word changes.
+  meterLabel: {
+    minWidth: 38,
+    marginLeft: 6,
+    fontFamily: font.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  fieldError: {
+    marginTop: -4,
+    marginHorizontal: 4,
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.redText,
+  },
+  fieldNote: {
+    marginTop: -4,
+    marginHorizontal: 4,
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.muted,
   },
-  dots: {
-    fontSize: 18,
-    letterSpacing: 3,
+  foundName: {
+    fontFamily: font.semiBold,
+    color: colors.mintText,
   },
-  // KIT .link, right-aligned 10 under the password field.
+  forgotRow: {
+    alignItems: 'flex-end',
+  },
   forgot: {
-    alignSelf: 'flex-end',
     height: 44,
     justifyContent: 'center',
-    marginTop: -6,
   },
-  link: {
-    fontFamily: type.button.fontFamily,
+  forgotText: {
+    fontFamily: font.semiBold,
     fontSize: 14,
     lineHeight: 20,
     color: colors.purple,
   },
-  m: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
-  },
-  coral: {
-    color: colors.redText,
-  },
-  foundName: {
-    fontFamily: type.taskTitle.fontFamily,
-    color: colors.mintText,
+  beforeButton: {
+    marginTop: 18,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 8,
     backgroundColor: colors.redSoft,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 12,
   },
   errorText: {
     flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: font.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: colors.redText,
   },
   noticeBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 8,
     backgroundColor: colors.mint,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 12,
   },
   noticeText: {
     flex: 1,
-    fontFamily: type.caption.fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: font.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: colors.mintText,
   },
-  bottom: {
-    gap: 16,
-  },
-  // Board .or: 13px faint "or" between two .5 #DCD8E3 rules, 12 apart.
+  // .e-or: 12.5/600 soft grey between two .5 rules, 16 above and below.
   or: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginVertical: 16,
   },
   orLine: {
     flex: 1,
     height: 0.5,
-    backgroundColor: '#DCD8E3',
+    backgroundColor: tint.rule,
   },
   orText: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.faint,
+    fontFamily: font.semiBold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: look.soft,
+  },
+  google: {
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.12), 0 6px 14px rgba(28,22,51,0.05)',
+  },
+  googlePressed: {
+    transform: [{ scale: 0.97 }],
+  },
+  googleLabel: {
+    fontFamily: font.semiBold,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: colors.ink,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  switchLead: {
+    fontFamily: font.regular,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: colors.muted,
+  },
+  switchHit: {
+    height: 44,
+    justifyContent: 'center',
+  },
+  switchAction: {
+    fontFamily: font.semiBold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: colors.purple,
   },
 });

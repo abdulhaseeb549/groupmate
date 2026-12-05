@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from '@expo-google-fonts/manrope';
 import { View } from 'react-native';
@@ -17,10 +17,12 @@ import { ResetPasswordScreen } from './screens/ResetPasswordScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupNeededScreen } from './screens/SetupNeededScreen';
 import { StudyScreen } from './screens/StudyScreen';
+import { WelcomeExit, WelcomeScreen } from './screens/WelcomeScreen';
 import { AuthProvider, useAuth } from './state/AuthProvider';
 import { NavigationProvider, useNavigation } from './state/NavigationProvider';
 import { ProjectProvider, useProject } from './state/ProjectRepository';
 import { DeadlinesProvider } from './state/deadlines';
+import { loadWelcomeSeen, saveWelcomeSeen } from './state/welcomeSeen';
 import { AddDeadlineFlow } from './components/deadlines/AddDeadlineFlow';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
@@ -47,6 +49,27 @@ function AppShell() {
 
   const { session } = useAuth();
   const recovery = useIncomingPasswordRecovery();
+  // The welcome slides show once per phone, before the first sign-in.
+  // undefined = not read from storage yet.
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean | undefined>(undefined);
+  const [authStart, setAuthStart] = useState<WelcomeExit>('signIn');
+  // An invite link goes straight to Create account, slides or not.
+  const inviteCode = useIncomingInviteCode();
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadWelcomeSeen().then((seen) => {
+      if (!cancelled) setWelcomeSeen((current) => current ?? seen);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Someone already signed in on this phone never needs the slides after signing out.
+  useEffect(() => {
+    if (session) void saveWelcomeSeen();
+  }, [session]);
 
   // Checked before the normal session split: tapping a reset-password
   // email link usually establishes a real session, but landing straight
@@ -63,7 +86,19 @@ function AppShell() {
   }
 
   if (session === null) {
-    return <AuthScreen />;
+    if (welcomeSeen === undefined) return <LoadingScreen />;
+    if (!welcomeSeen && !inviteCode) {
+      return (
+        <WelcomeScreen
+          onDone={(exit) => {
+            setAuthStart(exit);
+            setWelcomeSeen(true);
+            void saveWelcomeSeen();
+          }}
+        />
+      );
+    }
+    return <AuthScreen initialMode={authStart} initialInviteCode={inviteCode} />;
   }
 
   return (

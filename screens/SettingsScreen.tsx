@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FadeIn } from '../components/FadeIn';
@@ -11,6 +11,7 @@ import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { colors, type } from '../theme';
+import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 
 type SettingsView = 'list' | 'profile' | 'password';
@@ -132,6 +133,11 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
         </View>
       </FadeIn>
 
+      {/* Moved here from the bottom of Home when Home got its new look. */}
+      <FadeIn delay={200}>
+        <UpdateCheckRow />
+      </FadeIn>
+
       <ConfirmDialog
         visible={signOutVisible}
         title="Sign out"
@@ -143,6 +149,61 @@ function SettingsList({ onOpenProfile, onOpenPassword }: { onOpenProfile: () => 
           void signOut();
         }}
         onCancel={() => setSignOutVisible(false)}
+      />
+    </>
+  );
+}
+
+/** "Check for app update": compares this APK's build with the newest release. */
+function UpdateCheckRow() {
+  const [result, setResult] = useState<UpdateCheckResult | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  async function check() {
+    if (checking) return;
+    setChecking(true);
+    const next = await checkForUpdate();
+    setChecking(false);
+    setResult(next);
+  }
+
+  return (
+    <>
+      <Pressable
+        onPress={check}
+        disabled={checking}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.updateRow, pressed && styles.updatePressed]}
+      >
+        <Icon name="download" size={15} color={colors.muted} strokeWidth={1.9} />
+        <Text style={styles.m}>{checking ? 'Checking…' : 'Check for app update'}</Text>
+      </Pressable>
+
+      <ConfirmDialog
+        visible={result !== null}
+        title={
+          result?.status === 'update_available'
+            ? 'Update available'
+            : result?.status === 'up_to_date'
+              ? "You're up to date"
+              : "Couldn't check"
+        }
+        message={
+          result?.status === 'update_available'
+            ? `Build ${result.latestBuild} is ready — you have build ${result.currentBuild}.`
+            : result?.status === 'up_to_date'
+              ? `You already have the latest build (${result.currentBuild}).`
+              : result?.status === 'unknown'
+                ? result.message
+                : undefined
+        }
+        confirmLabel={result?.status === 'update_available' ? 'Update now' : 'OK'}
+        cancelLabel={result?.status === 'update_available' ? 'Later' : 'Close'}
+        onConfirm={() => {
+          if (result?.status === 'update_available') void Linking.openURL(result.downloadUrl);
+          setResult(null);
+        }}
+        onCancel={() => setResult(null)}
       />
     </>
   );
@@ -398,6 +459,18 @@ const styles = StyleSheet.create({
   },
   coral: {
     color: colors.redText,
+  },
+  updateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  updatePressed: {
+    opacity: 0.6,
   },
   hair: {
     height: 0.5,

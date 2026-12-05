@@ -1,4 +1,4 @@
-export { colors, gradients, purpleHalo } from './colors';
+export { colors, look, gradients, purpleHalo } from './colors';
 export {
   type,
   Manrope_400Regular,
