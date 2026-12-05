@@ -4,7 +4,7 @@ import { KeyboardAvoider } from '../KeyboardAvoider';
 import { PressScale, Rise } from '../home/homeMotion';
 import { clockLabel, dayLabel } from '../../state/studyCall';
 import { PackTopic } from '../../state/studyPack';
-import { subjectInitials, TodaysClass } from '../../state/syllabus';
+import { TodaysClass } from '../../state/syllabus';
 import { colors, look } from '../../theme';
 import { StudyPhoto } from '../../utils/studyPhotos';
 import { BottomBar, card, CircleButton, ErrorNote, font, Glyph, Label, PrimaryButton, Spinner, Sparkle } from '../study/ui';
@@ -98,7 +98,7 @@ export function LearnedView({
     setAdded((a) => [...a, { key: `added-${Date.now()}`, title: title.slice(0, 120), subjectId }]);
   }
 
-  function addRow(subjectId: string | null, rowKey: string) {
+  function addRow(subjectId: string | null, rowKey: string, empty = false) {
     return typingFor === rowKey ? (
       <TextInput
         value={draft}
@@ -121,9 +121,10 @@ export function LearnedView({
         accessibilityRole="button"
         accessibilityLabel="Add a topic"
         to={0.92}
-        style={s.plus}
+        style={empty ? s.plusWide : s.plus}
       >
         <Art name="plus" size={16} color={colors.muted} strokeWidth={2.4} />
+        {empty ? <Text style={s.plusText}>Add a topic</Text> : null}
       </PressScale>
     );
   }
@@ -169,7 +170,7 @@ export function LearnedView({
             ) : null}
           </ScrollView>
 
-          <Label right={rows.length > 0 ? <Text style={s.labRight}>tap to drop</Text> : undefined}>
+          <Label right={rows.some((r) => r.topics.length > 0) || added.length > 0 ? <Text style={s.labRight}>tap to drop</Text> : undefined}>
             {rows.length > 0 || classes === null ? "From today's classes" : 'Topics'}
           </Label>
           <Rise>
@@ -187,7 +188,9 @@ export function LearnedView({
                       <View key={r.subjectId} style={s.row}>
                         {i === 0 ? null : <View style={s.rowLine} />}
                         <View style={s.who}>
-                          <Text style={[s.code, { color: tone.ink }]}>{subjectInitials(r.name, r.code)}</Text>
+                          <Text style={[s.code, { color: tone.ink }]} numberOfLines={1}>
+                            {r.name}
+                          </Text>
                           <Text style={s.time}>{clockLabel(r.startsAt)}</Text>
                         </View>
                         <View style={s.chips}>
@@ -203,7 +206,7 @@ export function LearnedView({
                           {extra.map((a) => (
                             <TopicChip key={a.key} title={a.title} on={!dropped.has(a.key)} tone={tone} onPress={() => toggle(a.key)} />
                           ))}
-                          {addRow(r.subjectId, r.subjectId)}
+                          {addRow(r.subjectId, r.subjectId, r.topics.length + extra.length === 0)}
                         </View>
                       </View>
                     );
@@ -220,7 +223,7 @@ export function LearnedView({
                             onPress={() => toggle(a.key)}
                           />
                         ))}
-                        {addRow(null, 'none')}
+                        {addRow(null, 'none', added.length === 0)}
                       </View>
                     </View>
                   ) : null}
@@ -301,25 +304,22 @@ const s = StyleSheet.create({
   list: { overflow: 'hidden' },
   loading: { paddingVertical: 28, alignItems: 'center' },
   row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
-    paddingLeft: 12,
-    paddingRight: 14,
+    gap: 10,
+    paddingTop: 14,
+    paddingBottom: 14,
+    paddingHorizontal: 16,
   },
   rowLine: {
     position: 'absolute',
-    left: 72,
-    right: 14,
+    left: 16,
+    right: 16,
     top: 0,
     height: 0.5,
     backgroundColor: look.hairline,
   },
-  who: { width: 48, gap: 1, paddingTop: 2 },
-  code: { fontFamily: font.medium, fontSize: 14, lineHeight: 19 },
-  time: { fontFamily: font.regular, fontSize: 11, lineHeight: 15, color: look.soft },
+  who: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  code: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, flexShrink: 1 },
+  time: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: look.soft },
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pk: {
     height: 40,
@@ -331,6 +331,16 @@ const s = StyleSheet.create({
     maxWidth: '100%',
   },
   pkText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, flexShrink: 1 },
+  plusWide: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: '#F4F2F8',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  plusText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.muted },
   plus: {
     width: 40,
     height: 40,
