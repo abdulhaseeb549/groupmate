@@ -7,8 +7,8 @@ import { ActionButton } from '../../start/parts';
 import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { boardTime, gapText, gapToNext, useFocusBoard, useMyClass, weekStartIst } from '../../../state/focusBoard';
 import { closeTimer, modeLabel, openFocusRoute, TimerSession } from '../../../state/focusTimer';
-import { localIso } from '../../../state/studyCall';
-import { buildStudyPath, PathPackRow, streakApi } from '../../../state/studyStreak';
+import { buildStudyPath, dayBefore, istIso, PATH_FOCUS_SECONDS, PathPackRow, streakApi, studyDays } from '../../../state/studyStreak';
+import { Bee } from '../../mascot/Bee';
 import { colors, look } from '../../../theme';
 import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from './parts';
 
@@ -17,8 +17,11 @@ import { Appear, DarkChip, EASE, font, fx, GlassCircle, Glyph, useCountUp } from
  * this week.
  *
  * The Study path is the one Home shows (studyStreak.ts): a day counts when
- * that day's pack is finished. A focus session does not tick a day by
- * itself, so today's stop is ticked only when today's pack is done.
+ * that day's pack is finished, or when a focus session of 25 minutes or
+ * more finished that day (India time). This session ticks today straight
+ * away when it is 25+ minutes; the path reads again once it is saved.
+ *
+ * The Done! bee jumps beside the minutes.
  *
  * Left out for now: "Phone time today" (part 2, screen time) and "0 apps
  * opened" (part 3, app blocking).
@@ -55,6 +58,7 @@ export function TimerDone({ s }: { s: TimerSession }) {
           <View style={d.topb}>
             <GlassCircle glyph="close" label="Close" onPress={closeTimer} />
           </View>
+          <Bee pose="done" size={112} dark style={[d.bee, { top: insets.top + 16 + 50 }]} />
           <Text style={d.h1} accessibilityRole="header">
             Session done
           </Text>
@@ -85,7 +89,7 @@ export function TimerDone({ s }: { s: TimerSession }) {
 
         <View style={d.sheet}>
           <Appear delay={150}>
-            <PathCard />
+            <PathCard countsToday={Math.round(s.bankedMs / 1000) >= PATH_FOCUS_SECONDS} saved={s.save === 'saved'} />
           </Appear>
           {spaceId ? (
             <Appear delay={230}>
@@ -108,22 +112,26 @@ export function TimerDone({ s }: { s: TimerSession }) {
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-type PathLoad = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: PathPackRow[] };
+type PathLoad = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: PathPackRow[]; focusDays: string[] };
 
-function PathCard() {
+/**
+ * @param countsToday this session is 25+ minutes: today is ticked before the read says so.
+ * @param saved the session's row is in: read again so the path is the server's.
+ */
+function PathCard({ countsToday, saved }: { countsToday: boolean; saved: boolean }) {
   const [load, setLoad] = useState<PathLoad>({ status: 'loading' });
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     setLoad({ status: 'loading' });
-    void streakApi.recent().then((out) => {
+    void streakApi.path().then((out) => {
       if (!alive) return;
-      setLoad(out.ok ? { status: 'ready', rows: out.data } : { status: 'error' });
+      setLoad(out.ok ? { status: 'ready', rows: out.data.packs, focusDays: out.data.focusDays } : { status: 'error' });
     });
     return () => {
       alive = false;
     };
-  }, [tries]);
+  }, [tries, saved]);
 
   if (load.status === 'error') {
     return (
@@ -138,15 +146,17 @@ function PathCard() {
   }
 
   const now = new Date();
+  const today = istIso(now);
   const rows = load.status === 'ready' ? load.rows : [];
-  const path = buildStudyPath(rows, now);
-  const done = new Set(rows.filter((r) => r.done_at).map((r) => r.pack_on));
+  // Optimistic: this session's day, before the saved row is read back.
+  const focusDays = [...(load.status === 'ready' ? load.focusDays : []), ...(countsToday ? [today] : [])];
+  const path = buildStudyPath(rows, now, focusDays);
+  const done = studyDays(rows, focusDays);
   const stops = [-4, -3, -2, -1, 0, 1].map((n) => {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
-    const iso = localIso(day);
+    const iso = dayBefore(today, -n);
     return {
       key: iso,
-      label: n === 0 ? 'Today' : DAY[day.getDay()],
+      label: n === 0 ? 'Today' : DAY[new Date(`${iso}T00:00:00Z`).getUTCDay()],
       state: n > 0 ? ('next' as const) : done.has(iso) ? ('done' as const) : n === 0 ? ('open' as const) : ('missed' as const),
       today: n === 0,
     };
@@ -294,6 +304,8 @@ const d = StyleSheet.create({
   page: { backgroundColor: colors.bg, zIndex: 50, elevation: 50 },
   head: { backgroundColor: look.navy, paddingHorizontal: 20, paddingBottom: 66, overflow: 'hidden' },
   circles: { position: 'absolute', right: -90, top: -90 },
+  // Beside the title and the minutes, on the right.
+  bee: { position: 'absolute', right: 18 },
   topb: { height: 44, flexDirection: 'row', alignItems: 'center' },
   h1: { marginTop: 14, fontFamily: font.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.5, color: '#FFFFFF' },
   heroRow: { marginTop: 18, flexDirection: 'row', alignItems: 'baseline', gap: 8 },

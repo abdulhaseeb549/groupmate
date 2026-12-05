@@ -30,6 +30,7 @@ import { useOptionalProject } from '../state/ProjectRepository';
 import type { ProjectSchedule } from '../state/projectSchedule';
 import { daysUntil, fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
 import { useStudyPath } from '../state/studyStreak';
+import { useTimerSession } from '../state/focusTimer';
 import { buildDueSoon } from '../state/today';
 import { useAgentNotice } from '../state/studyAgent';
 import { colors, look } from '../theme';
@@ -147,8 +148,11 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     }
   }
 
-  // Study path: read again whenever the pack screens close, like PackCard.
-  const studyPath = useStudyPath(!!currentUserId && packRoute === null, packRoute === null);
+  // Study path: read again whenever the pack screens or the focus timer close
+  // (a 25+ min focus session counts the day too).
+  const timer = useTimerSession();
+  const timerCovers = !!timer && timer.view === 'full';
+  const studyPath = useStudyPath(!!currentUserId && packRoute === null, packRoute === null && !timer);
   const todayPack = studyPath?.todayPack ?? null;
 
   const myTasks = useMemo(() => tasks.filter((t) => t.assigneeId === currentUserId), [tasks, currentUserId]);
@@ -261,6 +265,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       past={studyPath ? studyPath.past.map((d) => d.done) : [false, false, false]}
       todayDone={studyPath?.todayDone ?? false}
       hasPack={!!todayPack}
+      broken={studyPath?.broken ?? false}
+      animate={packRoute === null && !timerCovers}
       onOpen={() =>
         todayPack
           ? openPack({ name: 'pack', packId: todayPack.id, step: todayPack.done ? 'done' : undefined })

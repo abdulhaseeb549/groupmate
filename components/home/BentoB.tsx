@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
+import { Bee } from '../mascot/Bee';
 import { PressScale } from './homeMotion';
 import { Member } from '../../data/member';
 import { colors, look } from '../../theme';
@@ -128,6 +129,10 @@ type StudyPathTileProps = {
   todayDone: boolean;
   /** Today's pack exists, so a tap opens it (else Study). */
   hasPack: boolean;
+  /** Yesterday was missed and today isn't done: the Oh no bee and "Start again today". */
+  broken?: boolean;
+  /** False while Home is covered (the bee holds still). */
+  animate?: boolean;
   onOpen: () => void;
 };
 
@@ -136,10 +141,17 @@ type StudyPathTileProps = {
  * right — the last three days (navy check if a pack was finished, a grey dot
  * if not), today big and yellow, tomorrow a hollow ring. Real days only.
  */
-export function StudyPathTileB({ streak, past, todayDone, hasPack, onOpen }: StudyPathTileProps) {
+export function StudyPathTileB({ streak, past, todayDone, hasPack, broken = false, animate = true, onOpen }: StudyPathTileProps) {
   const [width, setWidth] = useState(0);
-  const streakText =
-    streak === null ? '' : streak > 0 ? `${streak} day streak` : 'No streak yet';
+  // A broken streak: no flame, a small sad bee and one calm line.
+  const sad = broken && streak !== null && !todayDone;
+  const streakText = sad
+    ? 'Start again today'
+    : streak === null
+      ? ''
+      : streak > 0
+        ? `${streak} day streak`
+        : 'No streak yet';
   const todayText = todayDone ? "Today's pack done" : hasPack ? "Today's pack ready" : 'No pack yet today';
   return (
     <PressScale
@@ -149,9 +161,17 @@ export function StudyPathTileB({ streak, past, todayDone, hasPack, onOpen }: Stu
       accessibilityHint={hasPack ? "Opens today's pack" : 'Opens Study'}
       style={styles.study}
     >
+      {sad ? (
+        <>
+          <Bee pose="ohno" size={40} animate={animate} style={styles.sadBee} />
+          <Text style={styles.sadText} numberOfLines={2}>
+            Start again today
+          </Text>
+        </>
+      ) : null}
       <View style={styles.tileTop}>
         <Text style={styles.studyTitle}>Study path</Text>
-        {streak !== null ? (
+        {streak !== null && !sad ? (
           <View style={styles.streak}>
             <Icon
               name="flame"
@@ -433,6 +453,23 @@ const styles = StyleSheet.create({
   },
   road: {
     height: ROAD_H,
+  },
+  // The Oh no bee sits in the top-right corner, where the flame was.
+  sadBee: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+  },
+  // Two short lines, clear of today's stop on the road.
+  sadText: {
+    position: 'absolute',
+    top: 38,
+    left: 14,
+    width: 76,
+    fontFamily: MANROPE.medium,
+    fontSize: 12,
+    lineHeight: 15,
+    color: colors.muted,
   },
   chat: {
     height: 116,

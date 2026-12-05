@@ -8,6 +8,7 @@ import { LoadingScreen } from '../LoadingScreen';
 import { Pop, Rise, useReduceMotion } from '../intro/motion';
 import { PressScale } from '../home/homeMotion';
 import { ActionButton, CircleButton, StartGlyph } from '../start/parts';
+import { Bee } from '../mascot/Bee';
 import { CalendarOverlay } from '../../screens/CalendarScreen';
 import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen, StudyTrack } from '../../state/aboutYou';
 import { useNavigation } from '../../state/NavigationProvider';
@@ -186,7 +187,9 @@ export function AboutScreen({
         showsVerticalScrollIndicator={false}
       >
         <StepBar step={1} onBack={onBack} />
-        <Rise style={styles.titleGap}>
+        {/* The Hello bee greets a new student at the top of the first screen. */}
+        <Bee pose="hello" size={120} style={styles.bee} />
+        <Rise style={styles.beeGap}>
           <Text style={styles.h1} accessibilityRole="header">
             {'What are you\nstudying for?'}
           </Text>
@@ -475,6 +478,13 @@ const styles = StyleSheet.create({
   },
   titleGap: {
     marginTop: 16,
+  },
+  bee: {
+    marginTop: 14,
+    marginLeft: -8,
+  },
+  beeGap: {
+    marginTop: 6,
   },
   // The page title: the one display line on the page (owner's size rule, 5 Dec: 24-26, Cabinet Bold).
   h1: {

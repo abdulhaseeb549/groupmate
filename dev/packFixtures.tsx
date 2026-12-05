@@ -4,7 +4,7 @@ import { useNavigation } from '../state/NavigationProvider';
 import type { PackRoute } from '../state/packRoutes';
 import { localIso } from '../state/studyCall';
 import { Pack, packApi, PackQuiz, PackWritten, thisWeek } from '../state/studyPack';
-import { PathPackRow, streakApi } from '../state/studyStreak';
+import { istIso, PathPackRow, streakApi } from '../state/studyStreak';
 import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, SubjectProgress, syllabusApi, TodaysClass } from '../state/syllabus';
 import { installReaderFixtures, PREVIEW_BIO_ID, PREVIEW_CHEM_ID } from './readerFixtures';
@@ -372,17 +372,22 @@ export function installPackFixtures() {
   };
   // Study path on Home: packs finished on the last three days (a 3-day
   // streak), one a week ago, and today's once the preview makes one.
-  // `?path=none` shows a student with no packs yet.
+  // `?path=none` shows a student with no packs yet; `?path=broken` one who
+  // missed yesterday (the Oh no bee on Home).
   streakApi.recent = async () => {
     await wait(200);
     const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
-    if (new URLSearchParams(search).get('path') === 'none') return ok([]);
-    const daysAgo = (n: number) => localIso(new Date(Date.now() - n * 86_400_000));
-    const at = (n: number) => `${daysAgo(n)}T18:30:00.000Z`;
-    const rows: PathPackRow[] = [1, 2, 3, 7].map((n) => ({ id: `pack-${n}`, pack_on: daysAgo(n), done_at: at(n) }));
+    const mode = new URLSearchParams(search).get('path');
+    if (mode === 'none') return ok([]);
+    const daysAgo = (n: number) => istIso(Date.now() - n * 86_400_000);
+    const at = (n: number) => `${daysAgo(n)}T12:30:00.000Z`;
+    const rows: PathPackRow[] = (mode === 'broken' ? [2, 3, 4] : [1, 2, 3, 7]).map((n) => ({ id: `pack-${n}`, pack_on: daysAgo(n), done_at: at(n) }));
+    if (mode === 'broken') return ok(rows);
     if (pack) rows.unshift({ id: pack.id, pack_on: localIso(), done_at: pack.doneAt });
     return ok(rows);
   };
+  // No focus sessions in the preview (TimerDone ticks today itself after a 25+ min one).
+  streakApi.focusDays = async () => ok([]);
 }
 
 function startRoute(): PackRoute | null {
