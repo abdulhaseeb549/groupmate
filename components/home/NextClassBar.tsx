@@ -99,7 +99,6 @@ export function NextClassBar({ item, now, onOpen }: { item: CalItem; now: Date; 
   const body = (
     <>
       <View style={styles.tile}>
-        <Sheen fill={SHEEN.pad} radius={18} />
         <Svg width={34} height={34} viewBox="0 0 24 24" fill="none">
           <Ellipse cx={12} cy={6} rx={7} ry={2.8} stroke={look.navy} strokeWidth={1.8} />
           <Path
@@ -162,6 +161,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },

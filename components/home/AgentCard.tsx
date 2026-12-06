@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PressScale } from './homeMotion';
-import { SHEEN, Sheen } from './Sheen';
 import { AgentMark } from '../agent/parts';
 import { AgentChange, applyChange, moveRows, undoChange } from '../../state/studyAgent';
 import { colors } from '../../theme';
@@ -80,7 +79,6 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
 
   return (
     <View style={[styles.card, first && styles.first]}>
-      <Sheen fill={SHEEN.card} radius={22} />
       {several ? (
         <PressScale
           onPress={() => onOpen(change)}

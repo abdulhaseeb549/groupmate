@@ -2,10 +2,9 @@ import { StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 /**
- * Home's quiet depth: each surface keeps its colour, but a soft gradient
- * (two near hues, light at the top) sits under its content. Approved mockup:
- * Web App\GroupMate design\motion\home-subtle-before-after.png.
- * Values come from that mockup; no new tokens.
+ * Home's depth: a few coloured surfaces (header, project card, yellow bars,
+ * navy buttons, Study path) get a soft gradient under their content. White
+ * cards and see-through buttons stay flat. No new tokens.
  */
 type Fill = {
   colors: readonly [string, string, ...string[]];
@@ -15,18 +14,16 @@ type Fill = {
 };
 
 export const SHEEN = {
-  header: { colors: ['#8085F2', '#7479EE', '#6669E6'], locations: [0, 0.45, 1], angle: 165 },
-  glassBtn: { colors: ['rgba(255,255,255,0.26)', 'rgba(255,255,255,0.15)'], angle: 180 },
-  glassDay: { colors: ['rgba(255,255,255,0.21)', 'rgba(255,255,255,0.10)'], angle: 180 },
-  dayOn: { colors: ['#FFFFFF', '#F3F2FF'], angle: 180 },
-  sun: { colors: ['#FFD766', '#FFCD4D', '#FDBF36'], locations: [0, 0.45, 1], angle: 170 },
-  sunMark: { colors: ['#FFD766', '#FDBF36'], angle: 180 },
-  pad: { colors: ['rgba(255,255,255,0.78)', 'rgba(255,255,255,0.55)'], angle: 180 },
-  navy: { colors: ['#2A2F74', '#1E2257', '#181B49'], locations: [0, 0.55, 1], angle: 160 },
-  card: { colors: ['#FFFFFF', '#FAF9FF'], angle: 180 },
-  project: { colors: ['#8388F3', '#7479EE', '#6467E5'], locations: [0, 0.45, 1], angle: 160 },
-  lavender: { colors: ['#F3F2FF', '#ECEBFF', '#E3E1FF'], locations: [0, 0.45, 1], angle: 170 },
-  chatPad: { colors: ['#F1F0FF', '#E4E2FF'], angle: 180 },
+  // One light, from above. The token colour sits in the middle; the top leans
+  // to its brighter neighbour hue and the bottom to its richer one, at the same
+  // or higher strength. Never mixed with white (that is what washes colour out).
+  // Hue travel modelled on the blue-indigo-violet ramps at gradients.app
+  // (about 18 degrees end to end). Stops worked out in OKLCH (Web App\GroupMate design\motion\okramp.py).
+  header: { colors: ['#6C80F6', '#7479EE', '#7A70E9'], locations: [0, 0.5, 1], angle: 180 },
+  project: { colors: ['#6C80F6', '#7479EE', '#7A70E9'], locations: [0, 0.5, 1], angle: 180 },
+  sun: { colors: ['#FDD348', '#FFCD4D', '#FFC23F'], locations: [0, 0.5, 1], angle: 180 },
+  navy: { colors: ['#1C2860', '#1E2257', '#201D56'], locations: [0, 0.5, 1], angle: 180 },
+  lavender: { colors: ['#EDEFFF', '#ECEBFF', '#EBE5FE'], locations: [0, 0.5, 1], angle: 180 },
 } satisfies Record<string, Fill>;
 
 const styles = StyleSheet.create({

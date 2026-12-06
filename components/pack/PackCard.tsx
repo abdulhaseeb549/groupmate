@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { PressScale } from '../home/homeMotion';
+import { SHEEN, Sheen } from '../home/Sheen';
 import { useNavigation } from '../../state/NavigationProvider';
 import { Pack, packApi } from '../../state/studyPack';
 import { look } from '../../theme';
@@ -44,6 +45,7 @@ export function PackCard({ refreshKey, style }: { refreshKey?: string | number; 
       containerStyle={style}
       style={s.card}
     >
+      <Sheen fill={SHEEN.sun} radius={24} />
       <View style={s.icon}>
         {pack ? <Sparkle size={30} color={look.navy} /> : <Art name="camera" size={30} color={look.navy} strokeWidth={1.8} />}
       </View>
@@ -57,6 +59,7 @@ export function PackCard({ refreshKey, style }: { refreshKey?: string | number; 
         </Text>
       </View>
       <View style={s.play}>
+        <Sheen fill={SHEEN.navy} radius={23} />
         <PlayMark size={14} color={look.sun} />
       </View>
     </PressScale>

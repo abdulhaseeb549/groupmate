@@ -47,7 +47,6 @@ export function UpNextBar({ title, when, sub, art, onOpen, onDone }: Props) {
   const body = (
     <>
       <View style={styles.tile}>
-        <Sheen fill={SHEEN.pad} radius={18} />
         {art === 'flask' ? <Flask /> : <Page />}</View>
       <View style={styles.text}>
         <Text style={styles.eyebrow} numberOfLines={1}>
@@ -170,6 +169,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },

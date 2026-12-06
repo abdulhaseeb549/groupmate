@@ -277,10 +277,8 @@ export function ChatTileB({ unread, line, caption, onOpen }: ChatTileProps) {
       accessibilityHint="Opens the team chat"
       style={styles.chat}
     >
-      <Sheen fill={SHEEN.card} radius={26} />
       <View style={styles.tileTop}>
         <View style={styles.iconTile}>
-          <Sheen fill={SHEEN.chatPad} radius={12} />
           <Icon name="chat" size={18} color={CHAT_ICON} strokeWidth={1.9} />
         </View>
         {unread > 0 ? (
