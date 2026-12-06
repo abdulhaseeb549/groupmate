@@ -146,8 +146,16 @@ export function ExplainCard({
           ))}
         </View>
       </Reveal>
-      {followUps.length ? (
+      {explain.source ? (
         <Reveal index={n + 2} animate={animate}>
+          <Text style={styles.source}>
+            From your book: {explain.source.book}
+            {explain.source.pages ? `, ${explain.source.pages}` : ''}
+          </Text>
+        </Reveal>
+      ) : null}
+      {followUps.length ? (
+        <Reveal index={n + 3} animate={animate}>
           <View style={styles.follow}>
             {followUps.map((s) => (
               <PressScale key={s} onPress={() => onFollowUp(s)} accessibilityRole="button" accessibilityLabel={s} style={styles.chip}>
@@ -358,6 +366,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   gap: { marginTop: 12 },
+  source: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted, paddingLeft: 2 },
   p: { fontFamily: F.regular, fontSize: 15, lineHeight: 23, color: colors.ink },
   kw: { fontFamily: F.medium, color: look.periwinkleInk, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: look.periwinkle },
   kwOn: { backgroundColor: look.lavender },

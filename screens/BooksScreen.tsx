@@ -189,6 +189,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           finding={finding}
           error={bookError}
           packMinutes={PACK_MINUTES}
+          hasSyllabus={(progress ?? []).some((p) => p.units > 0)}
           onBack={back}
           onMore={() => setConfirmDelete(true)}
           onFindChapters={() => void findChapters(book)}

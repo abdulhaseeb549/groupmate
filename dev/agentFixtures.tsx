@@ -197,7 +197,10 @@ function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
   if (/chapters|syllabus/.test(s)) return { intent: 'question', answer: { kind: 'syllabus', title: 'No syllabus added yet', lines: [] }, change: null };
-  if (/osmosis|define|kya hai|simpler/.test(s)) return { intent: 'explain', explain: EXPLAIN_DEFINITION, change: null };
+  if (/osmosis|define|kya hai|simpler/.test(s)) {
+    // A chapter of the student's own book: the "From your book" line under the answer.
+    return { intent: 'explain', explain: EXPLAIN_DEFINITION, source: { book: 'Biology Class 11', pages: 'p. 112–118' }, change: null };
+  }
   if (/how fast|velocity|speeds up|sum/.test(s)) return { intent: 'explain', explain: EXPLAIN_SUM, change: null };
   if (/explain|chatelier|equilibrium|example|why/.test(s)) return { intent: 'explain', explain: EXPLAIN_REACTION, change: null };
   if (/write|essay|solve|answer/.test(s)) {

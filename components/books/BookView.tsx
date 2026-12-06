@@ -4,13 +4,14 @@ import { PressScale, Rise } from '../home/homeMotion';
 import { Book, BookChapter } from '../../state/books';
 import { shortDate } from '../../state/studyCall';
 import { colors, look } from '../../theme';
-import { card, CircleButton, ErrorNote, font, PlayMark, PrimaryButton, Spinner, tint } from '../study/ui';
+import { card, CircleButton, ErrorNote, font, PlayMark, PrimaryButton, Spinner } from '../study/ui';
 import { art, BookCover, coverArt, DoneTick, RowLine, TintSpinner } from './bookArt';
 
 /**
  * Board FBook: one book. A lavender header with its cover tilted beside the
  * title, then the chapters in a card: done ones tick, the rest play (a pack
- * on that chapter), and chapters outside the syllabus are faded.
+ * on that chapter). A book is study material by itself: a chapter that
+ * matches no syllabus unit shows its pages instead of its unit, and plays too.
  */
 
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   error: string | null;
   /** Minutes a pack takes (the play rows' "25 min"). */
   packMinutes: number;
+  /** The student has a syllabus: progress then counts only the chapters matched to it. */
+  hasSyllabus: boolean;
   onBack: () => void;
   onMore: () => void;
   onFindChapters: () => void;
@@ -37,13 +40,15 @@ export function BookView({
   finding,
   error,
   packMinutes,
+  hasSyllabus,
   onBack,
   onMore,
   onFindChapters,
   onPlay,
 }: Props) {
-  const inSyllabus = (chapters ?? []).filter((c) => c.unitId);
-  const done = inSyllabus.filter((c) => c.doneOn).length;
+  // With no syllabus, every chapter of the book counts.
+  const counted = hasSyllabus ? (chapters ?? []).filter((c) => c.unitId) : chapters ?? [];
+  const done = counted.filter((c) => c.doneOn).length;
   const reading = book.status === 'reading';
 
   return (
@@ -74,8 +79,8 @@ export function BookView({
               <Text style={s.count}>
                 {reading
                   ? `Page ${book.pagesRead} of ${book.pageCount}`
-                  : inSyllabus.length > 0
-                    ? `${done} of ${inSyllabus.length} chapters done`
+                  : counted.length > 0
+                    ? `${done} of ${counted.length} chapters done`
                     : `${book.pageCount} pages`}
               </Text>
             </View>
@@ -129,23 +134,20 @@ function ChapterRow({
   onPlay: () => void;
 }) {
   const no = String(chapter.position).padStart(2, '0');
-  const out = !chapter.unitId;
-  const sub = chapter.doneOn
-    ? `Unit ${chapter.unitNo ?? ''} · done ${shortDate(chapter.doneOn)}`
-    : `Unit ${chapter.unitNo ?? ''} · ${minutes} min`;
+  // A matched chapter shows its unit; one outside the syllabus shows its pages.
+  const where = chapter.unitId ? `Unit ${chapter.unitNo ?? ''}` : pagesLabel(chapter.pageFrom, chapter.pageTo);
+  const sub = [where, chapter.doneOn ? `done ${shortDate(chapter.doneOn)}` : `${minutes} min`].filter(Boolean).join(' · ');
   return (
-    <View style={[art.row, out && { opacity: 0.5 }]}>
+    <View style={art.row}>
       {first ? null : <RowLine />}
       <Text style={s.no}>{no}</Text>
       <View style={s.rowText}>
         <Text style={art.rowTitle} numberOfLines={2}>
           {chapter.title}
         </Text>
-        {out ? null : <Text style={art.sub}>{sub}</Text>}
+        <Text style={art.sub}>{sub}</Text>
       </View>
-      {out ? (
-        <Text style={s.outText}>Not in syllabus</Text>
-      ) : chapter.doneOn ? (
+      {chapter.doneOn ? (
         <DoneTick />
       ) : (
         <PressScale
@@ -160,6 +162,12 @@ function ChapterRow({
       )}
     </View>
   );
+}
+
+/** "p. 412–440", or "p. 412" for one page; "" when the pages aren't known. */
+function pagesLabel(from: number | null, to: number | null): string {
+  if (!from) return '';
+  return to && to > from ? `p. ${from}–${to}` : `p. ${from}`;
 }
 
 const s = StyleSheet.create({
@@ -208,7 +216,6 @@ const s = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   rowText: { flex: 1, minWidth: 0, gap: 1, paddingVertical: 10 },
-  outText: { fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: tint.rank },
   play: {
     width: 40,
     height: 40,

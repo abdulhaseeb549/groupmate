@@ -36,7 +36,7 @@ export type BookChapter = {
   unitId: string | null;
   /** 1-based place of its unit in the subject's syllabus. */
   unitNo: number | null;
-  /** The day its unit was finished (done, or every topic learned). */
+  /** The day its unit was finished (done, or every topic learned); outside the syllabus, the day a pack on it was finished. */
   doneOn: string | null;
 };
 
@@ -186,6 +186,24 @@ export const booksApi = {
       units = u.data ?? [];
     }
     const byId = new Map(units.map((u, i) => [u.id as string, { u, no: i + 1 }]));
+    // A chapter outside the syllabus has no unit to finish: it is done once a
+    // finished pack was made from it (the play row's topic is the chapter title)
+    // or read its pages.
+    let packs: { done: string; titles: Set<string>; pages: number[] }[] = [];
+    if ((rows.data ?? []).some((r) => !r.unit_id)) {
+      const p = await query<any[]>(() =>
+        supabase.from('daily_packs').select('topics, sources, done_at').not('done_at', 'is', null).order('done_at', { ascending: false }).limit(500)
+      );
+      if (p.ok) {
+        packs = (p.data ?? []).map((r) => ({
+          done: String(r.done_at).slice(0, 10),
+          titles: new Set((Array.isArray(r.topics) ? r.topics : []).map((t: any) => String(t?.title ?? '').trim().toLowerCase())),
+          pages: (Array.isArray(r.sources) ? r.sources : [])
+            .filter((s: any) => s?.kind === 'book' && s.bookId === book.id && Array.isArray(s.pages))
+            .flatMap((s: any) => s.pages as number[]),
+        }));
+      }
+    }
     return {
       ok: true,
       data: (rows.data ?? []).map((r) => {
@@ -196,6 +214,14 @@ export const booksApi = {
           const allLearned = topics.length > 0 && topics.every((t) => !!t.learned_on);
           if (hit.u.done_at) doneOn = String(hit.u.done_at).slice(0, 10);
           else if (allLearned) doneOn = topics.map((t) => t.learned_on as string).sort().pop() ?? null;
+        } else if (!r.unit_id) {
+          const title = String(r.title ?? '').trim().toLowerCase();
+          const from = r.page_from ?? null;
+          const to = r.page_to ?? from;
+          const pack = packs.find(
+            (k) => k.titles.has(title) || (from != null && k.pages.some((n) => n >= from && n <= (to ?? from)))
+          );
+          doneOn = pack ? pack.done : null;
         }
         return {
           id: r.id,

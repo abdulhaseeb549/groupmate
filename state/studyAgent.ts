@@ -117,7 +117,14 @@ export type AskAnswer = { kind: string; title: string; lines: string[] };
 /** A subject question explained (6 Dec): typed blocks the app draws one by one. */
 export type ExplainBlockType = 'text' | 'formula' | 'step' | 'answer' | 'definition' | 'tip' | 'mistake';
 export type ExplainBlock = { type: ExplainBlockType; text: string; label: string; meta: string };
-export type Explain = { blocks: ExplainBlock[]; keywords: { word: string; meaning: string }[]; suggestions: string[] };
+/** The student's own book the explained chapter is from; pages like "p. 52–60". */
+export type ExplainSource = { book: string; pages: string | null };
+export type Explain = {
+  blocks: ExplainBlock[];
+  keywords: { word: string; meaning: string }[];
+  suggestions: string[];
+  source?: ExplainSource | null;
+};
 
 export type AskResult =
   | { type: 'change'; intent: string; change: AgentChange }
@@ -228,6 +235,11 @@ export async function askAgent(
   if (data.answer) return { result: { type: 'answer', intent, answer: data.answer as AskAnswer }, error: null };
   if (data.explain && Array.isArray(data.explain.blocks) && data.explain.blocks.length) {
     const ex = data.explain;
+    const src = data.source;
+    const source: ExplainSource | null =
+      src && typeof src.book === 'string' && src.book.trim()
+        ? { book: src.book.trim(), pages: typeof src.pages === 'string' && src.pages.trim() ? src.pages.trim() : null }
+        : null;
     return {
       result: {
         type: 'explain',
@@ -236,6 +248,7 @@ export async function askAgent(
           blocks: ex.blocks,
           keywords: Array.isArray(ex.keywords) ? ex.keywords : [],
           suggestions: Array.isArray(ex.suggestions) ? ex.suggestions : [],
+          source,
         },
       },
       error: null,
