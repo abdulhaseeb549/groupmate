@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Icon } from '../Icon';
+import { Icon, IconName } from '../Icon';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
 import { Member } from '../../data/member';
 import { ProjectHealth } from '../../state/projectState';
@@ -185,7 +186,15 @@ function BigRing({ percent }: { percent: number }) {
   );
 }
 
-/** Two tiles under the hero: requirements met (lavender) and tasks done (butter). */
+// The Study tiles' tints: a soft top-to-bottom wash, the colour carried by the icon.
+type StatHue = { top: string; bottom: string; ink: string };
+const REQ_HUE: StatHue = { top: '#F3F2FF', bottom: look.lavender, ink: look.lavenderInk };
+const TASK_HUE: StatHue = { top: '#FFF6DA', bottom: look.butter, ink: '#9A6400' };
+
+/**
+ * Two count tiles under the hero, made like the Study tiles (owner, 7 Dec:
+ * "fix these"): requirements met (lavender) and tasks done (butter).
+ */
 export function ProjectStats({
   reqMet,
   reqTotal,
@@ -199,29 +208,54 @@ export function ProjectStats({
 }) {
   return (
     <View style={styles.stats}>
-      <View
-        style={[styles.stat, { backgroundColor: look.lavender }]}
-        accessible
+      <StatTile
+        hue={REQ_HUE}
+        icon="documentLines"
+        value={reqMet}
+        total={reqTotal}
+        label="Requirements"
         accessibilityLabel={`${reqMet} of ${reqTotal} requirements met`}
-      >
-        <Text style={[styles.statNum, { color: look.lavenderInk }]}>
-          {reqMet}
-          <Text style={styles.statOf}>/{reqTotal}</Text>
-        </Text>
-        <Text style={styles.statLabel}>requirements</Text>
-      </View>
-      <View
-        style={[styles.stat, { backgroundColor: look.butter }]}
-        accessible
+      />
+      <StatTile
+        hue={TASK_HUE}
+        icon="clipboard"
+        value={tasksDone}
+        total={tasksTotal}
+        label="Tasks"
         accessibilityLabel={`${tasksDone} of ${tasksTotal} tasks done`}
-      >
-        <Text style={[styles.statNum, { color: look.butterInk }]}>
-          {tasksDone}
-          <Text style={styles.statOf}>/{tasksTotal}</Text>
-        </Text>
-        <Text style={styles.statLabel}>tasks</Text>
-      </View>
+      />
     </View>
+  );
+}
+
+function StatTile({
+  hue,
+  icon,
+  value,
+  total,
+  label,
+  accessibilityLabel,
+}: {
+  hue: StatHue;
+  icon: IconName;
+  value: number;
+  total: number;
+  label: string;
+  accessibilityLabel: string;
+}) {
+  return (
+    <LinearGradient colors={[hue.top, hue.bottom]} style={styles.stat} accessible accessibilityLabel={accessibilityLabel}>
+      <View style={styles.statIcon}>
+        <Icon name={icon} size={22} color={hue.ink} strokeWidth={2} />
+      </View>
+      <Text style={styles.statNum} numberOfLines={1}>
+        {value}
+        <Text style={styles.statOf}>/{total}</Text>
+      </Text>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </LinearGradient>
   );
 }
 
@@ -350,29 +384,46 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 10,
   },
-  // .a-stat at 78
+  // The Study count tile (owner, 7 Dec): the number and its word in the middle of the left side.
   stat: {
     flex: 1,
-    height: 78,
-    borderRadius: 22,
+    height: 112,
+    borderRadius: 24,
     paddingVertical: 12,
-    paddingHorizontal: 13,
-    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    justifyContent: 'center',
   },
+  // Top right, 16 in from the corner like the number's left edge.
+  statIcon: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Inclusive Sans 600 at 30, never the display face (as the Study tiles).
   statNum: {
     fontFamily: font.semiBold,
-    fontSize: 18,
-    lineHeight: 22,
-    letterSpacing: -0.2,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
   },
   statOf: {
-    fontSize: 13,
-    opacity: 0.6,
+    fontFamily: font.medium,
+    fontSize: 18,
+    letterSpacing: 0,
+    color: colors.muted,
   },
   statLabel: {
     fontFamily: font.medium,
-    fontSize: 12.5,
-    lineHeight: 16,
-    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#3C3A47',
   },
 });
