@@ -423,7 +423,7 @@ const BUTTER: Hue = { top: '#FFF6DA', bottom: '#FFF1CC', ink: '#9A6400' };
 const MINT: Hue = { top: '#E6F8EF', bottom: '#DDF3E8', ink: '#147A52' };
 const CORAL: Hue = { top: '#FFEFEC', bottom: '#FFE9E7', ink: '#C4403B' };
 
-/** `.v-tile`: a soft colour tile, its icon, the word and the count. */
+/** `.v-tile`: a soft colour tile, its icon, the count and its word under it. */
 function Tile({
   label,
   value,
@@ -447,10 +447,10 @@ function Tile({
             <View style={styles.ti}>
               <FrontIcon name={icon} size={18} color={hue.ink} strokeWidth={2} />
             </View>
-            <FrontIcon name="upRight" size={16} color={hue.ink} strokeWidth={2.2} />
+            <FrontIcon name="upRight" size={20} color={hue.ink} strokeWidth={2.2} />
           </View>
-          <Text style={styles.tileLabel}>{label}</Text>
           <Text style={styles.tileValue}>{value}</Text>
+          <Text style={styles.tileLabel}>{label}</Text>
         </LinearGradient>
       </PressScale>
     </Rise>
@@ -722,14 +722,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileLabel: {
-    marginTop: 'auto',
     fontFamily: font.medium,
     fontSize: 13,
     lineHeight: 17,
     color: '#3C3A47',
   },
   // Numbers in Inclusive Sans 600, not the heavy display face (owner, 6 Dec: "too bold and big").
+  // The number over its word, as on Today's tiles (owner, 7 Dec).
   tileValue: {
+    marginTop: 'auto',
     fontFamily: font.semiBold,
     fontSize: 22,
     lineHeight: 27,
