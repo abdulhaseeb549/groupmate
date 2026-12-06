@@ -6,6 +6,7 @@ import { useNavigation } from '../state/NavigationProvider';
 import { AgentChange, agentDevOverrides, ExamPlanPreview, PlanDayKind, PlanResult } from '../state/studyAgent';
 import type { AgentRoute } from '../state/agentRoutes';
 import { previewBookAnswer } from './readerFixtures';
+import { askPreviewSeed } from '../screens/AskScreen';
 
 /**
  * Fake study-agent data for DEV_PREVIEW (boards AHome, AAsk, AChange,
@@ -129,7 +130,8 @@ function replanChange(): AgentChange {
     status: 'applied',
     summary: 'Study moved to 9:15 PM',
     reason: 'Biology lab runs late',
-    preview: { kind: 'replan', moved: [{ id: 'm1', title: 'Unit 4 · 10 questions', from: `${t} 20:00`, to: `${t} 21:15` }], missed: [] },
+    // The same session as calendarFixtures' ss-1 (now at 9:15 PM), so Home's Up next and the note agree.
+    preview: { kind: 'replan', moved: [{ id: 'ss-1', title: 'Unit 4 · 5 questions', from: `${t} 20:00`, to: `${t} 21:15` }], missed: [] },
   };
 }
 
@@ -356,8 +358,12 @@ export function AgentPreviewStart() {
     if (done.current) return;
     done.current = true;
     const name = startRoute();
-    if (name === 'ask') openAgent({ name: 'ask' });
-    else if (name === 'examAdd') openAgent({ name: 'examAdd' });
+    if (name === 'ask') {
+      // ?say=… asks a first question, to show Ask mid-talk.
+      const say = new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('say');
+      if (say) askPreviewSeed.say = say;
+      openAgent({ name: 'ask' });
+    } else if (name === 'examAdd') openAgent({ name: 'examAdd' });
     else if (name === 'examPlan') openAgent({ name: 'examPlan', plan: previewPlan() });
     else if (name === 'exam') openAgent({ name: 'exam', examId: EXAM_ID });
     else if (name === 'change') openAgent({ name: 'change', change: previewChangeSheet() });

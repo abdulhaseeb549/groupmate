@@ -118,7 +118,8 @@ function itemsFor(from: string, to: string): CalItem[] {
   };
   add(0, { kind: 'deadline', id: 'dl-1', startsAt: '17:00:00', endsAt: null, title: 'Pay the exam form fee', detail: null, place: null, status: null, subjectId: null, examId: null });
   add(0, { kind: 'deadline', id: 'dl-2', startsAt: '18:00:00', endsAt: null, title: 'Enzymes lab record', detail: 'Biology', place: null, status: null, subjectId: null, examId: null });
-  add(0, { kind: 'session', id: 'ss-1', startsAt: '20:00:00', endsAt: '20:30:00', title: 'Unit 4 · 5 questions', detail: 'practice', place: null, status: 'planned', subjectId: 'sub-Math', examId: null });
+  // At 9:15 PM: the agent fake (agentFixtures replanChange) moved it there from 8:00 PM.
+  add(0, { kind: 'session', id: 'ss-1', startsAt: '21:15:00', endsAt: '21:45:00', title: 'Unit 4 · 5 questions', detail: 'practice', place: null, status: 'planned', subjectId: 'sub-Math', examId: null });
   add(1, { kind: 'deadline', id: 'dl-3', startsAt: '23:59:00', endsAt: null, title: 'Chem assignment 3', detail: 'Chem', place: null, status: null, subjectId: null, examId: null });
   add(2, { kind: 'exam', id: 'ex-1', startsAt: '09:00:00', endsAt: null, title: 'Maths test', detail: 'test', place: 'Hall B', status: null, subjectId: 'sub-Math', examId: 'ex-1' });
   add(19, { kind: 'task', id: 'tk-1', startsAt: null, endsAt: null, title: 'Your part: solar vs wind', detail: 'Energy Report', place: null, status: null, subjectId: null, examId: null });

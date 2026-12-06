@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BottomNav, NavTab } from '../components/BottomNav';
+import { BackToStudy } from '../components/BackToStudy';
+import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
 import { CapacityModal } from '../components/CapacityModal';
 import { DistributionEditor } from '../components/DistributionEditor';
@@ -85,16 +86,22 @@ export function ProjectsScreen({ activeTab, onSelectTab }: Props) {
     <GlassScene style={styles.screen}>
       <GlassTarget>
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 140 + insets.bottom }]}
+          contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 }]}
           showsVerticalScrollIndicator={false}
         >
           <Rise>
-            <ProjectTopBar
-              context={[project.course, project.team].filter(Boolean).join(' · ')}
-              name={project.name}
-              onSwitch={() => setSwitcherVisible(true)}
-              onInvite={() => setInviteVisible(true)}
-            />
+            {/* Projects is a page under Study (Study → Group work): back, then the project's bar. */}
+            <View style={styles.topRow}>
+              <BackToStudy />
+              <View style={styles.topBar}>
+                <ProjectTopBar
+                  context={[project.course, project.team].filter(Boolean).join(' · ')}
+                  name={project.name}
+                  onSwitch={() => setSwitcherVisible(true)}
+                  onInvite={() => setInviteVisible(true)}
+                />
+              </View>
+            </View>
           </Rise>
 
           <Rise delay={60}>
@@ -215,6 +222,14 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  topBar: {
+    flex: 1,
   },
   warning: {
     flexDirection: 'row',

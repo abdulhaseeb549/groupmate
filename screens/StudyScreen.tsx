@@ -26,6 +26,7 @@ import {
   recordAttempt,
   recordBestScore,
   StudyMaterial,
+  studyDevOverrides,
 } from '../state/studyQuiz';
 import {
   commitWritten,
@@ -51,24 +52,26 @@ import { JoinQuizSheet } from '../components/study/JoinQuizSheet';
 import { LeaderboardSheet } from '../components/study/LeaderboardSheet';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { StudyHome } from '../components/study/StudyHome';
+import { StudyFront } from '../components/study/StudyFront';
+import { LastOpened, loadLastOpened, saveLastOpened } from '../components/study/lastOpened';
 import { ChapterView } from '../components/study/ChapterView';
 import { NotesReader } from '../components/study/NotesReader';
 import { PdfState, QuizSetup, stripPdf } from '../components/study/QuizSetup';
 import { MakingView, ReadProgress } from '../components/study/MakingView';
 import { QuizPlayer } from '../components/study/QuizPlayer';
 import { QuizResult } from '../components/study/QuizResult';
-import { buildChapters, Chapter, ChapterPart, chapterKey as keyOf, partKey } from '../components/study/chapters';
+import { buildChapters, Chapter, ChapterFilter, ChapterPart, chapterKey as keyOf, partKey } from '../components/study/chapters';
 
 /** Pasted notes need at least this much text to make questions from. */
 const MIN_LENGTH = 40;
 
 /**
- * list: Your chapters (RStudy) · chapter: one chapter (RChapter) ·
+ * home: the Study tab's first screen (TStudy2) · list: Your chapters (RStudy), a page under it · chapter: one chapter (RChapter) ·
  * notes: points to remember (FNotes) · setup: Make a quiz (NQuiz), and
  * NMaking while it writes · quiz / results: MCQ player and NQuizResult ·
  * written: written answers (FWritten, NMarked).
  */
-type Phase = 'list' | 'chapter' | 'notes' | 'setup' | 'quiz' | 'results' | 'written';
+type Phase = 'home' | 'list' | 'chapter' | 'notes' | 'setup' | 'quiz' | 'results' | 'written';
 
 type Props = {
   activeTab: NavTab;
@@ -89,7 +92,13 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const userId = session?.user.id;
   const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions } = useNavigation();
 
-  const [phase, setPhase] = useState<Phase>('list');
+  const [phase, setPhase] = useState<Phase>('home');
+  // Whether "Your chapters" is open under the first screen: where a chapter
+  // (or a quiz started from the list) goes back to. Its chip on opening.
+  const [listOpen, setListOpen] = useState(false);
+  const [listFilter, setListFilter] = useState<ChapterFilter>('all');
+  // The Continue card: the chapter opened, made or played last, and when (this phone).
+  const [lastOpened, setLastOpened] = useState<LastOpened | null>(null);
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<QuizSummary | null>(null);
@@ -167,6 +176,28 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function bumpRecent(title: string) {
     const key = keyOf(title);
     setRecent((r) => [key, ...r.filter((k) => k !== key)]);
+    markOpened(key);
+  }
+
+  function markOpened(key: string) {
+    const value = { key, at: new Date().toISOString() };
+    setLastOpened(value);
+    if (userId) saveLastOpened(userId, value);
+  }
+
+  /** Where leaving a chapter (or a quiz with no chapter to go back to) lands. */
+  const listOrHome: Phase = listOpen ? 'list' : 'home';
+
+  function openList(filter: ChapterFilter) {
+    setListError(null);
+    setListFilter(filter);
+    setListOpen(true);
+    setPhase('list');
+  }
+
+  function closeList() {
+    setListOpen(false);
+    setPhase('home');
   }
 
   async function refreshList() {
@@ -182,7 +213,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   async function refreshWritten() {
     if (!userId) return;
     try {
-      setWrittenList(await fetchWrittenQuizzes(userId));
+      // The preview's fake written sets (dev/studyFixtures.ts); never set in a release build.
+      const fetchWritten = (__DEV__ && studyDevOverrides.written) || fetchWrittenQuizzes;
+      setWrittenList(await fetchWritten(userId));
     } catch {
       // Not set up on the server yet: there are simply no written quizzes to list.
     }
@@ -197,6 +230,14 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     void refreshList();
     void refreshWritten();
     void refreshReview();
+    if (!userId) return;
+    let alive = true;
+    void loadLastOpened(userId).then((v) => {
+      if (alive && v) setLastOpened((now) => now ?? v);
+    });
+    return () => {
+      alive = false;
+    };
   }, [userId]);
 
   /** The Study row's "Daily review": today's due questions in the quiz player. */
@@ -222,6 +263,17 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     }
   }
 
+  // Preview only (DEV_PREVIEW on web): ?study=chapters|mcq|notes|chapter opens that page once the chapters load.
+  const previewOpened = useRef(false);
+  useEffect(() => {
+    if (!__DEV__ || previewOpened.current || chapters === null) return;
+    previewOpened.current = true;
+    const page = previewStudyPage();
+    if (page === 'chapters') openList('all');
+    else if (page === 'mcq' || page === 'notes') openList(page);
+    else if (page === 'chapter' && chapters[0]) showChapter(chapters.find((c) => c.key === 'brachial plexus') ?? chapters[0]);
+  }, [chapters]);
+
   // The "+" menu's "Make a quiz" sets this from anywhere in the app.
   useEffect(() => {
     if (studySetupRequested) {
@@ -241,7 +293,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
 
   // A chapter whose last quiz was deleted (or left) is gone: back to the list.
   useEffect(() => {
-    if (phase === 'chapter' && chapters !== null && !chapter) setPhase('list');
+    if (phase === 'chapter' && chapters !== null && !chapter) setPhase(listOrHome);
   }, [phase, chapters, chapter]);
 
   function removePdf() {
@@ -536,7 +588,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       setGenerating(false);
       if (!started) {
         setListError(result.error);
-        setPhase('list');
+        setPhase(listOrHome);
       }
       return;
     }
@@ -597,6 +649,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function showChapter(ch: Chapter) {
     setListError(null);
     setOpenChapter(ch.key);
+    markOpened(ch.key);
     setPhase('chapter');
   }
 
@@ -706,9 +759,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     if (phase === 'quiz' && timeLeftMs <= 0) finishRef.current(true);
   }, [phase, timeLeftMs]);
 
-  /** Back to the chapter it came from, or to the list. */
+  /** Back to the chapter it came from, else to the list (when open) or the first screen. */
   function backOut() {
-    setPhase(openChapter && chapter ? 'chapter' : 'list');
+    setPhase(openChapter && chapter ? 'chapter' : listOrHome);
   }
 
   /** Leaving a quiz: back out, and pick up the new scores. */
@@ -735,10 +788,11 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     (pdf ? pdfUsable : studyText.trim().length >= MIN_LENGTH) && (answerMode === 'choose' || writtenKinds.length > 0);
 
   useHardwareBackHandler(() => {
-    if (phase === 'chapter') setPhase('list');
+    if (phase === 'list') closeList();
+    else if (phase === 'chapter') setPhase(listOrHome);
     else if (phase === 'setup' || phase === 'notes') backOut();
     else if (phase === 'quiz' || phase === 'results' || phase === 'written') leave();
-  }, phase !== 'list' && !generating);
+  }, phase !== 'home' && !generating);
 
   const top = insets.top;
   const bottom = insets.bottom;
@@ -746,15 +800,29 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   return (
     <GlassScene style={styles.screen}>
       <GlassTarget>
-        {phase === 'list' || (phase === 'chapter' && !chapter) ? (
+        {phase === 'home' || (phase === 'chapter' && !chapter && !listOpen) ? (
+          <StudyFront
+            topInset={top}
+            bottomInset={bottom}
+            chapters={chapters}
+            lastOpened={lastOpened}
+            error={listError}
+            onJoin={() => setJoinOpen(true)}
+            onPractise={() => openList('mcq')}
+            onNotes={() => openList('notes')}
+            onOpenChapter={showChapter}
+          />
+        ) : phase === 'list' || (phase === 'chapter' && !chapter) ? (
           <StudyHome
+            key={listFilter}
             topInset={top}
             bottomInset={bottom}
             chapters={chapters}
             error={listError}
+            initialFilter={listFilter}
+            onBack={closeList}
             onMake={makeFromList}
             onOpen={showChapter}
-            onJoin={() => setJoinOpen(true)}
             reviewDue={reviewDue}
             onReview={startReview}
           />
@@ -765,7 +833,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             bottomInset={bottom}
             error={listError}
             opening={opening}
-            onBack={() => setPhase('list')}
+            onBack={() => setPhase(listOrHome)}
             onOpenPart={openPart}
             onMakeMore={openSetup}
             onBoard={(q) => setBoard({ id: q.id, title: q.title, joined: q.joined })}
@@ -864,7 +932,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
         ) : null}
       </GlassTarget>
 
-      {phase === 'list' ? <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} /> : null}
+      {phase === 'home' || phase === 'list' ? <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} /> : null}
       {/* The on-phone PDF reader, loaded as soon as the quiz setup opens. */}
       {phase === 'setup' ? <PdfReaderHost /> : null}
 
@@ -916,6 +984,16 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       />
     </GlassScene>
   );
+}
+
+/** The preview's `?study=` page (web only; read under __DEV__). */
+function previewStudyPage(): string | null {
+  try {
+    const search = (globalThis as { location?: { search?: string } }).location?.search;
+    return search ? new URLSearchParams(search).get('study') : null;
+  } catch {
+    return null;
+  }
 }
 
 const styles = StyleSheet.create({

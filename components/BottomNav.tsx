@@ -1,187 +1,253 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateMenu } from './CreateMenu';
-import { Glass } from './Glass';
 import { Icon, IconName } from './Icon';
-import { colors, gradients, layout, type } from '../theme';
+import { useNavigation } from '../state/NavigationProvider';
+import { colors, gradients, layout } from '../theme';
 
-export type NavTab = 'home' | 'projects' | 'chat' | 'study';
+/**
+ * The pages the tab area can show. Projects and Chat have no item of their
+ * own on the bar: they are pages under Study (Study → Group work), so the
+ * bar lights Study while they are open.
+ */
+export type NavTab = 'home' | 'projects' | 'chat' | 'study' | 'focus';
 
-const TABS: Record<NavTab, { label: string; icon: IconName }> = {
-  home: { label: 'Home', icon: 'home' },
-  projects: { label: 'Projects', icon: 'folder' },
-  chat: { label: 'Chat', icon: 'chat' },
-  study: { label: 'Study', icon: 'book' },
-};
-
-const ORDER: NavTab[] = ['home', 'projects', 'chat', 'study'];
+/** The bar's height (board TToday2's white bar). Screens pad their scroll by navBottom(inset) + NAV_HEIGHT + 24. */
+export const NAV_HEIGHT = layout.navHeight;
 
 /** Distance from the screen's bottom edge to the nav bar. Shared with CreateMenu so the × sits exactly where the + was. */
 export function navBottom(insetBottom: number) {
   return Math.max(insetBottom, 12) + 10;
 }
 
-function Tab({
-  id,
-  active,
+/** Dev preview only (dev/PreviewGate, `?plus=1`): the next bar to mount opens with its + menu showing. */
+export const navDevOverrides = { openCreate: false };
+
+type Item = 'home' | 'study' | 'ask' | 'focus';
+
+const ITEMS: Record<Item, { label: string; icon: IconName }> = {
+  home: { label: 'Today', icon: 'sun' },
+  study: { label: 'Study', icon: 'book' },
+  ask: { label: 'Ask', icon: 'ask' },
+  focus: { label: 'Focus', icon: 'stopwatch' },
+};
+
+// Board values with no token.
+const ACTIVE_FILL = '#E9E3FF';
+
+/** Which item lights up: the pages under Study light Study. */
+function litItem(active: NavTab): Item {
+  if (active === 'projects' || active === 'chat') return 'study';
+  return active;
+}
+
+function BarItem({
+  item,
+  on,
   badge,
+  isTab,
   onPress,
 }: {
-  id: NavTab;
-  active: boolean;
-  /** Draws an unread dot on the icon — set for Chat when a message arrived you haven't opened. */
+  item: Item;
+  on: boolean;
+  /** Unread dot on the icon (Study, for a chat message you haven't opened). */
   badge?: boolean;
+  /** Ask opens a screen rather than switching page, so it's a button, not a tab. */
+  isTab: boolean;
   onPress: () => void;
 }) {
-  // Muted rather than faint when inactive: faint fails 4.5:1 as label text.
-  const tint = active ? colors.purple : colors.muted;
+  const { label, icon } = ITEMS[item];
+  const tint = on ? colors.purple : colors.muted;
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="tab"
-      aria-selected={active}
-      accessibilityLabel={badge ? `${TABS[id].label}, new messages` : TABS[id].label}
-      style={[styles.tab, active && styles.tabActive]}
+      accessibilityRole={isTab ? 'tab' : 'button'}
+      aria-selected={isTab ? on : undefined}
+      accessibilityLabel={badge ? `${label}, new messages` : label}
+      style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
       <View>
-        <Icon name={TABS[id].icon} size={21} color={tint} strokeWidth={active ? 1.9 : 1.7} />
+        <Icon name={icon} size={24} color={tint} fill={on ? ACTIVE_FILL : 'none'} strokeWidth={on ? 2 : 1.8} />
         {badge ? <View style={styles.badge} /> : null}
       </View>
-      <Text numberOfLines={1} style={[active ? type.navigationActive : type.navigation, { color: tint }]}>
-        {TABS[id].label}
+      <Text numberOfLines={1} style={[styles.label, on && styles.labelOn]}>
+        {label}
       </Text>
     </Pressable>
   );
 }
 
 /**
- * Four named tabs in one glass capsule, and "+" as its own button beside it,
- * so making something never looks like a fifth page. Render it as a sibling
- * of the scrolling content (under a GlassScene) so content slides beneath.
+ * The white bar itself (board TToday2): Today · Study · [centre] · Ask · Focus.
+ * BottomNav puts the purple + in the centre; the open + menu draws this same
+ * bar over its scrim with the dark × there instead.
  */
-export function BottomNav({
+export function NavBar({
   active,
   onSelect,
-  canInvite = true,
   chatUnread = false,
+  centre,
+  onLeave,
 }: {
   active: NavTab;
   onSelect: (tab: NavTab) => void;
-  /** False before a project exists — there is nothing to invite anyone to, and the invite sheet reads the project. */
-  canInvite?: boolean;
-  /** Unread dot on the Chat tab, so a direct message is noticed from anywhere rather than only when you happen to open Chat. */
   chatUnread?: boolean;
+  centre: ReactNode;
+  /** Called before any item navigates (the open + menu closes itself). */
+  onLeave?: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [createOpen, setCreateOpen] = useState(false);
+  const { openAgent } = useNavigation();
+  const lit = litItem(active);
+
+  function go(tab: NavTab) {
+    onLeave?.();
+    onSelect(tab);
+  }
 
   return (
-    <View style={[styles.bar, { bottom: navBottom(insets.bottom) }]} pointerEvents="box-none">
-      <Glass radius={layout.navHeight / 2} style={styles.capsule}>
-        <View accessibilityRole="tablist" style={styles.tabs}>
-          {ORDER.map((id) => (
-            <Tab
-              key={id}
-              id={id}
-              active={active === id}
-              badge={id === 'chat' && chatUnread}
-              onPress={() => onSelect(id)}
-            />
-          ))}
-        </View>
-      </Glass>
-
-      <Pressable
-        onPress={() => setCreateOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Create"
-        style={styles.createShadow}
-      >
-        <LinearGradient
-          colors={gradients.purpleDeep}
-          start={{ x: 0.25, y: 0 }}
-          end={{ x: 0.75, y: 1 }}
-          style={styles.createButton}
-        >
-          <LinearGradient colors={gradients.sheen} style={styles.createSheen} />
-          <Icon name="plus" size={24} color={colors.onInk} strokeWidth={2.2} />
-        </LinearGradient>
-      </Pressable>
-
-      <CreateMenu visible={createOpen} canInvite={canInvite} onClose={() => setCreateOpen(false)} />
+    <View style={[styles.bar, { bottom: navBottom(insets.bottom) }]} accessibilityRole="tablist">
+      <BarItem item="home" on={lit === 'home'} isTab onPress={() => go('home')} />
+      <BarItem item="study" on={lit === 'study'} isTab badge={chatUnread} onPress={() => go('study')} />
+      <View style={styles.centre}>{centre}</View>
+      <BarItem
+        item="ask"
+        on={false}
+        isTab={false}
+        onPress={() => {
+          onLeave?.();
+          openAgent({ name: 'ask' });
+        }}
+      />
+      <BarItem item="focus" on={lit === 'focus'} isTab onPress={() => go('focus')} />
     </View>
   );
 }
 
+/**
+ * The bottom bar every tab screen renders for itself, as a sibling of its
+ * scrolling content so the content slides beneath it.
+ */
+export function BottomNav({
+  active,
+  onSelect,
+  chatUnread = false,
+}: {
+  active: NavTab;
+  onSelect: (tab: NavTab) => void;
+  /** Kept for the screens that still pass it; Invite now lives in Study → Group work, not the + menu. */
+  canInvite?: boolean;
+  /** Unread dot on Study (Chat lives under it), so a direct message is noticed from anywhere. */
+  chatUnread?: boolean;
+}) {
+  const [createOpen, setCreateOpen] = useState(() => __DEV__ && navDevOverrides.openCreate);
+
+  return (
+    <>
+      <NavBar
+        active={active}
+        onSelect={onSelect}
+        chatUnread={chatUnread}
+        centre={
+          <Pressable
+            onPress={() => setCreateOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Create"
+            style={({ pressed }) => [styles.plus, pressed && styles.plusPressed]}
+          >
+            <LinearGradient
+              colors={gradients.purpleDeep}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={styles.plusFace}
+            >
+              <Icon name="plus" size={24} color="#FFFFFF" strokeWidth={2.2} />
+            </LinearGradient>
+          </Pressable>
+        }
+      />
+      <CreateMenu
+        visible={createOpen}
+        onClose={() => setCreateOpen(false)}
+        active={active}
+        onSelect={onSelect}
+        chatUnread={chatUnread}
+      />
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  // .v-nav: a solid white pill, five columns (1fr 1fr 66px 1fr 1fr).
   bar: {
     position: 'absolute',
     left: layout.navSideMargin,
     right: layout.navSideMargin,
     height: layout.navHeight,
+    borderRadius: layout.navHeight / 2,
+    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: layout.navGap,
+    paddingHorizontal: 6,
+    boxShadow: '0 16px 36px rgba(40,36,96,0.14), 0 2px 6px rgba(40,36,96,0.05), 0 0 0 0.5px rgba(17,17,17,0.05)',
   },
-  capsule: {
+  // .v-tab
+  item: {
     flex: 1,
-    height: layout.navHeight,
-  },
-  tabs: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 5,
-    gap: 2,
-  },
-  tab: {
-    flex: 1,
-    height: 52,
-    borderRadius: 26,
+    height: 60,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 4,
+    borderRadius: 20,
   },
-  // The "lens": a faint purple wash, not a filled pill. Purple stays a mark.
-  tabActive: {
-    backgroundColor: 'rgba(108,76,232,0.10)',
+  pressed: {
+    opacity: 0.6,
+  },
+  label: {
+    fontFamily: 'Manrope_500Medium',
+    fontSize: 12,
+    lineHeight: 15,
+    color: colors.muted,
+  },
+  labelOn: {
+    fontFamily: 'Manrope_600SemiBold',
+    color: colors.purple,
   },
   // Ringed in white so the dot stays legible where it overlaps the icon's strokes.
   badge: {
     position: 'absolute',
     top: -2,
     right: -4,
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: colors.red,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.surface,
   },
-  createShadow: {
+  centre: {
+    width: 66,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // .v-plus: 56, the purple gradient and its glow.
+  plus: {
     width: layout.createButtonSize,
     height: layout.createButtonSize,
     borderRadius: layout.createButtonSize / 2,
-    shadowColor: '#5836D6',
-    shadowOpacity: 0.32,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
+    boxShadow: '0 10px 22px rgba(88,54,214,0.34)',
   },
-  createButton: {
+  plusPressed: {
+    transform: [{ scale: 0.94 }],
+  },
+  plusFace: {
     flex: 1,
     borderRadius: layout.createButtonSize / 2,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  createSheen: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    height: '45%',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
   },
 });

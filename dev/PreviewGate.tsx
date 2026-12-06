@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { NavTab } from '../components/BottomNav';
+import { NavTab, navDevOverrides } from '../components/BottomNav';
 import { ChatTab } from '../screens/ChatTab';
 import { HomeScreen } from '../screens/HomeScreen';
 import { JoinProjectFlow } from '../screens/OnboardingScreen';
@@ -8,6 +8,7 @@ import { NewProjectScreen } from '../screens/NewProjectScreen';
 import { ProjectsScreen } from '../screens/ProjectsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { StudyScreen } from '../screens/StudyScreen';
+import { FocusTab } from '../screens/FocusTab';
 import { AuthContext } from '../state/AuthProvider';
 import { NavigationProvider, useNavigation } from '../state/NavigationProvider';
 import { ProjectContext, ProjectLoaderContext, useOptionalProject } from '../state/ProjectRepository';
@@ -24,6 +25,8 @@ import { FocusLayer } from '../components/focus/FocusLayer';
 import { FocusPreviewStart, installFocusFixtures } from './focusFixtures';
 import { FocusTimerLayer } from '../components/focus/timer/FocusTimerLayer';
 import { FocusTimerPreviewStart, installFocusTimerFixtures } from './focusTimerFixtures';
+import { installWeekStatsFixtures } from './weekStatsFixtures';
+import { installStudyFixtures } from './studyFixtures';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
 import { computeSchedule } from '../state/projectSchedule';
@@ -68,13 +71,26 @@ export function PreviewGate() {
   installFocusFixtures();
   // Focus timer, class room and board fakes; ?focus2=start|timer|break|done|class|room|board|screen|screenweek|usage opens one on web.
   installFocusTimerFixtures();
+  // This week's focus minutes and MCQs right (Home's number tiles, the Focus tab); ?stats=none shows none yet.
+  installWeekStatsFixtures();
+  // Chapters, notes and exams on the Study tab.
+  installStudyFixtures();
   return (
     <AuthContext.Provider value={FAKE_AUTH}>
-      <NavigationProvider>
+      <NavigationProvider initialTab={tabFromQuery()}>
         <FakeProject />
       </NavigationProvider>
     </AuthContext.Provider>
   );
+}
+
+const PREVIEW_TABS: NavTab[] = ['home', 'study', 'focus', 'projects', 'chat'];
+
+/** ?tab=home|study|focus|projects|chat on web opens that tab first. */
+function tabFromQuery(): NavTab {
+  const search = (globalThis as { location?: { search?: string } }).location?.search;
+  const tab = search ? new URLSearchParams(search).get('tab') : null;
+  return PREVIEW_TABS.includes(tab as NavTab) ? (tab as NavTab) : 'home';
 }
 
 const FAKE_AUTH: any = {
@@ -247,6 +263,9 @@ function Tabs() {
   const { activeTab, setActiveTab, settingsOpen, joinProjectOpen, joinProjectCode, closeJoinProject, newProjectOpen } = useNavigation();
   const props = { activeTab, onSelectTab: setActiveTab as (t: NavTab) => void };
   const hasProject = useOptionalProject() !== null;
+  // ?plus=1 on web: the bar mounts with its + menu open (board TPlus2).
+  const search = (globalThis as { location?: { search?: string } }).location?.search;
+  navDevOverrides.openCreate = !!search && new URLSearchParams(search).has('plus');
 
   if (joinProjectOpen) {
     return <JoinProjectFlow onBack={closeJoinProject} onDone={closeJoinProject} initialCode={joinProjectCode ?? undefined} />;
@@ -258,6 +277,7 @@ function Tabs() {
   if (activeTab === 'chat')
     return hasProject ? <ChatTab {...props} /> : <NoProjectTab tab="chat" onSelectTab={props.onSelectTab} />;
   if (activeTab === 'study') return <StudyScreen {...props} />;
+  if (activeTab === 'focus') return <FocusTab {...props} />;
   return <HomeScreen {...props} />;
 }
 

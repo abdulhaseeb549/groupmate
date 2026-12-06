@@ -24,6 +24,8 @@ export type DayEntry = {
   id: string;
   title: string;
   meta: string;
+  /** A deadline's course (null for a task). */
+  course: string | null;
   /** The day it is due (YYYY-MM-DD); for a finished task, the day it was finished. */
   dueOn: string;
   dueTime: string | null;
@@ -68,6 +70,7 @@ export function buildWeekPlan(input: {
         id: d.id,
         title: d.title,
         meta: d.course ? `${d.course} · ${kind}` : kind,
+        course: d.course,
         dueOn: d.dueOn,
         dueTime: d.dueTime,
         days,
@@ -97,6 +100,7 @@ export function buildWeekPlan(input: {
         id: t.id,
         title: t.title,
         meta: projectName,
+        course: null,
         dueOn: day ?? todayKey,
         dueTime: null,
         days,
@@ -168,6 +172,18 @@ export function weekRangeLabel(week: Date[]): string {
 export function spokenDate(d: Date): string {
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   return `${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}`;
+}
+
+/** The hero's pill for something due: "Due today · 6 PM", "Due tomorrow", "Due Mon · 10 AM", "1 day late". */
+export function duePillLabel(days: number, dueOn: string, dueTime: string | null, fromYmd: (s: string) => Date): string {
+  const time = dueTime ? ` · ${formatClock(dueTime)}` : '';
+  if (days < 0) {
+    const n = -days;
+    return `${n} day${n === 1 ? '' : 's'} late`;
+  }
+  if (days === 0) return `Due today${time}`;
+  if (days === 1) return `Due tomorrow${time}`;
+  return `Due ${WEEK_SHORT[fromYmd(dueOn).getDay()]}${time}`;
 }
 
 /** Up next's eyebrow: "TODAY 6 PM", "TOMORROW", "MON 10 AM", "1 DAY LATE". */

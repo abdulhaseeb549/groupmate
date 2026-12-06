@@ -7,8 +7,8 @@ import { DAY_LETTER, DayTone, shortDate, spokenDate, weekRangeLabel } from './da
 import { colors, look } from '../../theme';
 
 /**
- * Home B's periwinkle header (boards RHomeB / RHomeBLong): who you are and
- * the bell, the week's headline in Cabinet Grotesk, and the week strip.
+ * Home's periwinkle header (boards RHomeB / TToday3): who you are and
+ * the bell (Focus and Ask live in the bottom bar now), the week's headline in Cabinet Grotesk, and the week strip.
  * Picking a day here changes the list on the sheet below.
  */
 
@@ -39,10 +39,6 @@ type Props = {
   onAvatar: () => void;
   /** The activity bell; left out with no group project (there is no team activity). */
   onBell?: () => void;
-  /** The agent's ask button (board AHome); left out when not given. */
-  onAsk?: () => void;
-  /** The focus timer (TStart, or the timer already running); left out when not given. */
-  onFocus?: () => void;
   /** Opens the calendar from the week's date range (not on the board: the calendar's one way in without a class today). */
   onWeek?: () => void;
   /** Line one of the headline ("4 things due" / "Nothing due"). */
@@ -65,8 +61,6 @@ export function HomeHeaderB({
   hasUnseen,
   onAvatar,
   onBell,
-  onAsk,
-  onFocus,
   onWeek,
   headline,
   headlineTail,
@@ -108,31 +102,6 @@ export function HomeHeaderB({
           </Text>
           <Text style={styles.date}>{shortDate(today)}</Text>
         </View>
-        {onFocus ? (
-          <PressScale
-            onPress={onFocus}
-            accessibilityRole="button"
-            accessibilityLabel="Focus timer"
-            style={[styles.circleBtn, styles.askBtn]}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Circle cx={12} cy={13.5} r={7.5} stroke="#fff" strokeWidth={1.8} />
-              <Path d="M12 9.5v4l2.5 1.5M10 2.5h4M12 2.5V6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-          </PressScale>
-        ) : null}
-        {onAsk ? (
-          <PressScale
-            onPress={onAsk}
-            accessibilityRole="button"
-            accessibilityLabel="Ask GroupMate"
-            style={[styles.circleBtn, styles.askBtn]}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24">
-              <Path d="M12 1.5q0 10.5 10.5 10.5q-10.5 0-10.5 10.5q0-10.5-10.5-10.5q10.5 0 10.5-10.5z" fill={look.sun} />
-            </Svg>
-          </PressScale>
-        ) : null}
         {onBell ? (
           <PressScale
             onPress={onBell}
@@ -167,7 +136,8 @@ export function HomeHeaderB({
             onPress={onWeek}
             accessibilityRole="button"
             accessibilityLabel={`${weekRangeLabel(week)}. Open calendar`}
-            hitSlop={12}
+            // 18 tall: 14 above and below makes a 46 target.
+            hitSlop={14}
             style={({ pressed }) => [styles.weekLink, pressed && styles.weekLinkPressed]}
           >
             <Text style={styles.weekRange}>{weekRangeLabel(week)}</Text>
@@ -248,10 +218,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  // AHome: the ask button sits 8px from the bell (the row's 12 gap, less 4).
-  askBtn: {
-    marginRight: -4,
   },
   initials: {
     fontFamily: MANROPE.medium,

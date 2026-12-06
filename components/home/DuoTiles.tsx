@@ -1,0 +1,311 @@
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { PressScale } from './homeMotion';
+import { Flame, LineIcon, MiniRoad, NotePage, TimetableArt } from './homeArt';
+import { useNavigation } from '../../state/NavigationProvider';
+import { Pack, packApi } from '../../state/studyPack';
+import type { StudyPath } from '../../state/studyStreak';
+import { colors, look } from '../../theme';
+
+/**
+ * Board TToday3's two tall tiles: Today's pack (butter, the notebook page
+ * with a camera) and Study path (lavender, the short road). Before there is
+ * a timetable, the pack's place offers the timetable photo instead.
+ */
+
+const MANROPE = {
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semiBold: 'Manrope_600SemiBold',
+};
+const CABINET = 'CabinetGrotesk-Bold';
+// askbuild tones BUTTER / LAV and homebuild3 values (no tokens).
+const BUTTER: [string, string] = ['#FFF6DA', look.butter];
+const LAV: [string, string] = ['#F0F0FF', look.lavender];
+const TILE_SUB = '#4A4757';
+
+type Props = {
+  /** No subjects yet: the timetable photo tile replaces Today's pack. */
+  noTimetable: boolean;
+  onTimetable: () => void;
+  studyPath: StudyPath | null;
+  onStudyPath: () => void;
+};
+
+export function DuoTiles({ noTimetable, onTimetable, studyPath, onStudyPath }: Props) {
+  return (
+    <View style={styles.duo}>
+      {noTimetable ? <TimetableTile onPress={onTimetable} /> : <PackTile />}
+      <StudyPathTile path={studyPath} onPress={onStudyPath} />
+    </View>
+  );
+}
+
+/** Today's pack: opens it (or "What did you learn today?" before there is one), as the old pack card did. */
+function PackTile() {
+  const { openPack, packRoute } = useNavigation();
+  const [pack, setPack] = useState<Pack | null | undefined>(undefined);
+  const load = useCallback(async () => {
+    const out = await packApi.today();
+    setPack(out.ok ? out.data : null);
+  }, []);
+  // Read again whenever the pack screens close (a pack may have been made or finished).
+  useEffect(() => {
+    if (packRoute === null) void load();
+  }, [packRoute, load]);
+
+  const done = !!pack?.doneAt;
+  // The pack's parts (PackView): short notes, MCQs, and written answers when it has them.
+  const hasWritten = !!pack && (!!pack.writtenQuizId || (pack.writtenCount ?? 0) > 0);
+  const steps = pack ? 2 + (hasWritten ? 1 : 0) : 0;
+  const stepsDone = pack
+    ? (pack.notesDoneAt ? 1 : 0) + (pack.mcqScore !== null ? 1 : 0) + (hasWritten && pack.writtenMarks !== null ? 1 : 0)
+    : 0;
+  const left = Math.max(0, steps - stepsDone);
+  const sub = pack ? (done ? 'Done for today' : pack.topics.map((t) => t.title).join(' · ') || pack.title) : 'What did you learn?';
+  const big = pack ? (done ? { n: steps, word: 'done' } : { n: left, word: left === 1 ? 'step' : 'steps' }) : null;
+
+  return (
+    <Tall
+      tone={BUTTER}
+      onPress={() => openPack(pack ? { name: 'pack', packId: pack.id, step: done ? 'done' : undefined } : { name: 'learned' })}
+      accessibilityLabel={
+        pack ? `Today's pack. ${sub}. ${done ? 'Done' : `${left} ${left === 1 ? 'step' : 'steps'} to go`}` : "Today's pack. What did you learn today?"
+      }
+      accessibilityHint={pack ? "Opens today's pack" : 'Snap your notebook or pick the topics'}
+      art={
+        <View style={styles.pageWrap} pointerEvents="none">
+          <View style={styles.page}>
+            <NotePage />
+            <View style={styles.cam}>
+              <LineIcon name="camera" size={17} color={look.navy} strokeWidth={2.2} />
+            </View>
+          </View>
+        </View>
+      }
+      title="Today's pack"
+      sub={pack === undefined ? ' ' : sub}
+      big={big}
+    />
+  );
+}
+
+function TimetableTile({ onPress }: { onPress: () => void }) {
+  return (
+    <Tall
+      tone={BUTTER}
+      onPress={onPress}
+      accessibilityLabel="Snap your timetable. One photo fills in every class for the term"
+      art={
+        <View style={styles.pageWrap} pointerEvents="none">
+          <View style={[styles.page, styles.timetable]}>
+            <TimetableArt />
+            <View style={styles.cam}>
+              <LineIcon name="camera" size={17} color={look.navy} strokeWidth={2.2} />
+            </View>
+          </View>
+        </View>
+      }
+      title="Your timetable"
+      sub="Snap one photo"
+      big={null}
+    />
+  );
+}
+
+/** Study path: the last three days, today and tomorrow, and the streak. Same tap as before. */
+function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () => void }) {
+  const [width, setWidth] = useState(0);
+  const streak = path?.streak ?? null;
+  const todayDone = path?.todayDone ?? false;
+  const sub =
+    streak === null ? ' ' : todayDone ? `Day ${Math.max(streak, 1)} done` : `Today is day ${streak + 1}`;
+  const spokenStreak = streak === null ? '' : streak > 0 ? `${streak} day streak` : 'No streak yet';
+  return (
+    <Tall
+      tone={LAV}
+      onPress={onPress}
+      accessibilityLabel={['Study path', sub.trim(), spokenStreak].filter(Boolean).join('. ')}
+      accessibilityHint={path?.todayPack ? "Opens today's pack" : 'Opens Study'}
+      art={
+        <View style={styles.road} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))} pointerEvents="none">
+          {width > 0 ? <MiniRoad width={width} past={path ? path.past.map((d) => d.done) : [false, false, false]} todayDone={todayDone} /> : null}
+        </View>
+      }
+      title="Study path"
+      sub={sub}
+      big={streak === null ? null : { n: streak, word: streak === 1 ? 'day' : 'days', flame: true }}
+    />
+  );
+}
+
+function Tall({
+  tone,
+  onPress,
+  accessibilityLabel,
+  accessibilityHint,
+  art,
+  title,
+  sub,
+  big,
+}: {
+  tone: [string, string];
+  onPress: () => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  art: ReactNode;
+  title: string;
+  sub: string;
+  big: { n: number; word: string; flame?: boolean } | null;
+}) {
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      containerStyle={styles.cell}
+      style={styles.tile}
+    >
+      <LinearGradient pointerEvents="none" colors={tone} style={[StyleSheet.absoluteFill, styles.fill]} />
+      {art}
+      <View style={styles.words}>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.sub} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      <View style={styles.foot}>
+        {big ? (
+          <View style={styles.big}>
+            {big.flame ? (
+              <View style={styles.flame}>
+                <Flame size={24} dim={big.n === 0} />
+              </View>
+            ) : null}
+            <Text style={styles.bigN}>{big.n}</Text>
+            <Text style={styles.bigWord}>{big.word}</Text>
+          </View>
+        ) : (
+          <View />
+        )}
+        <View style={styles.arw}>
+          <LineIcon name="upRight" size={18} color="#fff" strokeWidth={2.2} />
+        </View>
+      </View>
+    </PressScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  duo: {
+    marginTop: 22,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cell: {
+    flex: 1,
+  },
+  tile: {
+    height: 208,
+    borderRadius: 26,
+    padding: 14,
+  },
+  fill: {
+    borderRadius: 26,
+    zIndex: -1,
+  },
+  // homebuild3 `.h-page`: left 16, top -14, turned -7°, with the camera badge.
+  pageWrap: {
+    position: 'absolute',
+    left: 16,
+    top: -14,
+  },
+  page: {
+    borderRadius: 6,
+    transform: [{ rotate: '-7deg' }],
+    boxShadow: '0 12px 20px rgba(154,100,0,0.2)',
+  },
+  timetable: {
+    width: 92,
+    height: 92,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  cam: {
+    position: 'absolute',
+    right: -16,
+    bottom: -10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: look.sun,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 0 0 3px #FFF6DA, 0 6px 12px rgba(154,100,0,0.25)',
+    transform: [{ rotate: '7deg' }],
+  },
+  road: {
+    marginTop: 30,
+    marginHorizontal: -14,
+    height: 44,
+  },
+  words: {
+    marginTop: 'auto',
+    gap: 2,
+  },
+  title: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: colors.ink,
+  },
+  sub: {
+    fontFamily: MANROPE.regular,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: TILE_SUB,
+  },
+  foot: {
+    marginTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  big: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  flame: {
+    alignSelf: 'center',
+  },
+  bigN: {
+    fontFamily: CABINET,
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  bigWord: {
+    fontFamily: MANROPE.medium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: TILE_SUB,
+  },
+  arw: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: look.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 8px 16px rgba(30,34,87,0.2)',
+  },
+});

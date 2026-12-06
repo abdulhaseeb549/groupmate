@@ -171,7 +171,7 @@ function roomPayload(s: TimerSession, profile: { fullName: string; initials: str
   };
 }
 
-/** Home's Focus button: the running timer if there is one, else TStart. */
+/** The running timer if there is one, else the focus set-up (the Focus tab's design, as an overlay). */
 export function openFocusStart() {
   if (timerIsLive()) {
     showTimer();

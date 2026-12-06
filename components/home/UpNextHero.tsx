@@ -1,0 +1,211 @@
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { PressScale, usePop } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
+import { BookArt, FlaskArt, LineIcon, PageArt, PlayMark, QuestionCards } from './homeArt';
+import { look } from '../../theme';
+
+/**
+ * Board TToday3's "Up next": the one big yellow card. What comes next today
+ * (a class or a study session), else the most urgent thing due, with one
+ * navy action and how long until it starts. The agent's note about it sits
+ * inside (see AgentCard's `band`), so the two can never disagree.
+ */
+
+const MANROPE = {
+  regular: 'Manrope_400Regular',
+  medium: 'Manrope_500Medium',
+  semiBold: 'Manrope_600SemiBold',
+};
+const SUB_INK = 'rgba(30,34,87,0.72)';
+const PILL_BG = 'rgba(255,255,255,0.62)';
+
+export type HeroArt = 'cards' | 'page' | 'flask' | 'book';
+
+export type HeroAction = {
+  /** "Start" (study session), "Open" (class, task), "Done" (deadline). */
+  label: 'Start' | 'Open' | 'Done';
+  onPress: () => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+};
+
+type Props = {
+  /** "Up next · 9:15 PM", "Due today", "Due tomorrow · 9:00 AM". */
+  pill: string;
+  title: string;
+  sub: string;
+  art: HeroArt;
+  action: HeroAction;
+  /** "in 2 h 50 min", "On now"; null to leave it out. */
+  countdown: string | null;
+  /** The agent's band, drawn inside the card under the action. */
+  note?: ReactNode;
+};
+
+export function UpNextHero({ pill, title, sub, art, action, countdown, note }: Props) {
+  const { scale, pop } = usePop();
+  const [ticked, setTicked] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
+  // Another item took the card: its button starts fresh.
+  useEffect(() => setTicked(false), [title, pill]);
+
+  const isDone = action.label === 'Done';
+  function press() {
+    if (!isDone) {
+      action.onPress();
+      return;
+    }
+    if (ticked) return;
+    setTicked(true);
+    pop();
+    // A beat so the tick registers before the next item takes the card.
+    timer.current = setTimeout(action.onPress, 300);
+  }
+
+  return (
+    <View style={styles.hero}>
+      <Sheen fill={SHEEN.sun} radius={28} />
+      <View style={styles.art} pointerEvents="none">
+        {art === 'cards' ? <QuestionCards /> : art === 'flask' ? <FlaskArt /> : art === 'book' ? <BookArt /> : <PageArt />}
+      </View>
+
+      <View style={styles.head} accessible accessibilityLabel={`${pill}. ${title}${sub ? `. ${sub}` : ''}`}>
+        <View style={styles.pill}>
+          <LineIcon name="clock" size={15} color={look.navy} strokeWidth={2.2} />
+          <Text style={styles.pillText} numberOfLines={1}>
+            {pill}
+          </Text>
+        </View>
+        <Text style={styles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        {sub ? (
+          <Text style={styles.sub} numberOfLines={1}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={styles.actionRow}>
+        <PressScale
+          onPress={press}
+          accessibilityRole="button"
+          accessibilityLabel={action.accessibilityLabel}
+          accessibilityHint={action.accessibilityHint}
+          accessibilityState={isDone ? { disabled: ticked } : undefined}
+          style={styles.btn}
+        >
+          <Sheen fill={SHEEN.navy} radius={24} />
+          {isDone ? (
+            <Animated.View style={{ transform: [{ scale }] }}>
+              <LineIcon name="tick" size={16} color={look.sun} strokeWidth={3} />
+            </Animated.View>
+          ) : action.label === 'Start' ? (
+            <PlayMark size={14} color={look.sun} />
+          ) : (
+            <LineIcon name="upRight" size={16} color={look.sun} strokeWidth={2.4} />
+          )}
+          <Text style={styles.btnText}>{action.label}</Text>
+        </PressScale>
+        {countdown ? (
+          <Text style={styles.countdown} numberOfLines={1}>
+            {countdown}
+          </Text>
+        ) : null}
+      </View>
+
+      {note}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    borderRadius: 28,
+    backgroundColor: look.sun,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    boxShadow: '0 14px 28px rgba(240,170,30,0.22)',
+  },
+  // homebuild3 `.h-art`: right 6, top -18, popping out of the corner.
+  art: {
+    position: 'absolute',
+    right: 4,
+    top: -20,
+  },
+  head: {
+    marginRight: 112,
+    alignItems: 'flex-start',
+  },
+  pill: {
+    height: 30,
+    paddingLeft: 9,
+    paddingRight: 12,
+    borderRadius: 15,
+    backgroundColor: PILL_BG,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  pillText: {
+    fontFamily: MANROPE.medium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: look.navy,
+    flexShrink: 1,
+  },
+  title: {
+    marginTop: 12,
+    fontFamily: MANROPE.semiBold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.2,
+    color: look.navy,
+  },
+  sub: {
+    marginTop: 3,
+    fontFamily: MANROPE.regular,
+    fontSize: 13,
+    lineHeight: 17,
+    color: SUB_INK,
+  },
+  actionRow: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  btn: {
+    height: 48,
+    paddingLeft: 18,
+    paddingRight: 22,
+    borderRadius: 24,
+    backgroundColor: look.navy,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    boxShadow: '0 10px 20px rgba(30,34,87,0.25)',
+  },
+  btnText: {
+    fontFamily: MANROPE.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#fff',
+  },
+  countdown: {
+    flex: 1,
+    fontFamily: MANROPE.medium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: SUB_INK,
+  },
+});

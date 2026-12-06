@@ -51,10 +51,11 @@ export const layout = {
   quickActionGap: 13,
   quickActionIconSize: 42,
 
-  navHeight: 62,
+  // The white bar (boards TToday2 / TPlus2): 72 tall, 16 in from the sides, a 56 "+" in its middle column.
+  navHeight: 72,
   navSideMargin: 16,
   navGap: 10,
-  createButtonSize: 62,
+  createButtonSize: 56,
 
   avatarHeader: 44,
   avatarOverlap: 10,

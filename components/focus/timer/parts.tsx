@@ -51,6 +51,7 @@ export const fx = {
   pathLine: '#E4E1EC',
   pathRing: '#DAD6E4',
   barTrack: '#F1EFF5',
+  switchOff: '#E3E0EA',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -82,6 +83,8 @@ const GLYPHS = {
   lock: 'M8 10.5h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5',
   shield: 'M12 3.5 5 6.5v5c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9v-5zM9 12l2.2 2.2L15.5 10',
   search: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l4 4',
+  chart: 'M5 19.5V11M10 19.5V5.5M15 19.5v-6M20 19.5v-10',
+  checkc: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM8.5 12.3l2.4 2.4 4.6-4.9',
 } as const;
 
 export type GlyphName = keyof typeof GLYPHS | 'pause' | 'play';
@@ -531,6 +534,21 @@ export function NightSwitch({ on }: { on: boolean }) {
   );
 }
 
+/** `.v-sw`: the switch on a light card (purple when on). */
+export function DaySwitch({ on }: { on: boolean }) {
+  const reduce = useReduceMotion();
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduce) v.setValue(on ? 1 : 0);
+    else Animated.timing(v, { toValue: on ? 1 : 0, duration: 220, easing: EASE, useNativeDriver: false }).start();
+  }, [on, reduce, v]);
+  return (
+    <Animated.View style={[styles.sw, { backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [fx.switchOff, colors.purple] }) }]}>
+      <Animated.View style={[styles.knob, styles.knobDay, { transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 18] }) }] }]} />
+    </Animated.View>
+  );
+}
+
 /** `.z-chip` on a dark page. */
 export function DarkChip({
   children,
@@ -622,6 +640,7 @@ const styles = StyleSheet.create({
   segTextOn: { color: colors.ink },
   sw: { width: 46, height: 28, borderRadius: 14, padding: 3 },
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF', boxShadow: '0 2px 5px rgba(0,0,0,0.25)' },
+  knobDay: { boxShadow: '0 2px 5px rgba(0,0,0,0.18)' },
   chip: { paddingHorizontal: 12, backgroundColor: fx.glass10, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipWide: { gap: 10 },
   chipText: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: '#FFFFFF' },

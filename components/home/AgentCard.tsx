@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PressScale } from './homeMotion';
 import { AgentMark } from '../agent/parts';
-import { AgentChange, applyChange, moveRows, undoChange } from '../../state/studyAgent';
-import { colors } from '../../theme';
+import { AgentChange, applyChange, clock12, moveRows, undoChange, weekdayShort } from '../../state/studyAgent';
+import { colors, gradients, look } from '../../theme';
 
 const MANROPE = {
   regular: 'Manrope_400Regular',
   medium: 'Manrope_500Medium',
 };
+// Board TToday3 `.h-note` / `.h-undo` (no tokens).
+const BAND_BG = 'rgba(255,255,255,0.55)';
+const BAND_SUB = 'rgba(30,34,87,0.75)';
+// redText is about 4.2:1 on the yellow band; this deeper red of the same hue is about 5.8:1.
+const BAND_ERROR = '#A32F2A';
+const UNDO_ON_SUN = gradients.purpleDeep[1];
 
 type Props = {
   change: AgentChange;
@@ -16,16 +22,25 @@ type Props = {
   onGone: () => void;
   /** Several moves: the whole list in the change sheet. */
   onOpen: (change: AgentChange) => void;
-  /** Nothing above it on the sheet: no top margin. */
-  first?: boolean;
+  /**
+   * `band`: inside the Up next card (board TToday3's `.h-note`).
+   * `card`: on its own, a small white card at the top of the sheet.
+   */
+  variant: 'band' | 'card';
+  /**
+   * The Up next card's item (its day and HH:MM start). When the change moved
+   * exactly that item, the band says where it moved from ("Moved from 8:00 PM")
+   * instead of repeating the time the card already shows.
+   */
+  heroAt?: { date: string; time: string } | null;
 };
 
 /**
- * Board AHome's agent card: what the agent just changed on its own
- * ("Study moved to 9:15 PM", "Missed today at 8:00 PM"), with Undo. A
- * change that could not apply itself offers Apply instead.
+ * The agent's note on Home: what it just changed on its own ("Study moved to
+ * 9:15 PM", "Missed today at 8:00 PM"), with Undo. A change that could not
+ * apply itself offers Apply instead.
  */
-export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
+export function AgentCard({ change: initial, onGone, onOpen, variant, heroAt }: Props) {
   const [change, setChange] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +55,17 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
 
   const applied = change.status === 'applied';
   const proposed = change.status === 'proposed';
-  const several = moveRows(change.preview).length > 1;
+  const rows = moveRows(change.preview);
+  const several = rows.length > 1;
+  const band = variant === 'band';
+
+  // "Moved from 8:00 PM" only when the one move is the hero's own item.
+  const move = rows.length === 1 ? rows[0] : null;
+  const movedHero =
+    band && applied && heroAt && move?.to && move.to.date === heroAt.date && move.to.time === heroAt.time.slice(0, 5) && move.from.time;
+  const headline = movedHero
+    ? `Moved from ${move!.from.date !== move!.to!.date ? `${weekdayShort(move!.from.date)} ` : ''}${clock12(move!.from.time)}`
+    : change.summary;
 
   async function act() {
     if (busy) return;
@@ -57,19 +82,20 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
     if (next.status === 'undone') timer.current = setTimeout(onGone, 1400);
   }
 
+  const spoken = `${change.summary}. ${change.reason ?? ''}`;
   const body = (
     <>
-      <AgentMark size={40} radius={14} icon={20} />
+      <AgentMark size={32} radius={10} icon={16} />
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
-          {change.summary}
+          {headline}
         </Text>
         {error ? (
-          <Text style={[styles.sub, styles.error]} numberOfLines={2}>
+          <Text style={[styles.sub, band && styles.subOnSun, styles.error, band && styles.errorOnSun]} numberOfLines={2}>
             {error}
           </Text>
         ) : change.reason ? (
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, band && styles.subOnSun]} numberOfLines={1}>
             {change.reason}
           </Text>
         ) : null}
@@ -78,12 +104,12 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
   );
 
   return (
-    <View style={[styles.card, first && styles.first]}>
+    <View style={band ? styles.band : styles.card}>
       {several ? (
         <PressScale
           onPress={() => onOpen(change)}
           accessibilityRole="button"
-          accessibilityLabel={`${change.summary}. ${change.reason ?? ''}`}
+          accessibilityLabel={spoken}
           accessibilityHint="Shows what moved"
           containerStyle={styles.bodyWrap}
           style={styles.body}
@@ -91,7 +117,7 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
           {body}
         </PressScale>
       ) : (
-        <View style={[styles.bodyWrap, styles.body]} accessible accessibilityLabel={`${change.summary}. ${change.reason ?? ''}`}>
+        <View style={[styles.bodyWrap, styles.body]} accessible accessibilityLabel={spoken}>
           {body}
         </View>
       )}
@@ -104,30 +130,41 @@ export function AgentCard({ change: initial, onGone, onOpen, first }: Props) {
           accessibilityState={{ busy }}
           style={({ pressed }) => [styles.btn, pressed && styles.pressed]}
         >
-          {busy ? <ActivityIndicator size="small" color={colors.purple} /> : <Text style={styles.btnText}>{applied ? 'Undo' : 'Apply'}</Text>}
+          {busy ? (
+            <ActivityIndicator size="small" color={band ? UNDO_ON_SUN : colors.purple} />
+          ) : (
+            <Text style={[styles.btnText, band && styles.btnTextOnSun]}>{applied ? 'Undo' : 'Apply'}</Text>
+          )}
         </Pressable>
       ) : (
-        <Text style={styles.done}>{change.status === 'undone' ? 'Undone' : ''}</Text>
+        <Text style={[styles.done, band && styles.subOnSun]}>{change.status === 'undone' ? 'Undone' : ''}</Text>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  band: {
+    marginTop: 14,
+    minHeight: 52,
+    borderRadius: 18,
+    backgroundColor: BAND_BG,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 8,
+    paddingRight: 4,
+    gap: 10,
+  },
   card: {
-    marginTop: 12,
-    minHeight: 68,
+    minHeight: 64,
     borderRadius: 22,
     backgroundColor: colors.surface,
-    boxShadow: '0 10px 24px rgba(28,22,51,0.06), 0 0 0 0.5px rgba(17,17,17,0.06)',
+    boxShadow: '0 8px 20px rgba(28,22,51,0.05), 0 0 0 0.5px rgba(17,17,17,0.05)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 12,
-    paddingRight: 8,
-    gap: 12,
-  },
-  first: {
-    marginTop: 0,
+    paddingRight: 6,
+    gap: 10,
   },
   bodyWrap: {
     flex: 1,
@@ -136,19 +173,18 @@ const styles = StyleSheet.create({
   body: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
+    gap: 10,
+    paddingVertical: 8,
   },
   text: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
   },
   title: {
     fontFamily: MANROPE.medium,
-    fontSize: 14,
-    lineHeight: 19,
-    color: colors.ink,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: look.navy,
   },
   sub: {
     fontFamily: MANROPE.regular,
@@ -156,13 +192,20 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: colors.muted,
   },
+  subOnSun: {
+    color: BAND_SUB,
+  },
   error: {
     color: colors.redText,
+  },
+  errorOnSun: {
+    color: BAND_ERROR,
   },
   btn: {
     height: 44,
     minWidth: 56,
     paddingHorizontal: 12,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -174,6 +217,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
     color: colors.purple,
+  },
+  btnTextOnSun: {
+    color: UNDO_ON_SUN,
   },
   done: {
     fontFamily: MANROPE.regular,

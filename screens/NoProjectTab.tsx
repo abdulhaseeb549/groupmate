@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BottomNav, NavTab } from '../components/BottomNav';
+import { BackToStudy } from '../components/BackToStudy';
+import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
 import { Rise } from '../components/intro/motion';
 import { EmptyTitle, NoProjectArt, StartTiles } from '../components/start/EmptyStart';
@@ -62,14 +63,18 @@ function EmptyTab({
         <ScrollView
           contentContainerStyle={[
             styles.content,
-            { paddingTop: Math.max(insets.top, 20) + 20, paddingBottom: 120 + insets.bottom },
+            { paddingTop: insets.top + 12, paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 },
           ]}
           showsVerticalScrollIndicator={false}
         >
           <Rise>
-            <Text style={startType.h1} accessibilityRole="header">
-              {pageTitle}
-            </Text>
+            {/* Projects and Chat are pages under Study: back, then the title. */}
+            <View style={styles.topRow}>
+              <BackToStudy />
+              <Text style={[startType.h1, styles.title]} accessibilityRole="header">
+                {pageTitle}
+              </Text>
+            </View>
           </Rise>
 
           {tab === 'projects' ? (
@@ -103,6 +108,14 @@ const styles = StyleSheet.create({
   // .a-pad: 20 in from the sides.
   content: {
     paddingHorizontal: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  title: {
+    flex: 1,
   },
   // Same 250 of room as the Projects art, so both tabs sit alike.
   chatArt: {

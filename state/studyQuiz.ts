@@ -2,6 +2,7 @@ import { decode } from 'base64-arraybuffer';
 import { supabase } from '../lib/supabase';
 import { PdfFileInput } from '../utils/pdfPicker';
 import { ReadFigure, ReadPage, ReadScan } from '../utils/pdfReader/reader';
+import type { WrittenSummary } from './writtenQuiz';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -372,7 +373,20 @@ export async function deleteQuiz(quizId: string): Promise<{ error: string | null
   return { error: error?.message ?? null };
 }
 
+/**
+ * The preview's fake chapters (dev/studyFixtures.ts, installed by
+ * dev/PreviewGate under DEV_PREVIEW). Empty in a real build, so every read
+ * below goes to the server as before. `written` is read by StudyScreen.
+ */
+export const studyDevOverrides: {
+  quizzes?: (userId: string) => Promise<QuizSummary[]>;
+  questions?: (quizId: string) => Promise<ExtractedQuestion[]>;
+  notes?: (quizId: string) => Promise<NotePage[]>;
+  written?: (userId: string) => Promise<WrittenSummary[]>;
+} = {};
+
 export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
+  if (studyDevOverrides.quizzes) return studyDevOverrides.quizzes(userId);
   const { data, error } = await supabase
     .from('quizzes')
     // No owner filter: RLS returns your own quizzes plus the ones you joined
@@ -393,6 +407,7 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
 }
 
 export async function fetchQuizQuestions(quizId: string): Promise<ExtractedQuestion[]> {
+  if (studyDevOverrides.questions) return studyDevOverrides.questions(quizId);
   return loadQuestions({ quizId });
 }
 
@@ -468,6 +483,7 @@ export async function recordBestScore(quizId: string, score: number): Promise<vo
  * and most sessions never open them.
  */
 export async function fetchQuizNotes(quizId: string): Promise<NotePage[]> {
+  if (studyDevOverrides.notes) return studyDevOverrides.notes(quizId);
   const { data, error } = await supabase.from('quizzes').select('notes').eq('id', quizId).maybeSingle();
   if (error) throw error;
   const notes = data?.notes;

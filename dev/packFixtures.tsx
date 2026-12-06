@@ -21,7 +21,11 @@ export const PREVIEW_PACK_SCREEN: string | null = null;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ok = <T,>(data: T) => ({ ok: true as const, data });
 
+// First-year MBBS subjects (the Study tab's My subjects, board TStudy2), then the older engineering ones other fakes use.
 const SUBJECTS: Subject[] = [
+  { id: 'sub-anat', name: 'Anatomy', code: null, position: 0 },
+  { id: 'sub-physio', name: 'Physiology', code: null, position: 0 },
+  { id: 'sub-biochem', name: 'Biochemistry', code: null, position: 0 },
   { id: 'sub-maths', name: 'Maths', code: 'MA201', position: 1 },
   { id: 'sub-dbms', name: 'DBMS', code: 'CS302', position: 2 },
   { id: 'sub-phy', name: 'Physics', code: 'PH101', position: 3 },
@@ -31,6 +35,9 @@ const SUBJECTS: Subject[] = [
 ];
 
 const BOOKS: Book[] = [
+  { id: 'book-anat', subjectId: 'sub-anat', subjectName: 'Anatomy', title: 'BD Chaurasia Vol 1', kind: 'textbook', pageCount: 360, pagesRead: 360, status: 'ready', source: 'pdf', chapterCount: 8 },
+  { id: 'book-physio', subjectId: 'sub-physio', subjectName: 'Physiology', title: 'Guyton and Hall', kind: 'textbook', pageCount: 1150, pagesRead: 1150, status: 'ready', source: 'pdf', chapterCount: 10 },
+  { id: 'book-biochem', subjectId: 'sub-biochem', subjectName: 'Biochemistry', title: 'Lippincott', kind: 'textbook', pageCount: 560, pagesRead: 560, status: 'ready', source: 'pdf', chapterCount: 7 },
   // The reader boards (KBooks): a PDF read up to p. 184 and a photo book.
   { id: PREVIEW_CHEM_ID, subjectId: 'sub-chem', subjectName: 'Chemistry', title: 'Chemistry Class 11', kind: 'textbook', pageCount: 280, pagesRead: 280, status: 'ready', source: 'pdf', chapterCount: 14 },
   { id: PREVIEW_BIO_ID, subjectId: 'sub-bio', subjectName: 'Biology', title: 'Biology Class 11', kind: 'textbook', pageCount: 48, pagesRead: 48, status: 'ready', source: 'photos', chapterCount: 3 },
@@ -40,16 +47,21 @@ const BOOKS: Book[] = [
 ];
 
 const PROGRESS: SubjectProgress[] = [
-  { subjectId: 'sub-maths', name: 'Maths', code: 'MA201', units: 5, unitsDone: 2, topics: 24, topicsLearned: 11, bookStatus: 'book' },
-  { subjectId: 'sub-dbms', name: 'DBMS', code: 'CS302', units: 5, unitsDone: 1, topics: 20, topicsLearned: 5, bookStatus: 'reading' },
-  { subjectId: 'sub-phy', name: 'Physics', code: 'PH101', units: 4, unitsDone: 0, topics: 16, topicsLearned: 2, bookStatus: 'notes' },
-  { subjectId: 'sub-eng', name: 'English', code: 'EN101', units: 3, unitsDone: 0, topics: 9, topicsLearned: 0, bookStatus: null },
+  { subjectId: 'sub-anat', name: 'Anatomy', code: null, units: 8, unitsDone: 3, topics: 40, topicsLearned: 17, bookStatus: 'book' },
+  { subjectId: 'sub-physio', name: 'Physiology', code: null, units: 10, unitsDone: 2, topics: 48, topicsLearned: 14, bookStatus: 'book' },
+  { subjectId: 'sub-biochem', name: 'Biochemistry', code: null, units: 7, unitsDone: 3, topics: 30, topicsLearned: 16, bookStatus: 'book' },
 ];
 
 const MATHS_CHAPTERS = ['Limits and continuity', 'Derivatives', 'Integration by parts', 'Definite integrals', 'Series', 'Vectors'];
 
+const MBBS_CHAPTERS: Record<string, string[]> = {
+  'book-anat': ['Bones of the upper limb', 'Pectoral region', 'Axilla', 'Brachial plexus', 'Back of the arm', 'Front of the forearm', 'Hand', 'Joints of the upper limb'],
+  'book-physio': ['Cell physiology', 'Blood', 'Nerve and muscle', 'Cardiac muscle', 'Cardiac cycle', 'ECG', 'Circulation', 'Respiration', 'Kidney', 'Digestion'],
+  'book-biochem': ['Proteins', 'Enzymes', 'Bioenergetics', 'Glycolysis', 'TCA cycle', 'Lipids', 'Nucleotides'],
+};
+
 function chaptersFor(bookId: string): BookChapter[] {
-  const titles = bookId === 'book-maths' ? MATHS_CHAPTERS : ['Motion', 'Forces', 'Work and energy', 'Waves'];
+  const titles = MBBS_CHAPTERS[bookId] ?? (bookId === 'book-maths' ? MATHS_CHAPTERS : ['Motion', 'Forces', 'Work and energy', 'Waves']);
   return titles.map((title, i) => ({
     id: `${bookId}-c${i + 1}`,
     position: i + 1,

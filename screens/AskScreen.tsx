@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Animated, LayoutChangeEvent, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { ChangeCard } from '../components/agent/ChangeCard';
 import { AskLoader, ExplainCard, NOT_IN_WORDS, StopMark } from '../components/agent/ExplainCard';
-import { AgentMark, CircleButton, ErrorLine, F, Glyph } from '../components/agent/parts';
-import { PressScale } from '../components/home/homeMotion';
+import { AgentMark, CircleButton, ErrorLine, F, Glyph, Sparkle } from '../components/agent/parts';
+import { PressScale, useReduceMotion } from '../components/home/homeMotion';
+import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { AgentChange, askAgent, AskResult, clearAgentNotice, showAgentNotice } from '../state/studyAgent';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -29,11 +31,32 @@ let nextId = 1;
 let lastExplained: { question: string; followUps: string[] } | null = null;
 
 /**
- * Board AAsk: the ask box. The student says what changed ("Physics test on
- * Monday, units 1 to 3", "I'm free only after 9 tonight"); the agent makes
- * the change and shows it as a card with Undo. Since 6 Dec it also explains
- * a subject question (ExplainCard: formula panel, steps, answer box,
- * definition, key words, exam tip); it still never writes work to hand in.
+ * DEV_PREVIEW only (dev/agentFixtures.tsx, `?say=`): a first question asked
+ * as the screen opens, so the preview can show Ask mid-talk. Nothing in a
+ * release build sets it.
+ */
+export const askPreviewSeed: { say?: string } = {};
+
+/** Board colours with no token (TAsk2). */
+const A = {
+  orbTop: '#8E97FA',
+  orbEnd: '#6B63E5',
+  ringNear: 'rgba(116,121,238,0.22)',
+  ringFar: 'rgba(116,121,238,0.12)',
+  sendOff: ['#B9A9F7', '#A48DF3'] as const,
+  chipLine: '#ECEAF0',
+} as const;
+
+
+/**
+ * Board TAsk2 (6 Dec, no bottom bar): the ask box. The student says what
+ * changed ("Physics test on Monday, units 1 to 3", "I'm free only after 9
+ * tonight"); the agent makes the change and shows it as a card with Undo.
+ * Since 6 Dec it also explains a subject question (ExplainCard: formula
+ * panel, steps, answer box, definition, key words, exam tip); it still never
+ * writes work to hand in. Before the talk starts: the orb, a greeting and
+ * the starter chips (the ask can't be limited to one subject's books, so the
+ * board's book chips are these starters instead).
  */
 /**
  * The last thing the student said and what GroupMate answered, when that
@@ -55,21 +78,34 @@ function lastTalk(turns: Turn[]): { asked: string; replied: string } | null {
 
 export function AskScreen() {
   const insets = useSafeAreaInsets();
+  const { profile, session } = useAuth();
   const { closeAgent, openAgent, openPack, setActiveTab } = useNavigation();
   const [turns, setTurns] = useState<Turn[]>(saved);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   // Only the answer that just arrived comes in part by part.
   const [fresh, setFresh] = useState<number | null>(null);
+  // The empty state's room: the orb goes when the keyboard leaves too little.
+  const [heroH, setHeroH] = useState(0);
   const scroll = useRef<ScrollView>(null);
   const input = useRef<TextInput>(null);
   // Bumped by Stop: an answer for an older request is dropped.
   const request = useRef(0);
   useHardwareBackHandler(() => closeAgent());
 
+  const firstName = (profile?.fullName ?? session?.user.email?.split('@')[0] ?? '').trim().split(' ')[0];
+
   useEffect(() => {
     saved = turns.filter((t) => t.who !== 'typing');
   }, [turns]);
+
+  useEffect(() => {
+    const say = askPreviewSeed.say;
+    if (!say || turns.length > 0) return;
+    askPreviewSeed.say = undefined;
+    void send(say);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function send(raw: string) {
     const said = raw.trim().slice(0, MAX_CHARS);
@@ -136,156 +172,254 @@ export function AskScreen() {
     else clearAgentNotice(c.id);
   }
 
+  const empty = turns.length === 0;
+  const canSend = !!text.trim();
+
   return (
     <KeyboardAvoider style={styles.screen}>
-      <View style={[styles.topb, { paddingTop: insets.top + 20 }]}>
+      {empty ? <Glow /> : null}
+      <View style={[styles.topb, { paddingTop: insets.top + 16 }]}>
         <CircleButton label="Back" onPress={() => closeAgent()}>
-          <Glyph name="back" size={20} strokeWidth={2.2} />
+          <Glyph name="back" size={22} strokeWidth={2.2} />
         </CircleButton>
-        <View style={styles.titleRow}>
-          <AgentMark />
+        <View style={styles.pill}>
+          <AgentMark size={28} radius={14} icon={15} />
           <Text style={styles.title} accessibilityRole="header">
             Ask GroupMate
           </Text>
         </View>
+        {/* The talk is kept while the app is open but no list of earlier talks is stored, so no history button. */}
         <View style={styles.spacer} />
       </View>
 
-      <ScrollView
-        ref={scroll}
-        style={styles.flex}
-        contentContainerStyle={styles.talk}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-      >
-        {turns.map((t, i) => {
-          if (t.who === 'me') {
-            return (
-              <View key={t.id} style={[styles.me, i > 0 && styles.meAfter]}>
-                <Text style={styles.meText}>{t.text}</Text>
-              </View>
-            );
-          }
-          if (t.who === 'typing') return <AskLoader key={t.id} />;
-          if (t.who === 'stopped') {
-            return (
-              <Text key={t.id} style={styles.stopped}>
-                Stopped
-              </Text>
-            );
-          }
-          if (t.who === 'error') {
-            return (
-              <View key={t.id} style={styles.it}>
-                <ErrorLine text={t.text} />
-              </View>
-            );
-          }
-          const r = t.result;
-          if (r.type === 'explain') {
-            return <ExplainCard key={t.id} explain={r.explain} thoughtMs={t.ms} animate={t.id === fresh} onFollowUp={(s) => void send(s)} />;
-          }
-          if (r.type === 'change') {
-            return (
-              <ChangeCard
-                key={t.id}
-                change={r.change}
-                onChanged={changed}
-                onSeePlan={(examId) => openAgent({ name: 'exam', examId })}
-                onSeeAll={(c) => openAgent({ name: 'change', change: c })}
-              />
-            );
-          }
-          if (r.type === 'answer') {
-            const noSyllabus = r.answer.kind === 'syllabus' && r.answer.lines.length === 0;
+      {empty ? (
+        <View style={styles.hero} onLayout={(e: LayoutChangeEvent) => setHeroH(e.nativeEvent.layout.height)}>
+          {heroH === 0 || heroH >= 350 ? <Orb /> : null}
+          {heroH === 0 || heroH >= 72 ? (
+            <Text style={[styles.hello, (heroH === 0 || heroH >= 350) && styles.helloGap]}>
+              {firstName ? `Hi ${firstName}, what shall\nwe study today?` : 'What shall we\nstudy today?'}
+            </Text>
+          ) : null}
+        </View>
+      ) : (
+        <ScrollView
+          ref={scroll}
+          style={styles.flex}
+          contentContainerStyle={styles.talk}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+        >
+          {turns.map((t, i) => {
+            if (t.who === 'me') {
+              return (
+                <View key={t.id} style={[styles.me, i > 0 && styles.meAfter]}>
+                  <Text style={styles.meText}>{t.text}</Text>
+                </View>
+              );
+            }
+            if (t.who === 'typing') return <AskLoader key={t.id} />;
+            if (t.who === 'stopped') {
+              return (
+                <Text key={t.id} style={styles.stopped}>
+                  Stopped
+                </Text>
+              );
+            }
+            if (t.who === 'error') {
+              return (
+                <View key={t.id} style={styles.it}>
+                  <ErrorLine text={t.text} />
+                </View>
+              );
+            }
+            const r = t.result;
+            if (r.type === 'explain') {
+              return <ExplainCard key={t.id} explain={r.explain} thoughtMs={t.ms} animate={t.id === fresh} onFollowUp={(s) => void send(s)} />;
+            }
+            if (r.type === 'change') {
+              return (
+                <ChangeCard
+                  key={t.id}
+                  change={r.change}
+                  onChanged={changed}
+                  onSeePlan={(examId) => openAgent({ name: 'exam', examId })}
+                  onSeeAll={(c) => openAgent({ name: 'change', change: c })}
+                />
+              );
+            }
+            if (r.type === 'answer') {
+              const noSyllabus = r.answer.kind === 'syllabus' && r.answer.lines.length === 0;
+              return (
+                <View key={t.id} style={styles.replyWrap}>
+                  <View style={styles.it}>
+                    <Text style={styles.answerTitle}>{r.answer.title}</Text>
+                    {r.answer.lines.map((line, k) => (
+                      <Text key={k} style={styles.answerLine}>
+                        {line}
+                      </Text>
+                    ))}
+                  </View>
+                  {noSyllabus ? (
+                    <View style={styles.replySugs}>
+                      <Sug label="Add syllabus" onPress={() => suggestion('Add syllabus')} />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }
+            // The starter chips sit over the input before the talk starts; never again under a reply.
+            const sugs = r.suggestions.filter((s) => !SUGGESTIONS.includes(s) && !NOT_IN_WORDS.test(s));
             return (
               <View key={t.id} style={styles.replyWrap}>
-                <View style={styles.it}>
-                  <Text style={styles.answerTitle}>{r.answer.title}</Text>
-                  {r.answer.lines.map((line, k) => (
-                    <Text key={k} style={styles.answerLine}>
-                      {line}
-                    </Text>
-                  ))}
-                </View>
-                {noSyllabus ? (
+                {r.reply ? (
+                  <View style={styles.it}>
+                    <Text style={styles.replyText}>{r.reply}</Text>
+                  </View>
+                ) : null}
+                {sugs.length ? (
                   <View style={styles.replySugs}>
-                    <Sug label="Add syllabus" onPress={() => suggestion('Add syllabus')} />
+                    {sugs.map((s) => (
+                      <Sug key={s} label={s} onPress={() => suggestion(s)} />
+                    ))}
                   </View>
                 ) : null}
               </View>
             );
-          }
-          // The starter chips sit under the input before the talk starts; never again under a reply.
-          const sugs = r.suggestions.filter((s) => !SUGGESTIONS.includes(s) && !NOT_IN_WORDS.test(s));
-          return (
-            <View key={t.id} style={styles.replyWrap}>
-              {r.reply ? (
-                <View style={styles.it}>
-                  <Text style={styles.replyText}>{r.reply}</Text>
-                </View>
-              ) : null}
-              {sugs.length ? (
-                <View style={styles.replySugs}>
-                  {sugs.map((s) => (
-                    <Sug key={s} label={s} onPress={() => suggestion(s)} />
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-      </ScrollView>
+          })}
+        </ScrollView>
+      )}
 
-      {turns.length === 0 ? (
+      {empty ? (
         <ScrollView
           horizontal
-          style={styles.sugRow}
-          contentContainerStyle={styles.sugs}
+          style={styles.chipRow}
+          contentContainerStyle={styles.chips}
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
           {SUGGESTIONS.map((s) => (
-            <Sug key={s} label={s} onPress={() => suggestion(s)} />
+            <Sug key={s} label={s} icon={<StarterIcon label={s} />} onPress={() => suggestion(s)} />
           ))}
         </ScrollView>
       ) : null}
 
-      <View style={[styles.bar, { marginBottom: Math.max(insets.bottom, 0) + 24 }]}>
-        <TextInput
-          ref={input}
-          value={text}
-          onChangeText={setText}
-          placeholder="Tell me anything"
-          placeholderTextColor={look.soft}
-          style={styles.input}
-          maxLength={MAX_CHARS}
-          returnKeyType="send"
-          onSubmitEditing={() => void send(text)}
-          submitBehavior="submit"
-          accessibilityLabel="Tell me anything"
-        />
-        <PressScale
-          onPress={() => (sending ? stop() : void send(text))}
-          disabled={!sending && !text.trim()}
-          accessibilityRole="button"
-          accessibilityLabel={sending ? 'Stop' : 'Send'}
-          accessibilityState={{ disabled: !sending && !text.trim() }}
-          style={[styles.send, !sending && !text.trim() && styles.sendOff]}
-        >
-          <LinearGradient colors={gradients.purpleDeep} style={styles.sendFill}>
-            {sending ? <StopMark spinning /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
-          </LinearGradient>
-        </PressScale>
+      <View style={[styles.box, { marginBottom: Math.max(insets.bottom + 12, 28) }]}>
+        <View style={styles.field}>
+          <Sparkle size={18} color={look.periwinkle} />
+          <TextInput
+            ref={input}
+            value={text}
+            onChangeText={setText}
+            placeholder="Tell me anything"
+            placeholderTextColor={look.soft}
+            style={styles.input}
+            maxLength={MAX_CHARS}
+            returnKeyType="send"
+            onSubmitEditing={() => void send(text)}
+            submitBehavior="submit"
+            accessibilityLabel="Tell me anything"
+          />
+        </View>
+        <View style={styles.tools}>
+          <PressScale
+            onPress={() => (sending ? stop() : void send(text))}
+            disabled={!sending && !canSend}
+            accessibilityRole="button"
+            accessibilityLabel={sending ? 'Stop' : 'Send'}
+            accessibilityState={{ disabled: !sending && !canSend }}
+            style={[styles.send, !sending && !canSend && styles.sendOff]}
+          >
+            <LinearGradient colors={sending || canSend ? gradients.purpleDeep : A.sendOff} style={styles.sendFill}>
+              {sending ? <StopMark spinning /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
+            </LinearGradient>
+          </PressScale>
+        </View>
       </View>
     </KeyboardAvoider>
   );
 }
 
-function Sug({ label, onPress }: { label: string; onPress: () => void }) {
+/** `.v-askbg`: a soft periwinkle glow behind the orb. */
+function Glow() {
   return (
-    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.sug}>
+    <View style={styles.glow} pointerEvents="none">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id="ask-glow" cx="50%" cy="36%" rx="80%" ry="60%" fx="50%" fy="36%">
+            <Stop offset="0" stopColor={look.periwinkle} stopOpacity={0.2} />
+            <Stop offset="0.48" stopColor={look.periwinkle} stopOpacity={0.07} />
+            <Stop offset="0.76" stopColor={colors.bg} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#ask-glow)" />
+      </Svg>
+    </View>
+  );
+}
+
+/** `.v-orb`: the gradient circle with its sparkle, two faint rings and a small sun sparkle; it pops in once. */
+function Orb() {
+  const reduce = useReduceMotion();
+  const v = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  useEffect(() => {
+    const anim = Animated.timing(v, { toValue: 1, duration: reduce ? 150 : 600, useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [reduce, v]);
+  const scale = reduce ? 1 : v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  return (
+    <Animated.View
+      style={[styles.orbBox, { opacity: v, transform: [{ scale }] }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.ring, styles.ringFar]} />
+      <View style={[styles.ring, styles.ringNear]} />
+      <View style={styles.orb}>
+        <LinearGradient colors={[A.orbTop, look.periwinkle, A.orbEnd]} locations={[0, 0.55, 1]} style={styles.orbFill}>
+          <Sparkle size={58} color="#FFFFFF" />
+        </LinearGradient>
+        <View style={styles.orbSun}>
+          <Sparkle size={22} />
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
+
+const STARTER: Record<string, { color: string; d: string; dot?: boolean }> = {
+  "What's due?": {
+    color: '#4A86E0',
+    d: 'M6.5 5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4.5 9.5h15M8.5 3v4M15.5 3v4',
+  },
+  'Explain a topic': {
+    color: '#20A875',
+    d: 'M12 6.8C10.4 5.6 8.1 5 5.2 5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1c2.9 0 5.2.6 6.8 1.8 1.6-1.2 3.9-1.8 6.8-1.8a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-2.9 0-5.2.6-6.8 1.8zM12 6.8v13',
+  },
+  'Add a test': { color: '#E46A9A', d: 'M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5zM14.5 6.5l3 3' },
+  'I missed class': {
+    color: '#D98A1E',
+    d: 'M6.5 5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4.5 9.5h15M8.5 3v4M15.5 3v4M10 13l4 4M14 13l-4 4',
+  },
+  'Free time today': { color: '#5A5FD6', d: 'M12 7.5V12l3 2', dot: true },
+};
+
+function StarterIcon({ label }: { label: string }) {
+  const it = STARTER[label];
+  if (!it) return null;
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+      {it.dot ? <Circle cx={12} cy={12} r={8.5} stroke={it.color} strokeWidth={2} /> : null}
+      <Path d={it.d} stroke={it.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function Sug({ label, icon, onPress }: { label: string; icon?: ReactNode; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.sug, icon ? styles.sugIcon : null]}>
+      {icon}
       <Text style={styles.sugText}>{label}</Text>
     </PressScale>
   );
@@ -299,6 +433,13 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  glow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 600,
+  },
   topb: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -306,10 +447,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     minHeight: 44,
   },
-  titleRow: {
+  pill: {
+    height: 40,
+    paddingLeft: 6,
+    paddingRight: 16,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    boxShadow: '0 6px 18px rgba(28,22,51,0.08), 0 0 0 0.5px rgba(17,17,17,0.06)',
   },
   title: {
     fontFamily: F.medium,
@@ -319,6 +466,64 @@ const styles = StyleSheet.create({
   },
   spacer: {
     width: 44,
+  },
+  hero: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    overflow: 'hidden',
+  },
+  orbBox: {
+    width: 256,
+    height: 256,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ring: {
+    position: 'absolute',
+    borderWidth: 1,
+  },
+  ringFar: {
+    width: 256,
+    height: 256,
+    borderRadius: 128,
+    borderColor: A.ringFar,
+  },
+  ringNear: {
+    width: 192,
+    height: 192,
+    borderRadius: 96,
+    borderColor: A.ringNear,
+  },
+  orb: {
+    width: 136,
+    height: 136,
+    borderRadius: 68,
+    boxShadow: '0 26px 52px rgba(107,99,229,0.30)',
+  },
+  orbFill: {
+    flex: 1,
+    borderRadius: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.4)',
+  },
+  orbSun: {
+    position: 'absolute',
+    right: -4,
+    top: -8,
+  },
+  hello: {
+    fontFamily: F.display,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.5,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  helloGap: {
+    marginTop: 16,
   },
   talk: {
     paddingHorizontal: 20,
@@ -394,63 +599,76 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.muted,
   },
-  sugRow: {
+  chipRow: {
     flexGrow: 0,
   },
-  sugs: {
+  chips: {
     gap: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 12,
   },
   sug: {
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: 19,
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
     backgroundColor: colors.surface,
-    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.1), 0 4px 10px rgba(28,22,51,0.04)',
+    boxShadow: `0 0 0 1px ${A.chipLine}`,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 7,
+  },
+  sugIcon: {
+    paddingLeft: 12,
   },
   sugText: {
     fontFamily: F.medium,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 19,
     color: colors.ink,
   },
-  bar: {
+  box: {
     marginHorizontal: 16,
-    height: 62,
-    borderRadius: 31,
+    minHeight: 116,
+    borderRadius: 28,
+    backgroundColor: colors.surface,
+    boxShadow: '0 14px 34px rgba(40,36,96,0.10), 0 0 0 0.5px rgba(17,17,17,0.06)',
+    paddingTop: 6,
+    paddingRight: 10,
+    paddingBottom: 10,
+    paddingLeft: 18,
+    justifyContent: 'space-between',
+  },
+  field: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingLeft: 20,
-    paddingRight: 8,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.85)',
-    boxShadow: '0 12px 32px rgba(28,22,51,0.13)',
+    gap: 8,
   },
   input: {
     flex: 1,
     fontFamily: F.regular,
     fontSize: 15,
+    lineHeight: 20,
     color: colors.ink,
     paddingVertical: 10,
   },
+  tools: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
   send: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     boxShadow: '0 8px 16px rgba(88,54,214,0.3)',
   },
   sendOff: {
-    opacity: 0.5,
+    boxShadow: 'none',
   },
   sendFill: {
     flex: 1,
-    borderRadius: 23,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

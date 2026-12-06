@@ -1,22 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { NAV_HEIGHT, navBottom } from '../BottomNav';
 import { PressScale, Rise } from '../home/homeMotion';
-import { colors, look } from '../../theme';
-import { useNavigation } from '../../state/NavigationProvider';
-import { fetchNextExam } from '../../state/exams';
-import { PackCard } from '../pack/PackCard';
-import { Glyph as TileGlyph, GlyphName as TileGlyphName } from '../calendar/parts';
+import { colors } from '../../theme';
 import { Chapter, chapterBest, ChapterFilter, kindsLine, matchesFilter } from './chapters';
-import { card as cardStyle, ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
+import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
 
 /**
  * Board RStudy: "Your chapters", the filter chips, the purple "Make
- * questions" card and one colour card per chapter. Under the Make card,
- * not on the board: today's pack (PackCard, "What did you learn today?"
- * before one is made) and three tiles in RCalAdd's tile style for Books,
- * Syllabus and Exams, so the daily-study and exam screens have a way in.
+ * questions" card and one colour card per chapter. Since the TStudy2
+ * redesign this is a page under the Study tab's first screen (StudyFront),
+ * reached from Practise MCQs, the Notes tile and the Continue card, with
+ * a back button. The daily review row stays here, under the Make card.
  */
 
 const FILTERS: { value: ChapterFilter; label: string }[] = [
@@ -39,56 +37,47 @@ type Props = {
   /** Null while loading. */
   chapters: Chapter[] | null;
   error: string | null;
+  /** The chip picked when the page opens (Practise MCQs: MCQ, the Notes tile: Notes). */
+  initialFilter?: ChapterFilter;
+  onBack: () => void;
   onMake: () => void;
   onOpen: (chapter: Chapter) => void;
-  onJoin: () => void;
   /** Questions due in the daily review (review_items); the row shows when above 0. */
   reviewDue?: number;
   onReview?: () => void;
 };
 
-export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOpen, onJoin, reviewDue = 0, onReview }: Props) {
-  const [filter, setFilter] = useState<ChapterFilter>('all');
+export function StudyHome({
+  topInset,
+  bottomInset,
+  chapters,
+  error,
+  initialFilter = 'all',
+  onBack,
+  onMake,
+  onOpen,
+  reviewDue = 0,
+  onReview,
+}: Props) {
+  const [filter, setFilter] = useState<ChapterFilter>(initialFilter);
   const shown = chapters ? chapters.filter((c) => matchesFilter(c, filter)) : [];
-  const { openPack, openAgent, agentRoutes } = useNavigation();
-  // The soonest exam opens its page; with none, Exams adds one.
-  const [nextExamId, setNextExamId] = useState<string | null>(null);
-  useEffect(() => {
-    if (agentRoutes.length > 0) return;
-    let alive = true;
-    fetchNextExam()
-      .then((e) => alive && setNextExamId(e?.id ?? null))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [agentRoutes.length]);
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 24, paddingBottom: 140 + bottomInset }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: topInset + 20, paddingBottom: navBottom(bottomInset) + NAV_HEIGHT + 24 },
+      ]}
       showsVerticalScrollIndicator={false}
     >
+      <StatusBar style="dark" />
       <Rise>
         <View style={styles.head}>
-          <View style={styles.headText}>
-            <Text style={styles.eyebrow}>Study</Text>
-            <Text style={styles.h1} accessibilityRole="header">
-              Your chapters
-              {chapters && chapters.length > 0 ? <Text style={styles.count}> {chapters.length}</Text> : null}
-            </Text>
-          </View>
-          {/* Not on the board: joining a friend's quiz by code keeps its place here, quiet. */}
-          <Pressable
-            onPress={onJoin}
-            accessibilityRole="button"
-            accessibilityLabel="Join a friend's quiz with a code"
-            hitSlop={6}
-            style={({ pressed }) => [styles.join, pressed && styles.joinPressed]}
-          >
-            <Glyph name="users" size={16} color={colors.purple} strokeWidth={2} />
-            <Text style={styles.joinText}>Join a quiz</Text>
-          </Pressable>
+          <CircleButton onPress={onBack} label="Back to Study" glyph="back" />
+          <Text style={styles.h1} accessibilityRole="header" numberOfLines={1}>
+            Your chapters
+            {chapters && chapters.length > 0 ? <Text style={styles.count}> {chapters.length}</Text> : null}
+          </Text>
         </View>
 
         <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Show">
@@ -130,27 +119,11 @@ export function StudyHome({ topInset, bottomInset, chapters, error, onMake, onOp
         </PressScale>
       </Rise>
 
-      <Rise delay={60}>
-        <PackCard style={styles.pack} />
-        <View style={styles.tiles}>
-          <Tile label="Books" glyph="book" bg={look.sky} ink="#2B5FB0" onPress={() => openPack({ name: 'books' })} />
-          <Tile
-            label="Syllabus"
-            glyph="checkCircle"
-            bg={look.mintPale}
-            ink={look.mintInk}
-            onPress={() => openPack({ name: 'syllabus' })}
-          />
-          <Tile
-            label="Exams"
-            glyph="examDoc"
-            bg={colors.redSoft}
-            ink={colors.red}
-            onPress={() => openAgent(nextExamId ? { name: 'exam', examId: nextExamId } : { name: 'examAdd' })}
-          />
-        </View>
-        {reviewDue > 0 && onReview ? <ReviewRow due={reviewDue} onPress={onReview} /> : null}
-      </Rise>
+      {reviewDue > 0 && onReview ? (
+        <Rise delay={60}>
+          <ReviewRow due={reviewDue} onPress={onReview} />
+        </Rise>
+      ) : null}
 
       {error ? <ErrorNote text={error} style={styles.errorGap} /> : null}
 
@@ -197,26 +170,6 @@ function ReviewRow({ due, onPress }: { due: number; onPress: () => void }) {
         </Text>
       </View>
       <Glyph name="chevronRight" size={18} color={tint.rank} strokeWidth={2.2} />
-    </PressScale>
-  );
-}
-
-/** RCalAdd's add tile: a soft colour card, a white icon box, one word. */
-function Tile({ label, glyph, bg, ink, onPress }: { label: string; glyph: TileGlyphName; bg: string; ink: string; onPress: () => void }) {
-  return (
-    <PressScale
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      containerStyle={styles.tileWrap}
-      style={[styles.tile, { backgroundColor: bg }]}
-    >
-      <View style={styles.tileIcon}>
-        <TileGlyph name={glyph} size={21} color={ink} />
-      </View>
-      <Text style={styles.tileLabel} numberOfLines={1}>
-        {label}
-      </Text>
     </PressScale>
   );
 }
@@ -324,21 +277,12 @@ const styles = StyleSheet.create({
   },
   head: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  headText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  eyebrow: {
-    fontFamily: font.medium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.muted,
+    alignItems: 'center',
+    gap: 12,
   },
   h1: {
-    marginTop: 2,
+    flex: 1,
+    minWidth: 0,
     fontFamily: font.display,
     fontSize: 26,
     lineHeight: 30,
@@ -348,24 +292,6 @@ const styles = StyleSheet.create({
   count: {
     fontFamily: font.displayBold,
     color: tint.count,
-  },
-  join: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 44,
-    paddingHorizontal: 12,
-    marginRight: -12,
-    borderRadius: 22,
-  },
-  joinPressed: {
-    backgroundColor: colors.purpleSoft,
-  },
-  joinText: {
-    fontFamily: font.medium,
-    fontSize: 14,
-    lineHeight: 19,
-    color: colors.purple,
   },
   chips: {
     flexDirection: 'row',
@@ -442,37 +368,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
     color: '#5836D6',
-  },
-  pack: {
-    marginTop: 12,
-  },
-  tiles: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-  },
-  tileWrap: {
-    flex: 1,
-  },
-  tile: {
-    height: 100,
-    borderRadius: 24,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  tileIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileLabel: {
-    fontFamily: font.medium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.ink,
   },
   review: {
     marginTop: 12,

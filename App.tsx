@@ -19,6 +19,7 @@ import { ResetPasswordScreen } from './screens/ResetPasswordScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupNeededScreen } from './screens/SetupNeededScreen';
 import { StudyScreen } from './screens/StudyScreen';
+import { FocusTab } from './screens/FocusTab';
 import { WelcomeExit, WelcomeScreen } from './screens/WelcomeScreen';
 import { AuthProvider, useAuth } from './state/AuthProvider';
 import { NavigationProvider, useNavigation } from './state/NavigationProvider';
@@ -184,6 +185,7 @@ function ProjectTabs() {
           <NoProjectTab tab="chat" onSelectTab={setActiveTab} />
         ))}
       {activeTab === 'study' && <StudyScreen activeTab={activeTab} onSelectTab={setActiveTab} />}
+      {activeTab === 'focus' && <FocusTab activeTab={activeTab} onSelectTab={setActiveTab} />}
       {/* Calendar, timetable photo, attendance: over the tabs, under the agent's screens. */}
       <CalendarOverlay />
       {/* The study agent's screens (ask, exams), over the tabs. */}

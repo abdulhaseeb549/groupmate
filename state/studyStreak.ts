@@ -113,7 +113,7 @@ export function buildStudyPath(rows: PathPackRow[], now: Date = new Date(), focu
     return { day: d, done: doneDays.has(d) };
   });
 
-  // Rows come newest first, so the first of today's is the one PackCard shows.
+  // Rows come newest first, so the first of today's is the one Today's pack tile opens.
   const newest = rows.find((r) => r.pack_on === today);
   return {
     streak,

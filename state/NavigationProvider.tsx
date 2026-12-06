@@ -83,8 +83,8 @@ const NavigationContext = createContext<NavigationState | null>(null);
  * every tab screen) can act on any of these without every screen in
  * between having to thread callbacks through its props.
  */
-export function NavigationProvider({ children }: { children: ReactNode }) {
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+export function NavigationProvider({ children, initialTab = 'home' }: { children: ReactNode; initialTab?: NavTab }) {
+  const [activeTab, setActiveTab] = useState<NavTab>(initialTab);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [joinProjectOpen, setJoinProjectOpen] = useState(false);
   const [joinProjectCode, setJoinProjectCode] = useState<string | null>(null);

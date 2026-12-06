@@ -203,36 +203,43 @@ function TimelineRow({
   const done = kind === 'done';
   const canNudge = kind === 'behind' && assignee && assignee.id !== me && onNudge;
   const spokenDate = date ? `${WEEKDAYS[date.getDay()]} ${date.getDate()}` : 'no date';
+  // The row tints while its open area is held. Claim / Nudge sit beside that
+  // area, not inside it: a button inside a button breaks on web and for screen readers.
+  const [pressed, setPressed] = useState(false);
 
   return (
-    <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${task.title}, ${meta}${done ? '' : `, by ${spokenDate}`}`}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-    >
+    <View style={[styles.row, pressed && styles.rowPressed]}>
       {first ? null : <View style={styles.divider} />}
       <View style={[styles.rowInner, done && styles.rowDone]}>
-        {done ? (
-          <View style={styles.doneSlot}>
-            <View style={styles.doneDot}>
-              <Icon name="tick" size={13} color="#FFFFFF" strokeWidth={3.2} />
+        <Pressable
+          onPress={onOpen}
+          onPressIn={() => setPressed(true)}
+          onPressOut={() => setPressed(false)}
+          accessibilityRole="button"
+          accessibilityLabel={`${task.title}, ${meta}${done ? '' : `, by ${spokenDate}`}`}
+          style={styles.open}
+        >
+          {done ? (
+            <View style={styles.doneSlot}>
+              <View style={styles.doneDot}>
+                <Icon name="tick" size={13} color="#FFFFFF" strokeWidth={3.2} />
+              </View>
             </View>
+          ) : (
+            <View style={[styles.tile, { backgroundColor: tone.bg }]}>
+              <Text style={[styles.tileDay, { color: tone.ink }]}>{date ? WEEKDAYS[date.getDay()].toUpperCase() : '—'}</Text>
+              {date ? <Text style={[styles.tileNum, { color: tone.ink }]}>{date.getDate()}</Text> : null}
+            </View>
+          )}
+          <View style={styles.text}>
+            <Text style={styles.title} numberOfLines={1}>
+              {task.title}
+            </Text>
+            <Text style={[styles.meta, kind === 'behind' && styles.metaBehind]} numberOfLines={1}>
+              {meta}
+            </Text>
           </View>
-        ) : (
-          <View style={[styles.tile, { backgroundColor: tone.bg }]}>
-            <Text style={[styles.tileDay, { color: tone.ink }]}>{date ? WEEKDAYS[date.getDay()].toUpperCase() : '—'}</Text>
-            {date ? <Text style={[styles.tileNum, { color: tone.ink }]}>{date.getDate()}</Text> : null}
-          </View>
-        )}
-        <View style={styles.text}>
-          <Text style={styles.title} numberOfLines={1}>
-            {task.title}
-          </Text>
-          <Text style={[styles.meta, kind === 'behind' && styles.metaBehind]} numberOfLines={1}>
-            {meta}
-          </Text>
-        </View>
+        </Pressable>
         {kind === 'nobody' && onClaim ? (
           <Pressable
             onPress={onClaim}
@@ -265,7 +272,7 @@ function TimelineRow({
           <Face initials={assignee.initials} bg={assignee.bg} fg={assignee.fg} size={28} />
         ) : null}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -304,6 +311,15 @@ const styles = StyleSheet.create({
   },
   rowDone: {
     opacity: 0.55,
+  },
+  // The tappable part of a row: date tile and words. Fills the row's height so it stays a big target.
+  open: {
+    flex: 1,
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
   },
   divider: {
     position: 'absolute',

@@ -3,7 +3,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { BottomNav, NavTab } from '../components/BottomNav';
+import { BackToStudy } from '../components/BackToStudy';
+import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
 import { InviteModal } from '../components/InviteModal';
 import { TeamCardArt } from '../components/chat/ChatArt';
@@ -111,16 +112,24 @@ export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: P
       <StatusBar style="dark" />
       <GlassTarget>
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: 130 + insets.bottom }]}
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + 12, paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           <Rise>
-            <Text style={styles.kicker} numberOfLines={1}>
-              Chat · {project.name}
-            </Text>
-            <Text style={styles.h1} accessibilityRole="header">
-              Your team <Text style={styles.count}>{members.length}</Text>
-            </Text>
+            <View style={styles.topRow}>
+              <BackToStudy />
+              <View style={styles.titleBlock}>
+                <Text style={styles.kicker} numberOfLines={1}>
+                  Chat · {project.name}
+                </Text>
+                <Text style={styles.h1} accessibilityRole="header">
+                  Your team <Text style={styles.count}>{members.length}</Text>
+                </Text>
+              </View>
+            </View>
           </Rise>
 
           <Rise delay={50}>
@@ -271,6 +280,15 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
+  },
+  // Chat is a page under Study: back, then the title.
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  titleBlock: {
+    flex: 1,
   },
   kicker: {
     fontFamily: MANROPE.medium,
