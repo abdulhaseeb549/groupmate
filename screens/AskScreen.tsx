@@ -35,13 +35,22 @@ let lastExplained: { question: string; followUps: string[] } | null = null;
  * a subject question (ExplainCard: formula panel, steps, answer box,
  * definition, key words, exam tip); it still never writes work to hand in.
  */
-/** The last thing the student said and what GroupMate answered, when that answer was a question or a short reply. */
+/**
+ * The last thing the student said and what GroupMate answered, when that
+ * answer was a short reply (with its chips) or a list card ("Science
+ * chapters: 1. …"), so "what's in it" knows what "it" is.
+ */
 function lastTalk(turns: Turn[]): { asked: string; replied: string } | null {
   const done = turns.filter((t) => t.who === 'me' || t.who === 'agent');
   const last = done[done.length - 1];
   const before = done[done.length - 2];
-  if (!last || last.who !== 'agent' || last.result.type !== 'reply' || !before || before.who !== 'me') return null;
-  return { asked: before.text, replied: last.result.reply };
+  if (!last || last.who !== 'agent' || !before || before.who !== 'me') return null;
+  const r = last.result;
+  if (r.type === 'reply') {
+    return { asked: before.text, replied: r.suggestions.length ? `${r.reply} Options: ${r.suggestions.join(', ')}` : r.reply };
+  }
+  if (r.type === 'answer') return { asked: before.text, replied: [r.answer.title, ...r.answer.lines].join('; ') };
+  return null;
 }
 
 export function AskScreen() {
@@ -78,6 +87,9 @@ export function AskScreen() {
       // A tapped follow-up keeps pointing at the question it follows.
       const followed = lastExplained?.followUps.includes(said) ? lastExplained.question : said;
       lastExplained = { question: followed, followUps: result.explain.suggestions };
+    } else if (result) {
+      // The talk moved on: "it" no longer means the last explanation.
+      lastExplained = null;
     }
     const id = nextId++;
     setFresh(id);

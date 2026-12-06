@@ -21,7 +21,25 @@ const APPS: Record<string, { label: string; icon: string }> = {
   'com.google.android.youtube': { label: 'YouTube', icon: tile('#FF2D2D', 'Y') },
   'com.snapchat.android': { label: 'Snapchat', icon: tile('#FFF46B', 'S', '#1A1A1A') },
   'com.pubg.imobile': { label: 'BGMI', icon: tile('#2B2E36', 'B', '#F5B323') },
+  'com.twitter.android': { label: 'X', icon: tile('#111111', 'X') },
+  'com.netflix.mediaclient': { label: 'Netflix', icon: tile('#141414', 'N', '#E50914') },
+  'com.whatsapp': { label: 'WhatsApp', icon: tile('#25D366', 'W') },
+  'com.google.android.dialer': { label: 'Phone', icon: tile('#1A73E8', 'P') },
+  'com.android.settings': { label: 'Settings', icon: tile('#5F6368', 'S') },
 };
+
+/** The phone's apps for the XApps list (app pausing preview). */
+export const PREVIEW_LAUNCHER_APPS = [
+  { pkg: 'com.instagram.android', label: 'Instagram', always: false },
+  { pkg: 'com.google.android.youtube', label: 'YouTube', always: false },
+  { pkg: 'com.snapchat.android', label: 'Snapchat', always: false },
+  { pkg: 'com.pubg.imobile', label: 'BGMI', always: false },
+  { pkg: 'com.twitter.android', label: 'X', always: false },
+  { pkg: 'com.netflix.mediaclient', label: 'Netflix', always: false },
+  { pkg: 'com.whatsapp', label: 'WhatsApp', always: true },
+  { pkg: 'com.google.android.dialer', label: 'Phone', always: true },
+  { pkg: 'com.android.settings', label: 'Settings', always: true },
+];
 
 // Phone and focus per day, oldest first (Sun … Today in the board).
 const PHONE_H = [4.6, 3.9, 4.4, 3.2, 2.8, 3.6, 4.08];
@@ -38,6 +56,8 @@ function windowFor(i: number): UsageWindow {
       { pkg: 'com.groupmate.app', ms: 40 * MIN, launchable: true, own: true },
       { pkg: 'com.snapchat.android', ms: 34 * MIN, launchable: true, own: false },
       { pkg: 'com.pubg.imobile', ms: 25 * MIN, launchable: true, own: false },
+      { pkg: 'com.twitter.android', ms: 12 * MIN, launchable: true, own: false },
+      { pkg: 'com.whatsapp', ms: 31 * MIN, launchable: true, own: false },
     ],
   };
 }

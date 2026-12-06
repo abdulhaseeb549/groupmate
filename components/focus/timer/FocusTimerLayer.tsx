@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { AppBlock } from '../../../modules/app-block';
 import { FocusLock, PinState } from '../../../modules/focus-lock';
 import { useAuth } from '../../../state/AuthProvider';
 import { focusIsLive, setFocusView } from '../../../state/focus';
@@ -10,6 +11,7 @@ import {
   flushFocusOutbox,
   focusedMs,
   FocusRoute,
+  getFocusRoutes,
   getTimerSession,
   openFocusRoute,
   restoreTimer,
@@ -23,6 +25,8 @@ import {
   useTimerSession,
 } from '../../../state/focusTimer';
 import { useHardwareBackHandler } from '../../../utils/hardwareBack';
+import { cancelAccess } from '../../../state/appBlock';
+import { AccessScreen, AppsScreen, PausedScreen } from './AppBlockScreens';
 import { FocusBoardScreen } from './FocusBoardScreen';
 import { FocusRoom } from './FocusRoom';
 import { ScreenTimeScreen } from './ScreenTimeScreen';
@@ -35,6 +39,9 @@ import { TimerStart } from './TimerStart';
  * TStart, the running session (TTimer / TBreak, or a pill when minimised),
  * TDone, and the class room (QRoom) and board (QBoard) opened from them or
  * from the class page, and screen time (SToday / SWeek) from TDone.
+ * App pausing (part 3): the apps to pause (XApps), the Accessibility
+ * disclosure (XAccess), and the paused screen (XPaused) a paused app
+ * brings up when the student opens it during focus.
  *
  * Time always comes from the stored timestamps; the 1 s tick only redraws
  * and moves the session on when a phase ends while the app is open.
@@ -50,7 +57,7 @@ export function FocusTimerLayer() {
   const live = !!s && s.endedAt === null;
 
   useEffect(() => {
-    void restoreTimer();
+    void restoreTimer().then(showPausedApp);
   }, []);
 
   useEffect(() => {
@@ -73,6 +80,7 @@ export function FocusTimerLayer() {
       tickTimer();
       setNow(Date.now());
       void flushFocusOutbox();
+      showPausedApp();
     });
     return () => sub.remove();
   }, []);
@@ -114,8 +122,20 @@ export function FocusTimerLayer() {
   );
 }
 
+/** A paused app sent the student here (AppBlockService): its paused screen over the timer (XPaused). */
+function showPausedApp() {
+  const hit = AppBlock.takeBlocked();
+  if (!hit || !timerIsLive()) return;
+  const open = getFocusRoutes();
+  if (open.length > 0 && open[open.length - 1].name === 'paused') closeFocusRoute();
+  openFocusRoute({ name: 'paused', pkg: hit.pkg, kind: hit.kind });
+}
+
 function RouteView({ route }: { route: FocusRoute }) {
   if (route.name === 'start') return <TimerStart onClose={closeFocusRoute} />;
+  if (route.name === 'apps') return <AppsScreen onClose={closeFocusRoute} />;
+  if (route.name === 'access') return <AccessScreen onBack={cancelAccess} />;
+  if (route.name === 'paused') return <PausedScreen pkg={route.pkg} kind={route.kind} />;
   if (route.name === 'screen') return <ScreenTimeScreen tab={route.tab} onClose={closeFocusRoute} />;
   if (route.name === 'room') return <FocusRoom spaceId={route.spaceId} spaceName={route.spaceName} onClose={closeFocusRoute} />;
   return <FocusBoardScreen spaceId={route.spaceId} spaceName={route.spaceName} onClose={closeFocusRoute} />;

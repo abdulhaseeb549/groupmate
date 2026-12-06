@@ -6,6 +6,8 @@ import { Sheet } from '../../Sheet';
 import { ActionButton } from '../../start/parts';
 import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { NightBackdrop } from '../parts';
+import { AppBlock } from '../../../modules/app-block';
+import { askForAccess, pickedPkgs, useBlockPrefs } from '../../../state/appBlock';
 import { useAuth } from '../../../state/AuthProvider';
 import { fetchSubjects } from '../../../state/calendar';
 import { focusIsLive, setFocusView } from '../../../state/focus';
@@ -17,6 +19,7 @@ import {
   hm,
   loadTimerPrefs,
   MAX_ROUNDS,
+  openFocusRoute,
   MIN_ROUNDS,
   planLengthMin,
   planSegments,
@@ -30,14 +33,17 @@ import {
   wallClock,
 } from '../../../state/focusTimer';
 import { colors, look } from '../../../theme';
+import { AppStack } from './AppBlockScreens';
 import { Appear, EASE, FaceRow, font, fx, Glyph, GlassCircle, NightSwitch, Segmented, SunAction } from './parts';
 
 /**
  * Board TStart: pick Pomodoro, Timer or Stopwatch, the length, and whether
  * to focus with your class. Opened from Home's focus button.
  *
- * Left out for now (part 3, app blocking): the "Pause apps" row and
- * Strict mode.
+ * On Android (part 3): "Pause apps" (XApps) and Strict mode, which turns
+ * the button into "Start strict". Apps picked but "GroupMate focus" off in
+ * Accessibility: the disclosure (XAccess) comes first; "Not now" starts
+ * without pausing.
  */
 
 const MODES: { value: TimerMode; label: string }[] = [
@@ -55,6 +61,9 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState(false);
   const [subjects, setSubjects] = useState<string[] | null>(null);
   const [sheet, setSheet] = useState<null | 'length' | 'subject'>(null);
+  const [strict, setStrict] = useState(false);
+  const blockPrefs = useBlockPrefs();
+  const picked = pickedPkgs(blockPrefs);
   const myClass = useMyClass();
   const space = myClass.space;
   const room = useFocusRoom(space && withClass ? space.id : null, userId);
@@ -88,11 +97,27 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
       return;
     }
     void saveTimerPrefs({ plan, withClass });
-    startTimer({ plan, spaceId: space && withClass ? space.id : null, spaceName: space?.name ?? null });
+    const go = (pause: boolean) =>
+      startTimer({
+        plan,
+        spaceId: space && withClass ? space.id : null,
+        spaceName: space?.name ?? null,
+        block: pause ? blockPrefs : null,
+        strict: strictOn,
+      });
+    if (canBlock && picked.length > 0 && !AppBlock.isEnabled()) {
+      askForAccess(go);
+      return;
+    }
+    go(canBlock && picked.length > 0);
   }
 
   const showSubject = !!subjects && subjects.length > 0;
   const showClass = !!space;
+  const canBlock = AppBlock.available;
+  // The stopwatch has no end, so it has no Strict mode.
+  const canStrict = canBlock && plan.mode !== 'stopwatch';
+  const strictOn = strict && canStrict;
 
   return (
     <View style={[StyleSheet.absoluteFill, s.page]} accessibilityViewIsModal>
@@ -130,7 +155,7 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
           </Appear>
         </View>
 
-        {showSubject || showClass ? (
+        {showSubject || showClass || canBlock ? (
           <Appear delay={120}>
             <View style={s.dcard}>
               {showSubject ? (
@@ -151,6 +176,41 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
                   <Glyph name="next" size={18} color="rgba(255,255,255,0.4)" strokeWidth={2.2} />
                 </PressScale>
               ) : null}
+              {canBlock ? (
+                <PressScale
+                  to={0.99}
+                  onPress={() => openFocusRoute({ name: 'apps' })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pause apps, ${picked.length > 0 ? `${picked.length} picked` : 'none'}. Change`}
+                  style={s.dl}
+                >
+                  {showSubject ? <View style={s.divider} /> : null}
+                  <View style={s.di}>
+                    <Glyph name="lock" size={18} color={look.sun} />
+                  </View>
+                  <Text style={s.dt}>Pause apps</Text>
+                  {picked.length > 0 ? <AppStack pkgs={picked} size={22} ring="#272A5B" /> : null}
+                  <Text style={s.dval}>{picked.length > 0 ? picked.length : 'None'}</Text>
+                  <Glyph name="next" size={18} color="rgba(255,255,255,0.4)" strokeWidth={2.2} />
+                </PressScale>
+              ) : null}
+              {canStrict ? (
+                <Pressable
+                  onPress={() => setStrict((v) => !v)}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: strict }}
+                  accessibilityLabel="Strict mode"
+                  accessibilityHint="No pause and no ending early"
+                  style={({ pressed }) => [s.dl, pressed && s.pressed]}
+                >
+                  <View style={s.divider} />
+                  <View style={s.di}>
+                    <Glyph name="shield" size={18} color={look.sun} />
+                  </View>
+                  <Text style={s.dt}>Strict mode</Text>
+                  <NightSwitch on={strict} />
+                </Pressable>
+              ) : null}
               {showClass ? (
                 <Pressable
                   onPress={() => setWithClass((v) => !v)}
@@ -160,7 +220,7 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
                   accessibilityHint="Your class sees your name and minutes"
                   style={({ pressed }) => [s.dl, pressed && s.pressed]}
                 >
-                  {showSubject ? <View style={s.divider} /> : null}
+                  {showSubject || canBlock ? <View style={s.divider} /> : null}
                   <View style={s.di}>
                     <Glyph name="room" size={18} color={look.sun} strokeWidth={1.8} />
                   </View>
@@ -177,7 +237,11 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
       </ScrollView>
 
       <View style={[s.bottom, { bottom: insets.bottom + 24 }]}>
-        <SunAction label="Start" arrow onPress={start} accessibilityLabel={`Start ${MODES.find((m) => m.value === plan.mode)?.label}`} />
+        {strictOn ? (
+          <SunAction label="Start strict" leading={<Glyph name="lock" size={18} color={look.navy} strokeWidth={2.4} />} onPress={start} />
+        ) : (
+          <SunAction label="Start" arrow onPress={start} accessibilityLabel={`Start ${MODES.find((m) => m.value === plan.mode)?.label}`} />
+        )}
       </View>
 
       <Sheet visible={sheet === 'length'} onClose={() => setSheet(null)}>

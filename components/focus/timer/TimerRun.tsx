@@ -9,6 +9,7 @@ import { NightBackdrop } from '../parts';
 import { FocusLock, PinState } from '../../../modules/focus-lock';
 import { RoomState } from '../../../state/focusRoom';
 import {
+  blockedPkgs,
   clockText,
   extendBreak,
   focusedMs,
@@ -28,6 +29,7 @@ import {
   wallClock,
 } from '../../../state/focusTimer';
 import { look } from '../../../theme';
+import { PausedAppsCard, StrictView } from './AppBlockScreens';
 import {
   announce,
   Appear,
@@ -51,9 +53,10 @@ import {
  * shown is worked out from the session's timestamps each second by the
  * layer; nothing here counts.
  *
- * Left out for now: the "4 paused" apps card (part 3, app blocking). In
- * its place, on Android, the offer to pin GroupMate (and turn on Do Not
- * Disturb), the same as focus mode's.
+ * With apps paused (part 3), TTimer shows the "4 paused · till 9:45" card;
+ * without, on Android, the offer to pin GroupMate (and turn on Do Not
+ * Disturb), the same as focus mode's. In Strict mode a focus phase is
+ * XStrict (no Pause, no ending early) and a break has no "End session".
  */
 
 type Props = {
@@ -76,6 +79,7 @@ export function TimerRun(props: Props) {
     if (s.phase === 'focus') announce(`Round ${s.round}. Focus.`);
     else announce(s.phase === 'long' ? 'Long break' : 'Break time');
   }, [s.phase, s.round]);
+  if (s.phase === 'focus' && s.strict && s.pausedAt === null) return <StrictView s={s} now={props.now} />;
   return s.phase === 'focus' ? <FocusView {...props} /> : <BreakView {...props} />;
 }
 
@@ -146,7 +150,11 @@ function FocusView({ s, now, room, pin, dnd }: Props) {
 
         {s.spaceId ? <ClassmatesRow s={s} room={room} /> : null}
 
-        {FocusLock.available ? <PhoneCard pinned={pin !== 'none'} locked={s.phoneLocked} dnd={dnd} /> : null}
+        {blockedPkgs(s).length > 0 ? (
+          <PausedAppsCard s={s} />
+        ) : FocusLock.available ? (
+          <PhoneCard pinned={pin !== 'none'} locked={s.phoneLocked} dnd={dnd} />
+        ) : null}
       </View>
 
       <View style={[st.bottom, { bottom: insets.bottom + 24 }]}>
@@ -313,7 +321,7 @@ function BreakView({ s, now }: Props) {
         <SunAction label={`Start round ${nextRound} now`} onPress={skipBreak} />
         <View style={st.quietRow}>
           <QuietText label="+5 min" accessibilityLabel="Add 5 minutes to the break" onPress={() => extendBreak(5)} />
-          <QuietText label="End session" onPress={() => setConfirm(true)} />
+          {s.strict ? null : <QuietText label="End session" onPress={() => setConfirm(true)} />}
         </View>
       </View>
 

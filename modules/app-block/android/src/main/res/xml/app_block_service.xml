@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- packageNames is narrowed at run time (AppBlockService.reload): the
+     picked apps during focus, GroupMate alone the rest of the time. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/app_block_description"
+  android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+  android:accessibilityFeedbackType="feedbackGeneric"
+  android:accessibilityFlags="flagReportViewIds"
+  android:canRetrieveWindowContent="true"
+  android:notificationTimeout="200"
+  android:packageNames="com.groupmate.app" />

@@ -6,7 +6,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { ActionButton } from '../../start/parts';
 import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { boardTime, gapText, gapToNext, useFocusBoard, useMyClass, weekStartIst } from '../../../state/focusBoard';
-import { closeTimer, modeLabel, openFocusRoute, TimerSession } from '../../../state/focusTimer';
+import { blockedPkgs, closeTimer, modeLabel, openFocusRoute, TimerSession } from '../../../state/focusTimer';
 import { spanText, useScreenTime } from '../../../state/screenTime';
 import { buildStudyPath, dayBefore, istIso, PATH_FOCUS_SECONDS, PathPackRow, streakApi, studyDays } from '../../../state/studyStreak';
 import { colors, look } from '../../../theme';
@@ -22,8 +22,8 @@ import { PhoneTimeGlyph } from './ScreenTimeScreen';
  * more finished that day (India time). This session ticks today straight
  * away when it is 25+ minutes; the path reads again once it is saved.
  *
- * "Phone time today" (SToday) shows on Android only. Left out for now:
- * "0 apps opened" (part 3, app blocking).
+ * "Phone time today" (SToday) shows on Android only. A session that paused
+ * apps (part 3) says how many of them the student opened ("0 apps opened").
  */
 
 export function TimerDone({ s }: { s: TimerSession }) {
@@ -42,6 +42,9 @@ export function TimerDone({ s }: { s: TimerSession }) {
   }
   if (s.plan.subject) chips.push({ key: 's', text: s.plan.subject, lead: 'flask' });
   if (s.spaceName) chips.push({ key: 'c', text: `With ${s.spaceName}` });
+  if (blockedPkgs(s).length > 0 && typeof s.blockTried === 'number') {
+    chips.push({ key: 'b', text: `${s.blockTried} ${s.blockTried === 1 ? 'app' : 'apps'} opened` });
+  }
 
   return (
     <View style={[StyleSheet.absoluteFill, d.page]} accessibilityViewIsModal>

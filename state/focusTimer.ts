@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import * as Crypto from 'expo-crypto';
 import { supabase } from '../lib/supabase';
+import { AppBlock, BlockKind } from '../modules/app-block';
 import { FocusLock } from '../modules/focus-lock';
 import { loadFocusPrefs } from './studyAlarm';
 
@@ -80,6 +81,15 @@ export type TimerSession = {
   phoneLocked: boolean;
   view: 'full' | 'mini';
   save: SaveState | null;
+  // App pausing (part 3). Optional: sessions saved by older builds have none.
+  /** Apps paused whole while the session runs. */
+  blockApps?: string[];
+  /** Instagram / YouTube: only Reels and Shorts paused. */
+  blockReels?: string[];
+  /** Strict mode: no pause, no ending early, no 2-minute opens. */
+  strict?: boolean;
+  /** Different paused apps opened, read when the session ends (TDone's "N apps opened"). */
+  blockTried?: number | null;
 };
 
 /** Screens drawn over the app by FocusTimerLayer (besides the running session). */
@@ -87,7 +97,10 @@ export type FocusRoute =
   | { name: 'start' }
   | { name: 'room'; spaceId: string; spaceName: string }
   | { name: 'board'; spaceId: string; spaceName: string }
-  | { name: 'screen'; tab?: 'today' | 'week' };
+  | { name: 'screen'; tab?: 'today' | 'week' }
+  | { name: 'apps' }
+  | { name: 'access' }
+  | { name: 'paused'; pkg: string; kind: BlockKind };
 
 export const MAX_FOCUS_MS = 12 * 3_600_000;
 const MIN_SAVE_MS = 60_000;
@@ -138,6 +151,7 @@ function subscribe(l: () => void) {
 function setSession(next: TimerSession | null, persist = true) {
   session = next;
   emit();
+  syncBlocking(next);
   if (!persist || focusTimerDevOverrides.noNetwork) return;
   if (next) void AsyncStorage.setItem(STORE_KEY, JSON.stringify({ ...next, view: 'full' })).catch(() => {});
   else void AsyncStorage.removeItem(STORE_KEY).catch(() => {});
@@ -149,6 +163,10 @@ export function getTimerSession(): TimerSession | null {
 
 export function useTimerSession(): TimerSession | null {
   return useSyncExternalStore(subscribe, getTimerSession, getTimerSession);
+}
+
+export function getFocusRoutes(): FocusRoute[] {
+  return routes;
 }
 
 function getRoutes(): FocusRoute[] {
@@ -310,6 +328,69 @@ export function advance(s: TimerSession, now: number = Date.now()): TimerSession
     }
   }
   return x;
+}
+
+/**
+ * When the whole session ends if nothing changes: the current phase's end
+ * plus the phases still to come. Null for the stopwatch and while paused
+ * (no end is known).
+ */
+export function sessionEndsAt(s: TimerSession): number | null {
+  if (s.endedAt !== null) return s.endedAt;
+  if (s.phaseEndsAt === null || s.pausedAt !== null) return null;
+  let end = s.phaseEndsAt;
+  if (s.plan.mode === 'pomodoro') {
+    const focus = phaseLenMs(s.plan, 'focus');
+    if (s.phase === 'focus') {
+      for (let r = s.round; r < s.plan.rounds; r += 1) end += phaseLenMs(s.plan, breakAfter(r)) + focus;
+    } else {
+      for (let r = s.round + 1; r <= s.plan.rounds; r += 1) {
+        end += focus;
+        if (r < s.plan.rounds) end += phaseLenMs(s.plan, breakAfter(r));
+      }
+    }
+  }
+  return end;
+}
+
+// ---------------------------------------------------------------------------
+// App pausing (part 3): the native service pauses the picked apps till the
+// session's end. Every change to the session (start, pause, skip, +5 min,
+// end) moves that end; the stopwatch and a pause get the 12 h cap.
+// ---------------------------------------------------------------------------
+
+/** The apps this session pauses, whole or Reels only (no repeats). */
+export function blockedPkgs(s: TimerSession): string[] {
+  return [...new Set([...(s.blockReels ?? []), ...(s.blockApps ?? [])])];
+}
+
+/** Till when the apps stay paused. Fixed while nothing changes, so the service is told once per change. */
+export function blockUntil(s: TimerSession): number {
+  const end = sessionEndsAt(s);
+  if (end !== null) return end + 5_000;
+  if (s.pausedAt !== null) return s.pausedAt + MAX_FOCUS_MS;
+  // Stopwatch: it stops itself when 12 h of focus is reached.
+  return s.phaseStartedAt + s.phasePausedMs + (MAX_FOCUS_MS - s.bankedMs);
+}
+
+let blockKey = '';
+
+/** Tells the service what to pause; `reset` for a new session (its count starts at 0). */
+function syncBlocking(s: TimerSession | null, reset = false) {
+  if (!AppBlock.available) return;
+  const pkgs = s ? blockedPkgs(s) : [];
+  if (!s || s.endedAt !== null || pkgs.length === 0) {
+    if (blockKey !== 'off') {
+      blockKey = 'off';
+      AppBlock.stop();
+    }
+    return;
+  }
+  const until = blockUntil(s);
+  const key = [s.id, Math.round(until / 1000), pkgs.join(','), s.strict ? 1 : 0].join('|');
+  if (key === blockKey && !reset) return;
+  blockKey = key;
+  AppBlock.set(until, s.blockApps ?? [], s.blockReels ?? [], !!s.strict, reset);
 }
 
 // ---------------------------------------------------------------------------
@@ -674,6 +755,10 @@ export type StartTimer = {
   spaceName?: string | null;
   /** Preview only: a session already under way. */
   startedAt?: number;
+  /** Apps to pause till the end (only when "GroupMate focus" is on). */
+  block?: { apps: string[]; reels: string[] } | null;
+  /** Strict mode (not for the stopwatch: it has no end). */
+  strict?: boolean;
 };
 
 /** Starts a session (TStart › Start, QRoom › Join). A session still counting is shown instead of replaced. */
@@ -705,9 +790,15 @@ export function startTimer(input: StartTimer) {
     phoneLocked: false,
     view: 'full',
     save: null,
+    blockApps: input.block?.apps ?? [],
+    blockReels: input.block?.reels ?? [],
+    strict: !!input.strict && plan.mode !== 'stopwatch',
+    blockTried: null,
   };
   clearRoutes();
-  setSession(advance(next));
+  const first = advance(next);
+  syncBlocking(first, true);
+  setSession(first);
   void askForNotifications().then(reschedulePings);
 }
 
@@ -803,7 +894,9 @@ export function stopTimer() {
 }
 
 /** Over: puts the phone back, cancels the pings and saves. Under a minute closes at once (nothing to show or keep). */
-function finish(s: TimerSession) {
+function finish(ended: TimerSession) {
+  // Read before the session ends below (that unpauses the apps).
+  const s = blockedPkgs(ended).length > 0 && AppBlock.available ? { ...ended, blockTried: AppBlock.tried() } : ended;
   givePhoneBack(s);
   void cancelPings();
   clearRoutes();
@@ -813,6 +906,19 @@ function finish(s: TimerSession) {
   }
   setSession({ ...s, phoneLocked: false, save: 'saving' });
   void saveSession(s);
+}
+
+/**
+ * Strict mode's "Emergency exit": ends at once and keeps nothing. The
+ * minutes are not saved, so the session counts for nothing (no Study path
+ * day, no class minutes).
+ */
+export function abandonTimer() {
+  if (!session || session.endedAt !== null) return;
+  givePhoneBack(session);
+  void cancelPings();
+  clearRoutes();
+  setSession(null);
 }
 
 /** TDone › Done. */
