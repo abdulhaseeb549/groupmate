@@ -380,6 +380,8 @@ const styles = StyleSheet.create({
   },
   pasteFocus: {
     position: 'absolute',
+    // Behind the icon and the text: on web a positioned layer would paint over them.
+    zIndex: -1,
     left: 0,
     right: 0,
     top: 0,

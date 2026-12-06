@@ -657,6 +657,8 @@ const styles = StyleSheet.create({
   // :focus-within: white, a 2px purple ring and a soft purple shadow.
   fieldFocus: {
     position: 'absolute',
+    // Behind the icon and the text: on web a positioned layer would paint over them.
+    zIndex: -1,
     left: 0,
     right: 0,
     top: 0,
