@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +28,10 @@ type Option = {
 };
 
 const MENU_WIDTH = 248;
+// Android (6 Dec): driven from the native side, the open animation inside this
+// Modal could stop a few frames in, leaving the menu small and see-through over
+// the page. Driven from JS, its last frame always lands.
+const NATIVE = Platform.OS !== 'android';
 
 /**
  * The bottom-nav "+" opens this: three plain choices in a glass panel that
@@ -46,26 +50,25 @@ export function CreateMenu({ visible, canInvite = true, onClose }: Props) {
   const scale = useRef(new Animated.Value(0.7)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    if (visible) {
-      scale.setValue(0.7);
-      opacity.setValue(0);
-      Animated.parallel([
-        Animated.timing(scale, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.back(1.2)),
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible]);
+  // Runs once the Modal is on screen, so there is something to animate.
+  function handleShow() {
+    scale.setValue(0.7);
+    opacity.setValue(0);
+    Animated.parallel([
+      Animated.timing(scale, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.out(Easing.back(1.2)),
+        useNativeDriver: NATIVE,
+      }),
+      Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: NATIVE }),
+    ]).start();
+  }
 
   function handleClose() {
     Animated.parallel([
-      Animated.timing(scale, { toValue: 0.7, duration: 140, useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.7, duration: 140, useNativeDriver: NATIVE }),
+      Animated.timing(opacity, { toValue: 0, duration: 140, useNativeDriver: NATIVE }),
     ]).start(() => onClose());
   }
 
@@ -128,7 +131,7 @@ export function CreateMenu({ visible, canInvite = true, onClose }: Props) {
 
   return (
     <>
-      <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
+      <Modal visible={visible} transparent animationType="none" onShow={handleShow} onRequestClose={handleClose}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={handleClose}
@@ -142,6 +145,9 @@ export function CreateMenu({ visible, canInvite = true, onClose }: Props) {
         </Pressable>
 
         <Animated.View
+          // Fades as one piece: the white pane's shadow never shows through it.
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             styles.menuWrap,
             {
