@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle } from 'react-native-svg';
 import { FadeIn } from '../FadeIn';
 import { Icon } from '../Icon';
 import { fadeLayer, shadowRoom } from '../fadeLayer';
@@ -39,8 +42,13 @@ type Props = {
   expectedTotal?: number;
   timeLeftMs?: number;
   clockPaused?: boolean;
-  /** 'timed' (Study quizzes, the default) or 'pack' (BQuestion: no clock). */
+  /** 'timed' (Study quizzes, the default) or 'pack' (BQuestion: no streak). */
   variant?: 'timed' | 'pack';
+  /** The pack look with the clock (timeLeftMs of timeTotalMs) in the top bar. */
+  clock?: boolean;
+  timeTotalMs?: number;
+  /** The pack look: the picks so far, so the progress segments show right and wrong. */
+  answers?: (number | null)[];
   /** Why the chosen wrong option was tempting, from record_answer. Falls back to the question's own slips. */
   slip?: string | null;
 };
@@ -60,6 +68,9 @@ export function QuizPlayer({
   timeLeftMs = 0,
   clockPaused = false,
   variant = 'timed',
+  clock = false,
+  timeTotalMs = 0,
+  answers,
   slip: slipFromServer,
 }: Props) {
   const pack = variant === 'pack';
@@ -98,6 +109,80 @@ export function QuizPlayer({
     transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
   };
 
+  if (pack) {
+    // BQuestion v2: the periwinkle head (close, a segment per question, the clock
+    // ring, "Question 3 of 5"), the question on a white card over its edge, and
+    // the answers as lipped tiles on the sheet.
+    const results = quiz.questions.map((q, i) =>
+      i === index ? (answered ? isCorrect : null) : answers?.[i] == null ? null : answers[i] === q.correctIndex
+    );
+    return (
+      <View style={styles.pScreen}>
+        <StatusBar style="light" />
+        <ScrollView style={styles.flex} contentContainerStyle={styles.pScroll} showsVerticalScrollIndicator={false}>
+          <LinearGradient colors={[...HEAD_GRADIENT]} locations={[0, 0.62, 1]} style={[styles.pHead, { paddingTop: topInset + 16 }]}>
+            <View style={styles.pDeco} pointerEvents="none">
+              <View style={styles.pDecoInner} />
+            </View>
+            <View style={styles.pTop}>
+              <CircleButton onPress={onExit} label="Exit quiz" glyph="close" tone="onColor" />
+              <Segments total={total} index={index} results={results} />
+              {clock ? <ClockRing leftMs={timeLeftMs} totalMs={timeTotalMs} /> : null}
+            </View>
+            <Text style={styles.pEyebrow} numberOfLines={1}>
+              {quiz.title}
+            </Text>
+            <Text style={styles.pTitle} accessibilityLabel={`Question ${index + 1} of ${total}`}>
+              Question {index + 1}
+              <Text style={styles.pOf}> of {total}</Text>
+            </Text>
+          </LinearGradient>
+
+          <View style={styles.pSheet}>
+            <Animated.View {...enterLayer} style={[styles.pBody, enterStyle]}>
+              <View style={styles.pCard}>
+                <View style={styles.pCardArt} pointerEvents="none">
+                  <View style={styles.pBlob} />
+                  <View style={styles.pBlobSmall} />
+                </View>
+                <QuestionChips question={question} />
+                {question.image ? <QuestionFigure key={`fig-${index}`} image={question.image} /> : null}
+                <Text style={styles.pPrompt} accessibilityRole="header">
+                  {questionStem(question)}
+                </Text>
+              </View>
+              <QuestionDetailBlock question={question} />
+              <View style={styles.pChoices} accessibilityRole="radiogroup" accessibilityLabel="Answers">
+                {question.choices.map((choice, i) => renderOption(choice, i))}
+              </View>
+              {answered ? (
+                slip ? (
+                  <FadeIn>
+                    <SlipCard slip={slip} explanation={question.explanation} />
+                  </FadeIn>
+                ) : (
+                  <Explanation correct={isCorrect} text={question.explanation} />
+                )
+              ) : null}
+            </Animated.View>
+          </View>
+        </ScrollView>
+
+        {answered ? (
+          <View style={[styles.pFoot, { paddingBottom: bottomInset + 16 }]}>
+            <FadeIn>
+              <PrimaryButton
+                label={isLast ? 'See how you did' : 'Next'}
+                onPress={onNext}
+                trailing={<Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
+              />
+            </FadeIn>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.flex}>
       <View style={[styles.topb, { paddingTop: topInset + 20 }]}>
@@ -108,7 +193,11 @@ export function QuizPlayer({
           accessibilityLabel={`Question ${index + 1} of ${total}`}
           color={pack ? look.periwinkle : undefined}
         />
-        {pack ? null : (
+        {pack ? (
+          clock ? (
+            <TimerChip seconds={secs} accessibilityLabel={`${formatDuration(secs * 1000)} left`} />
+          ) : null
+        ) : (
           <>
             <TimerChip
               seconds={secs}
@@ -194,6 +283,7 @@ export function QuizPlayer({
         label={choiceLabel(question, choice)}
         state={state}
         mine={pack && state === 'wrong'}
+        lipped={pack}
         disabled={answered}
         onPress={() => onAnswer(i)}
       />
@@ -226,6 +316,11 @@ function StreakChip({ streak }: { streak: number }) {
   );
 }
 
+/**
+ * The why, right after an answer. No book page here: during a test the page
+ * shows nowhere; the result's "What you missed" gives it under each wrong
+ * question (his call, 6 Dec).
+ */
 function Explanation({ correct, text }: { correct: boolean; text: string }) {
   return (
     <FadeIn>
@@ -239,6 +334,64 @@ function Explanation({ correct, text }: { correct: boolean; text: string }) {
   );
 }
 
+/** BQuestion v2's head: the chapter page's periwinkle. */
+const HEAD_GRADIENT = ['#6C80F6', '#7479EE', '#7A70E9'] as const;
+/** Done segments on the periwinkle: right and wrong, light enough to read on it. */
+const SEG_RIGHT = '#8BE6BF';
+const SEG_WRONG = '#FFA79F';
+
+/** A segment per question: right mint, wrong coral, this one white, the rest faint. */
+function Segments({ total, index, results }: { total: number; index: number; results: (boolean | null)[] }) {
+  return (
+    <View style={styles.seg} accessible accessibilityLabel={`Question ${index + 1} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => {
+        const r = results[i] ?? null;
+        const bg =
+          r === true
+            ? SEG_RIGHT
+            : r === false
+              ? SEG_WRONG
+              : i === index
+                ? '#FFFFFF'
+                : i < index
+                  ? 'rgba(255,255,255,0.6)'
+                  : 'rgba(255,255,255,0.24)';
+        return <View key={i} style={[styles.segItem, { backgroundColor: bg }]} />;
+      })}
+    </View>
+  );
+}
+
+/** The set's clock as a ring: periwinkle, amber under 20 s, coral under 10 s. */
+function ClockRing({ leftMs, totalMs }: { leftMs: number; totalMs: number }) {
+  const secs = Math.max(0, Math.ceil(leftMs / 1000));
+  const share = totalMs > 0 ? Math.max(0, Math.min(1, leftMs / totalMs)) : 1;
+  const arc = secs <= 10 ? colors.red : secs <= 20 ? colors.amber : look.periwinkle;
+  const ink = secs <= 10 ? colors.redText : secs <= 20 ? colors.yellowText : look.navy;
+  const r = 19;
+  const c = 2 * Math.PI * r;
+  return (
+    <View style={styles.ring} accessible accessibilityLabel={`${formatDuration(secs * 1000)} left`}>
+      <Svg width={44} height={44} viewBox="0 0 44 44" style={StyleSheet.absoluteFill}>
+        <Circle cx={22} cy={22} r={r} stroke={look.lavender} strokeWidth={3} fill="none" />
+        <Circle
+          cx={22}
+          cy={22}
+          r={r}
+          stroke={arc}
+          strokeWidth={3}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${c} ${c}`}
+          strokeDashoffset={c * (1 - share)}
+          transform="rotate(-90 22 22)"
+        />
+      </Svg>
+      <Text style={[styles.ringText, { color: ink }]}>{`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`}</Text>
+    </View>
+  );
+}
+
 type OptionState = 'idle' | 'right' | 'wrong' | 'dim';
 
 /** `.b-opt`: white with a hairline; `.ok` mint with a green ring, `.no` coral with a red ring. */
@@ -247,6 +400,7 @@ function OptionRow({
   label,
   state,
   mine,
+  lipped = false,
   disabled,
   onPress,
 }: {
@@ -255,6 +409,8 @@ function OptionRow({
   state: OptionState;
   /** BQuestion's "Yours" on the wrong pick. */
   mine?: boolean;
+  /** BQuestion v2: a lipped tile with a square letter key. */
+  lipped?: boolean;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -282,10 +438,12 @@ function OptionRow({
 
   const tone =
     state === 'right'
-      ? { box: styles.optOk, key: colors.green, keyFg: '#FFFFFF', fg: colors.ink }
+      ? { box: lipped ? styles.tileOk : styles.optOk, key: colors.green, keyFg: '#FFFFFF', fg: colors.ink }
       : state === 'wrong'
-        ? { box: styles.optNo, key: colors.red, keyFg: '#FFFFFF', fg: colors.ink }
-        : { box: null, key: '#F4F2F8', keyFg: colors.muted, fg: colors.ink };
+        ? { box: lipped ? styles.tileNo : styles.optNo, key: colors.red, keyFg: '#FFFFFF', fg: colors.ink }
+        : lipped
+          ? { box: null, key: look.lavender, keyFg: look.lavenderInk, fg: colors.ink }
+          : { box: null, key: '#F4F2F8', keyFg: colors.muted, fg: colors.ink };
 
   return (
     <Animated.View {...fadeLayer} style={[OPTION_ROOM, { opacity: dim, transform: [{ scale }, { translateX: shake }] }]}>
@@ -303,15 +461,15 @@ function OptionRow({
         accessibilityLabel={
           state === 'right' ? `${label}, correct answer` : state === 'wrong' ? `${label}, your answer, wrong` : label
         }
-        style={[styles.opt, tone.box]}
+        style={[styles.opt, lipped && styles.tile, tone.box]}
       >
-        <View style={[styles.key, { backgroundColor: tone.key }]}>
+        <View style={[styles.key, lipped && styles.keySquare, { backgroundColor: tone.key }]}>
           {state === 'right' ? (
             <Glyph name="check" size={15} color="#FFFFFF" strokeWidth={3} />
           ) : state === 'wrong' ? (
             <Glyph name="close" size={14} color="#FFFFFF" strokeWidth={3} />
           ) : (
-            <Text style={[styles.keyText, { color: tone.keyFg }]}>{letter}</Text>
+            <Text style={[styles.keyText, lipped && styles.keyTextTile, { color: tone.keyFg }]}>{letter}</Text>
           )}
         </View>
         <Text style={[styles.optText, { color: tone.fg }]}>{label}</Text>
@@ -325,6 +483,55 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  // BQuestion v2
+  pScreen: { flex: 1, backgroundColor: colors.bg },
+  pHead: { paddingHorizontal: 20, paddingBottom: 76, overflow: 'hidden' },
+  pDeco: {
+    position: 'absolute',
+    right: -158,
+    top: -188,
+    width: 396,
+    height: 396,
+    borderRadius: 198,
+    backgroundColor: 'rgba(255,255,255,0.035)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pDecoInner: { width: 300, height: 300, borderRadius: 150, backgroundColor: 'rgba(255,255,255,0.07)' },
+  pTop: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  seg: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  segItem: { flex: 1, height: 6, borderRadius: 3 },
+  ring: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  ringText: { fontFamily: font.semiBold, fontSize: 11.5, lineHeight: 15, fontVariant: ['tabular-nums'] },
+  pEyebrow: { marginTop: 18, fontFamily: font.regular, fontSize: 12.5, lineHeight: 16, color: 'rgba(255,255,255,0.85)' },
+  pTitle: { marginTop: 2, fontFamily: font.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: '#FFFFFF' },
+  pOf: { fontFamily: font.medium, fontSize: 15, letterSpacing: 0, color: 'rgba(255,255,255,0.78)' },
+  // The card is as tall as its question; the answers follow it, as on the
+  // board. Room under the last tile for its shadow: the scroll view clips.
+  pScroll: { flexGrow: 1, paddingBottom: 24 },
+  pSheet: { flexGrow: 1, marginTop: -30, backgroundColor: colors.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  pBody: { marginTop: -26, paddingHorizontal: 20, gap: 16 },
+  pCardArt: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 24, overflow: 'hidden' },
+  pBlob: { position: 'absolute', right: -38, bottom: -58, width: 124, height: 124, borderRadius: 62, backgroundColor: '#F5F4FF' },
+  pBlobSmall: { position: 'absolute', right: 70, bottom: -26, width: 46, height: 46, borderRadius: 23, backgroundColor: '#F8F7FF' },
+  pCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingTop: 16,
+    paddingHorizontal: 18,
+    paddingBottom: 20,
+    gap: 14,
+    boxShadow: '0 8px 20px rgba(40,36,110,0.10), 0 0 0 0.5px rgba(17,17,17,0.05)',
+  },
+  pPrompt: { fontFamily: font.medium, fontSize: 19, lineHeight: 27, letterSpacing: -0.2, color: colors.ink },
+  pChoices: { gap: 12 },
+  // Next, pinned under the scroll once the question is answered.
+  pFoot: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg },
+  tile: { minHeight: 60, borderRadius: 20, boxShadow: '0 3px 0 #E4E1EE, 0 8px 16px rgba(28,22,51,0.05)' },
+  tileOk: { backgroundColor: '#E9F8F0', boxShadow: `0 3px 0 #A3DEC3, inset 0 0 0 1.5px ${colors.green}` },
+  tileNo: { backgroundColor: colors.redSoft, boxShadow: `0 3px 0 #F4B8B3, inset 0 0 0 1.5px ${colors.red}` },
+  keySquare: { width: 36, height: 36, borderRadius: 12 },
+  keyTextTile: { fontSize: 14, lineHeight: 18 },
   topb: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -4,7 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
 import { Explain, ExplainBlock } from '../../state/studyAgent';
 import { colors, look } from '../../theme';
-import { F, Sparkle } from './parts';
+import { F, Glyph, Sparkle } from './parts';
 
 /**
  * A subject question explained in the ask box (6 Dec; preview boards in
@@ -20,6 +20,8 @@ import { F, Sparkle } from './parts';
 
 const PANEL = '#F4F2F8';
 const AMBER_INK = colors.yellowText;
+/** `.n-src` ink (board LAsk). */
+const SRC_INK = '#4A4757';
 
 type Group = { kind: 'steps'; steps: ExplainBlock[] } | { kind: 'one'; block: ExplainBlock };
 
@@ -144,16 +146,13 @@ export function ExplainCard({
               </View>
             </Reveal>
           ))}
+          {explain.source ? (
+            <Reveal index={n + 2} animate={animate}>
+              <SourceChips sources={[{ kind: 'book', label: [explain.source.book, explain.source.pages].filter(Boolean).join(' ') }]} />
+            </Reveal>
+          ) : null}
         </View>
       </Reveal>
-      {explain.source ? (
-        <Reveal index={n + 2} animate={animate}>
-          <Text style={styles.source}>
-            From your book: {explain.source.book}
-            {explain.source.pages ? `, ${explain.source.pages}` : ''}
-          </Text>
-        </Reveal>
-      ) : null}
       {followUps.length ? (
         <Reveal index={n + 3} animate={animate}>
           <View style={styles.follow}>
@@ -165,6 +164,33 @@ export function ExplainCard({
           </View>
         </Reveal>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Board LAsk: where an answer came from, as small grey chips under it
+ * ("BD Chaurasia p. 52"). Only what the response carries: today that is the
+ * student's book (`source`); a notebook chip needs the server to say which
+ * day's notes it used, which it doesn't yet.
+ */
+export function SourceChips({ sources }: { sources: { kind: 'book' | 'notes'; label: string }[] }) {
+  if (sources.length === 0) return null;
+  return (
+    <View style={styles.sources}>
+      {sources.map((s) => (
+        <View
+          key={s.kind + s.label}
+          style={styles.src}
+          accessible
+          accessibilityLabel={s.kind === 'book' ? `From your book: ${s.label}` : `From ${s.label}`}
+        >
+          <Glyph name={s.kind === 'book' ? 'book' : 'camera'} size={14} color={SRC_INK} strokeWidth={2} />
+          <Text style={styles.srcText} numberOfLines={1}>
+            {s.label}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -366,7 +392,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   gap: { marginTop: 12 },
-  source: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted, paddingLeft: 2 },
+  sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  src: { height: 30, paddingLeft: 9, paddingRight: 11, borderRadius: 15, backgroundColor: PANEL, flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
+  srcText: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: SRC_INK, flexShrink: 1 },
   p: { fontFamily: F.regular, fontSize: 15, lineHeight: 23, color: colors.ink },
   kw: { fontFamily: F.medium, color: look.periwinkleInk, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: look.periwinkle },
   kwOn: { backgroundColor: look.lavender },

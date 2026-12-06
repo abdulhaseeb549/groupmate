@@ -10,6 +10,8 @@ export type PackRoute =
   | { name: 'books' }
   /** FBook: one book's chapters. */
   | { name: 'book'; bookId: string }
+  /** LRevise: one learned chapter of a book (Notes, Revise, MCQs, Written). Back returns to the book. */
+  | { name: 'chapter'; bookId: string; chapterId: string; tab?: 'notes' | 'revise' | 'mcq' | 'written' }
   /** KReader: the book itself, open where the student left off. */
   | { name: 'reader'; bookId: string }
   /** FSyllabus: add (or redo) the syllabus. */
@@ -33,5 +35,12 @@ export type PackRoute =
     };
 
 export function isBooksRoute(r: PackRoute): boolean {
-  return r.name === 'books' || r.name === 'book' || r.name === 'reader' || r.name === 'syllabus' || r.name === 'addBook';
+  return (
+    r.name === 'books' ||
+    r.name === 'book' ||
+    r.name === 'chapter' ||
+    r.name === 'reader' ||
+    r.name === 'syllabus' ||
+    r.name === 'addBook'
+  );
 }

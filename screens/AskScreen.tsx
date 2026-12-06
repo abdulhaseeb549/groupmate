@@ -45,6 +45,8 @@ const A = {
   ringFar: 'rgba(116,121,238,0.12)',
   sendOff: ['#B9A9F7', '#A48DF3'] as const,
   chipLine: '#ECEAF0',
+  /** `.n-act` (board LAsk): the action colour's deep end on its pale tint. */
+  actInk: '#5836D6',
 } as const;
 
 
@@ -74,6 +76,32 @@ function lastTalk(turns: Turn[]): { asked: string; replied: string } | null {
   }
   if (r.type === 'answer') return { asked: before.text, replied: [r.answer.title, ...r.answer.lines].join('; ') };
   return null;
+}
+
+/**
+ * Board LAsk: the agent couldn't answer a subject question from the
+ * student's notes, books or syllabus. The structured sign: the agent read it
+ * as `explain` but sent no explanation back. Older replies only say it in
+ * words, so those are matched too. Today's replies:
+ *   "Add your syllabus first: …" / "Add a book or your syllabus first, then ask me about any chapter in it."
+ *     (an `answer`, kind 'syllabus', no lines)
+ *   "X isn't in your syllabus." / "X isn't in your books or syllabus. Ask me about a chapter you have."
+ *     (a `reply`)
+ */
+const NOT_COVERED = /(?:add (?:a book or )?your syllabus first|isn['’]t in your (?:books or )?syllabus)/i;
+
+export function notCovered(r: AskResult): boolean {
+  if (r.type === 'explain' || r.type === 'change') return false;
+  if (r.intent === 'explain') return true;
+  if (r.type === 'answer') return r.answer.kind === 'syllabus' && r.answer.lines.length === 0 && NOT_COVERED.test(r.answer.title);
+  return NOT_COVERED.test(r.reply);
+}
+
+/** "Krebs cycle isn't in your notes or books yet." when the reply names the topic; else "That isn't…". */
+export function notCoveredLine(r: AskResult): string {
+  const named = r.type === 'reply' ? /^\s*(.{1,60}?)\s+isn['’]t in your (?:books or )?syllabus/i.exec(r.reply) : null;
+  const what = named?.[1]?.trim();
+  return `${what && !/^(that|this|it)$/i.test(what) ? what : 'That'} isn't in your notes or books yet.`;
 }
 
 export function AskScreen() {
@@ -234,6 +262,43 @@ export function AskScreen() {
               );
             }
             const r = t.result;
+            if (notCovered(r)) {
+              // Its own chips (e.g. "Which chapters do I have?") stay under the card; with no syllabus, "Add syllabus" too.
+              const own = r.type === 'reply' ? r.suggestions.filter((s) => !SUGGESTIONS.includes(s) && !NOT_IN_WORDS.test(s)) : [];
+              const more = r.type === 'answer' ? ['Add syllabus'] : own;
+              return (
+                <View key={t.id} style={styles.replyWrap}>
+                  <View style={styles.it}>
+                    <Text style={styles.replyText}>{notCoveredLine(r)}</Text>
+                    <View style={styles.acts}>
+                      <Act
+                        label="Snap your notes"
+                        glyph="camera"
+                        onPress={() => {
+                          closeAgent(true);
+                          openPack({ name: 'learned' });
+                        }}
+                      />
+                      <Act
+                        label="Add a book"
+                        glyph="plus"
+                        onPress={() => {
+                          closeAgent(true);
+                          openPack({ name: 'addBook' });
+                        }}
+                      />
+                    </View>
+                  </View>
+                  {more.length ? (
+                    <View style={styles.replySugs}>
+                      {more.map((s) => (
+                        <Sug key={s} label={s} onPress={() => suggestion(s)} />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }
             if (r.type === 'explain') {
               return <ExplainCard key={t.id} explain={r.explain} thoughtMs={t.ms} animate={t.id === fresh} onFollowUp={(s) => void send(s)} />;
             }
@@ -416,6 +481,16 @@ function StarterIcon({ label }: { label: string }) {
   );
 }
 
+/** `.n-act`: a lavender pill under a reply that opens another screen. */
+function Act({ label, glyph, onPress }: { label: string; glyph: 'camera' | 'plus'; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.act}>
+      <Glyph name={glyph} size={16} color={A.actInk} strokeWidth={glyph === 'plus' ? 2.4 : 2} />
+      <Text style={styles.actText}>{label}</Text>
+    </PressScale>
+  );
+}
+
 function Sug({ label, icon, onPress }: { label: string; icon?: ReactNode; onPress: () => void }) {
   return (
     <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.sug, icon ? styles.sugIcon : null]}>
@@ -572,6 +647,28 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
     color: colors.ink,
+  },
+  acts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  act: {
+    height: 44,
+    paddingLeft: 11,
+    paddingRight: 14,
+    borderRadius: 22,
+    backgroundColor: colors.purpleSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  actText: {
+    fontFamily: F.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: A.actInk,
   },
   replySugs: {
     flexDirection: 'row',

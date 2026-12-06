@@ -7,13 +7,17 @@ import { Pack, packApi, PackQuiz, PackWritten, thisWeek } from '../state/studyPa
 import { istIso, PathPackRow, streakApi } from '../state/studyStreak';
 import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, SubjectProgress, syllabusApi, TodaysClass } from '../state/syllabus';
+import { nmcSubject } from '../state/mbbs';
+import { saveRevisionRecord } from '../state/revision';
+import { PREVIEW_USER_ID } from './previewFixtures';
 import { installReaderFixtures, PREVIEW_BIO_ID, PREVIEW_CHEM_ID } from './readerFixtures';
+import { installLearnedFixtures } from './learnedFixtures';
 
 /**
  * Fake books, syllabus and today's pack for DEV_PREVIEW (boards FSyllabus,
  * BBooks, FBook, BLearned, BPack, FNotes, BQuestion, FWritten, FDone).
  * Installed by dev/PreviewGate; nothing here runs in a release build. Pick
- * a screen on web with `?pack=books|book|syllabus|addBook|learned|pack|notes|done|reader|readerPhoto|readerMissing`,
+ * a screen on web with `?pack=books|book|chapter|syllabus|addBook|learned|pack|notes|done|reader|readerPhoto|readerMissing`,
  * or set PREVIEW_PACK_SCREEN below on a phone.
  */
 export const PREVIEW_PACK_SCREEN: string | null = null;
@@ -23,9 +27,9 @@ const ok = <T,>(data: T) => ({ ok: true as const, data });
 
 // First-year MBBS subjects (the Study tab's My subjects, board TStudy2), then the older engineering ones other fakes use.
 const SUBJECTS: Subject[] = [
-  { id: 'sub-anat', name: 'Anatomy', code: null, position: 0 },
-  { id: 'sub-physio', name: 'Physiology', code: null, position: 0 },
-  { id: 'sub-biochem', name: 'Biochemistry', code: null, position: 0 },
+  { id: 'sub-anat', name: 'Anatomy', code: 'AN', position: 0 },
+  { id: 'sub-physio', name: 'Physiology', code: 'PY', position: 0 },
+  { id: 'sub-biochem', name: 'Biochemistry', code: 'BC', position: 0 },
   { id: 'sub-maths', name: 'Maths', code: 'MA201', position: 1 },
   { id: 'sub-dbms', name: 'DBMS', code: 'CS302', position: 2 },
   { id: 'sub-phy', name: 'Physics', code: 'PH101', position: 3 },
@@ -35,44 +39,274 @@ const SUBJECTS: Subject[] = [
 ];
 
 const BOOKS: Book[] = [
-  { id: 'book-anat', subjectId: 'sub-anat', subjectName: 'Anatomy', title: 'BD Chaurasia Vol 1', kind: 'textbook', pageCount: 360, pagesRead: 360, status: 'ready', source: 'pdf', chapterCount: 8 },
+  { id: 'book-anat', subjectId: 'sub-anat', subjectName: 'Anatomy', title: 'BD Chaurasia Vol 1', kind: 'textbook', pageCount: 360, pagesRead: 360, status: 'ready', source: 'pdf', chapterCount: 11 },
   { id: 'book-physio', subjectId: 'sub-physio', subjectName: 'Physiology', title: 'Guyton and Hall', kind: 'textbook', pageCount: 1150, pagesRead: 1150, status: 'ready', source: 'pdf', chapterCount: 10 },
   { id: 'book-biochem', subjectId: 'sub-biochem', subjectName: 'Biochemistry', title: 'Lippincott', kind: 'textbook', pageCount: 560, pagesRead: 560, status: 'ready', source: 'pdf', chapterCount: 7 },
   // The reader boards (KBooks): a PDF read up to p. 184 and a photo book.
   { id: PREVIEW_CHEM_ID, subjectId: 'sub-chem', subjectName: 'Chemistry', title: 'Chemistry Class 11', kind: 'textbook', pageCount: 280, pagesRead: 280, status: 'ready', source: 'pdf', chapterCount: 14 },
   { id: PREVIEW_BIO_ID, subjectId: 'sub-bio', subjectName: 'Biology', title: 'Biology Class 11', kind: 'textbook', pageCount: 48, pagesRead: 48, status: 'ready', source: 'photos', chapterCount: 3 },
-  { id: 'book-maths', subjectId: 'sub-maths', subjectName: 'Maths', title: 'Engineering Maths II', kind: 'textbook', pageCount: 412, pagesRead: 412, status: 'ready', source: 'pdf', chapterCount: 6 },
-  { id: 'book-dbms', subjectId: 'sub-dbms', subjectName: 'DBMS', title: 'Database System Concepts', kind: 'textbook', pageCount: 280, pagesRead: 184, status: 'reading', source: 'pdf', chapterCount: 0 },
-  { id: 'book-phy', subjectId: 'sub-phy', subjectName: 'Physics', title: 'Physics notes', kind: 'notes', pageCount: 36, pagesRead: 36, status: 'ready', source: 'photos', chapterCount: 4 },
+  // A book still being read (no chapters yet), and photographed class notes.
+  { id: 'book-reading', subjectId: 'sub-biochem', subjectName: 'Biochemistry', title: 'Satyanarayana', kind: 'textbook', pageCount: 280, pagesRead: 184, status: 'reading', source: 'pdf', chapterCount: 0 },
+  { id: 'book-phy', subjectId: 'sub-anat', subjectName: 'Anatomy', title: 'Anatomy class notes', kind: 'notes', pageCount: 36, pagesRead: 36, status: 'ready', source: 'photos', chapterCount: 4 },
 ];
 
+// The NMC first-year syllabus (state/mbbs): units = NMC topics, topics = their points.
+const nmcCounts = (code: string) => {
+  const s = nmcSubject(code);
+  return { units: s?.topics.length ?? 0, topics: s?.topics.reduce((n, t) => n + t.points.length, 0) ?? 0 };
+};
 const PROGRESS: SubjectProgress[] = [
-  { subjectId: 'sub-anat', name: 'Anatomy', code: null, units: 8, unitsDone: 3, topics: 40, topicsLearned: 17, bookStatus: 'book' },
-  { subjectId: 'sub-physio', name: 'Physiology', code: null, units: 10, unitsDone: 2, topics: 48, topicsLearned: 14, bookStatus: 'book' },
-  { subjectId: 'sub-biochem', name: 'Biochemistry', code: null, units: 7, unitsDone: 3, topics: 30, topicsLearned: 16, bookStatus: 'book' },
+  { subjectId: 'sub-anat', name: 'Anatomy', code: 'AN', ...nmcCounts('AN'), unitsDone: 3, topicsLearned: 17, bookStatus: 'book' },
+  { subjectId: 'sub-physio', name: 'Physiology', code: 'PY', ...nmcCounts('PY'), unitsDone: 2, topicsLearned: 14, bookStatus: 'book' },
+  { subjectId: 'sub-biochem', name: 'Biochemistry', code: 'BC', ...nmcCounts('BC'), unitsDone: 3, topicsLearned: 16, bookStatus: 'book' },
 ];
 
 const MATHS_CHAPTERS = ['Limits and continuity', 'Derivatives', 'Integration by parts', 'Definite integrals', 'Series', 'Vectors'];
 
-const MBBS_CHAPTERS: Record<string, string[]> = {
-  'book-anat': ['Bones of the upper limb', 'Pectoral region', 'Axilla', 'Brachial plexus', 'Back of the arm', 'Front of the forearm', 'Hand', 'Joints of the upper limb'],
-  'book-physio': ['Cell physiology', 'Blood', 'Nerve and muscle', 'Cardiac muscle', 'Cardiac cycle', 'ECG', 'Circulation', 'Respiration', 'Kidney', 'Digestion'],
-  'book-biochem': ['Proteins', 'Enzymes', 'Bioenergetics', 'Glycolysis', 'TCA cycle', 'Lipids', 'Nucleotides'],
+/** YYYY-MM-DD `n` days before today (the preview runs on the real date). */
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return localIso(d);
 };
 
+// [title, first page, last page, NMC unit no. (state/mbbs) or null]
+type FakeChapter = [string, number, number, number | null];
+
+/** BD Chaurasia Vol 1 as on board LBook; units are NMC's Anatomy topics (AN 8 "Features of individual bones (upper limb)" …). */
+const MBBS_CHAPTERS: Record<string, FakeChapter[]> = {
+  'book-anat': [
+    ['Introduction to upper limb', 1, 12, null],
+    ['Bones of upper limb', 13, 44, 8],
+    ['Pectoral region', 45, 58, 9],
+    ['Axilla', 59, 74, 10],
+    ['Back', 75, 84, null],
+    ['Scapular region', 85, 96, null],
+    ['Cutaneous nerves, veins and lymphatics', 97, 106, null],
+    ['Arm', 107, 118, 11],
+    ['Forearm', 119, 140, 12],
+    ['Hand', 141, 162, null],
+    ['Joints of upper limb', 163, 180, null],
+  ],
+  'book-physio': [
+    ['General physiology', 1, 60, 1],
+    ['Blood', 61, 140, 2],
+    ['Nerve and muscle', 141, 210, 3],
+    ['Digestion', 211, 300, 4],
+    ['Heart and circulation', 301, 420, 5],
+    ['Respiration', 421, 500, 6],
+    ['Kidney', 501, 570, 7],
+    ['Endocrine glands', 571, 650, 8],
+    ['Reproduction', 651, 720, 9],
+    ['Nervous system', 721, 880, 10],
+  ],
+  'book-biochem': [
+    ['Proteins', 1, 70, null],
+    ['Enzymes', 71, 130, null],
+    ['Bioenergetics', 131, 180, null],
+    ['Carbohydrate metabolism', 181, 280, null],
+    ['Lipid metabolism', 281, 370, null],
+    ['Nucleotides', 371, 430, null],
+    ['Vitamins', 431, 520, null],
+  ],
+};
+
+const UNIT_PREFIX: Record<string, string> = { 'book-anat': 'an', 'book-physio': 'py', 'book-biochem': 'bc' };
+
 function chaptersFor(bookId: string): BookChapter[] {
-  const titles = MBBS_CHAPTERS[bookId] ?? (bookId === 'book-maths' ? MATHS_CHAPTERS : ['Motion', 'Forces', 'Work and energy', 'Waves']);
-  return titles.map((title, i) => ({
-    id: `${bookId}-c${i + 1}`,
-    position: i + 1,
-    title,
-    pageFrom: 1 + i * 60,
-    pageTo: 60 + i * 60,
-    unitId: i < 5 ? `${bookId}-u${i + 1}` : null,
-    unitNo: i < 5 ? i + 1 : null,
-    doneOn: i < 2 ? localIso(new Date(Date.now() - (6 - i * 3) * 86_400_000)) : null,
-  }));
+  const rows: FakeChapter[] =
+    MBBS_CHAPTERS[bookId] ?? ['Upper limb', 'Lower limb', 'Thorax', 'Head and neck'].map((t, i): FakeChapter => [t, 1 + i * 9, 9 + i * 9, null]);
+  const learned = LEARNED[bookId] ?? {};
+  return rows.map(([title, from, to, unit], i) => {
+    const id = `${bookId}-c${i + 1}`;
+    return {
+      id,
+      position: i + 1,
+      title,
+      pageFrom: from,
+      pageTo: to,
+      unitId: unit ? `${UNIT_PREFIX[bookId] ?? 'x'}-u${unit}` : null,
+      unitNo: unit,
+      doneOn: learned[id] ? daysAgo(learned[id].ago) : null,
+    };
+  });
 }
+
+/** The chapters with a finished pack: which pack, and how many days ago. */
+const LEARNED: Record<string, Record<string, { pack: string; ago: number }>> = {
+  'book-anat': {
+    'book-anat-c1': { pack: 'pack-anat-1', ago: 22 },
+    'book-anat-c2': { pack: 'pack-anat-2', ago: 10 },
+    // Learned 3 days ago, so its day-3 stop falls today (day N = learned + N, as on LRevise).
+    'book-anat-c3': { pack: 'pack-anat-pectoral', ago: 3 },
+    'book-anat-c4': { pack: 'pack-anat-axilla', ago: 0 },
+  },
+  'book-physio': {
+    'book-physio-c1': { pack: 'pack-py-1', ago: 12 },
+    'book-physio-c2': { pack: 'pack-py-2', ago: 5 },
+  },
+};
+
+/** `?rev=done`: the pectoral region's day-3 revision already done (nothing due). */
+function revDone(): boolean {
+  const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
+  return new URLSearchParams(search).get('rev') === 'done';
+}
+
+/** The revisions kept on the phone (state/revision), written fresh on every preview load. */
+function seedRevisions() {
+  const all = (ago: number, days: number[]) => Object.fromEntries(days.map((d) => [String(d), daysAgo(ago - d)]));
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-anat', 'book-anat-c1', { learnedOn: daysAgo(22), done: all(22, [1, 3, 7, 21]) });
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-anat', 'book-anat-c2', { learnedOn: daysAgo(10), done: all(10, [1, 3, 7]) });
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-anat', 'book-anat-c3', {
+    learnedOn: daysAgo(3),
+    done: all(3, revDone() ? [1, 3] : [1]),
+  });
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-anat', 'book-anat-c4', { learnedOn: daysAgo(0), done: {} });
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-physio', 'book-physio-c1', { learnedOn: daysAgo(12), done: all(12, [1, 3, 7]) });
+  void saveRevisionRecord(PREVIEW_USER_ID, 'book-physio', 'book-physio-c2', { learnedOn: daysAgo(5), done: all(5, [1, 3]) });
+}
+
+/** A finished pack on a learned chapter (board LRevise reads its notes, sources and MCQs). */
+function chapterPack(id: string): Pack | null {
+  for (const [bookId, chapters] of Object.entries(LEARNED)) {
+    for (const [chapterId, l] of Object.entries(chapters)) {
+      if (l.pack !== id) continue;
+      const book = BOOKS.find((b) => b.id === bookId)!;
+      const c = chaptersFor(bookId).find((x) => x.id === chapterId)!;
+      const pages = Array.from({ length: (c.pageTo ?? c.pageFrom ?? 1) - (c.pageFrom ?? 1) + 1 }, (_, i) => (c.pageFrom ?? 1) + i);
+      const pectoral = id === 'pack-anat-pectoral';
+      return {
+        ...PACK,
+        id,
+        packOn: daysAgo(l.ago),
+        title: c.title,
+        topics: [{ title: c.title, subjectId: book.subjectId, unitId: c.unitId }],
+        notes: pectoral ? PECTORAL_NOTES : genericNotes(book.subjectName ?? '', c.title, book.title, c.pageFrom ?? 1),
+        sources: [
+          ...(pectoral || l.ago === 0 ? [{ kind: 'notebook' as const, pages: 2 }] : []),
+          { kind: 'book', bookId, title: book.title, subject: book.subjectName, chapter: c.title, pages },
+        ],
+        mcqCount: null,
+        writtenCount: null,
+        quizId: `quiz-${id}`,
+        writtenQuizId: pectoral ? `written-${id}` : null,
+        notesDoneAt: `${daysAgo(l.ago)}T14:00:00.000Z`,
+        // The anatomy packs' MCQ set is the 5 ANAT_QUESTIONS.
+        mcqScore: bookId === 'book-anat' ? (pectoral ? 4 : 5) : 10,
+        mcqTotal: bookId === 'book-anat' ? 5 : 12,
+        writtenMarks: null,
+        writtenTotal: null,
+        minutesSpent: 24,
+        doneAt: `${daysAgo(l.ago)}T14:30:00.000Z`,
+      };
+    }
+  }
+  return null;
+}
+
+const PECTORAL_NOTES: Pack['notes'] = [
+  {
+    eyebrow: 'Anatomy',
+    heading: 'Pectoralis major',
+    formula: null,
+    points: ['Pectoralis major has two heads, clavicular and sternocostal. Its nerves are the lateral and medial pectoral.'],
+    source: { kind: 'book', bookId: 'book-anat', bookTitle: 'BD Chaurasia', page: 47, label: 'BD Chaurasia · p. 47' },
+  },
+  {
+    eyebrow: 'Anatomy',
+    heading: 'The breast',
+    formula: null,
+    points: [
+      'The breast lies in the superficial fascia, from the 2nd to the 6th rib.',
+      "About 75% of the breast's lymph drains to the axillary nodes.",
+    ],
+    source: { kind: 'notebook', page: 1, label: 'From your notebook, page 1' },
+  },
+  {
+    eyebrow: 'Anatomy',
+    heading: 'Clavipectoral fascia',
+    formula: null,
+    points: [
+      'The clavipectoral fascia is pierced by the cephalic vein, the thoraco-acromial artery, the lateral pectoral nerve and lymphatics.',
+      'It splits to enclose the subclavius and the pectoralis minor.',
+    ],
+    source: { kind: 'book', bookId: 'book-anat', bookTitle: 'BD Chaurasia', page: 52, label: 'BD Chaurasia · p. 52' },
+  },
+  {
+    eyebrow: 'Anatomy',
+    heading: 'Serratus anterior',
+    formula: null,
+    points: ['Long thoracic nerve: injury gives a winged scapula.', 'It pulls the scapula forward in punching.'],
+    source: { kind: 'notebook', page: 2, label: 'From your notebook, page 2' },
+  },
+  {
+    eyebrow: 'Anatomy',
+    heading: 'Pectoralis major at work',
+    formula: null,
+    points: [
+      'It adducts and medially rotates the arm; the clavicular head also flexes it.',
+      'Breast cancer can tether the skin through the ligaments of Cooper: peau d’orange.',
+    ],
+    source: { kind: 'book', bookId: 'book-anat', bookTitle: 'BD Chaurasia', page: 48, label: 'BD Chaurasia · p. 48' },
+  },
+];
+
+function genericNotes(subject: string, title: string, bookTitle: string, page: number): Pack['notes'] {
+  return [
+    {
+      eyebrow: subject,
+      heading: title,
+      formula: null,
+      points: [`The main parts of ${title.toLowerCase()}, in the order the book gives them.`, 'Its blood and nerve supply.', 'What it does, and what goes wrong when it is injured.'],
+      source: { kind: 'book', bookId: null, bookTitle, page, label: `${bookTitle} · p. ${page}` },
+    },
+  ];
+}
+
+const ANAT_QUESTIONS: ExtractedQuestion[] = [
+  ['Which nerve supplies the clavicular head of pectoralis major?', ['Lateral pectoral nerve', 'Long thoracic nerve', 'Thoracodorsal nerve', 'Axillary nerve'], 0, 'The lateral pectoral nerve supplies the clavicular head; both pectoral nerves reach the sternocostal head.'],
+  ['The breast lies over which ribs?', ['1st to 4th', '2nd to 6th', '4th to 8th', '6th to 10th'], 1, 'It spans the 2nd to the 6th rib in the superficial fascia.'],
+  ['Most of the lymph from the breast drains to the', ['Parasternal nodes', 'Axillary nodes', 'Supraclavicular nodes', 'Opposite breast'], 1, 'About 75% goes to the axillary nodes.'],
+  ['Which structure does NOT pierce the clavipectoral fascia?', ['Cephalic vein', 'Thoraco-acromial artery', 'Medial pectoral nerve', 'Lateral pectoral nerve'], 2, 'The medial pectoral nerve pierces pectoralis minor instead.'],
+  ['A winged scapula follows injury to the', ['Axillary nerve', 'Long thoracic nerve', 'Suprascapular nerve', 'Dorsal scapular nerve'], 1, 'The long thoracic nerve supplies serratus anterior.'],
+].map(([prompt, choices, correctIndex, explanation], i) => ({
+  id: `aq${i + 1}`,
+  prompt: prompt as string,
+  choices: choices as string[],
+  correctIndex: correctIndex as number,
+  explanation: explanation as string,
+  kind: 'single' as const,
+  level: 'remember' as const,
+  detail: { slips: [], sourceLabel: 'BD Chaurasia · p. 45–58' },
+  sourceLabel: 'BD Chaurasia · p. 45–58',
+  subjectId: 'sub-anat',
+  unitId: 'an-u9',
+  topicId: null,
+}));
+
+const ANAT_WRITTEN: PackWritten = {
+  id: 'written-pack-anat-pectoral',
+  title: 'Written',
+  totalMarks: 5,
+  quiz: {
+    title: 'Written',
+    questions: [
+      {
+        kind: 'medium',
+        marks: 5,
+        prompt: 'Describe the clavipectoral fascia and the structures that pierce it.',
+        scheme: [
+          { point: 'Its attachments, from the clavicle to the axillary fascia', marks: 2 },
+          { point: 'It encloses subclavius and pectoralis minor', marks: 1 },
+          { point: 'Names the four structures that pierce it', marks: 2 },
+        ],
+        modelAnswer: 'The clavipectoral fascia stretches from the clavicle to the axillary fascia, splitting around subclavius and pectoralis minor…',
+        source: { bookId: 'book-anat', page: 52, label: 'BD Chaurasia · p. 52' },
+      },
+    ],
+  },
+};
 
 const CLASSES: TodaysClass[] = [
   {
@@ -258,8 +492,14 @@ export function installPackFixtures() {
   };
   booksApi.chapters = async (book) => {
     await wait(300);
-    return ok(book.id === 'book-dbms' ? [] : chaptersFor(book.id));
+    return ok(book.id === 'book-reading' ? [] : chaptersFor(book.id));
   };
+  booksApi.learnedChapters = async (book) => {
+    await wait(150);
+    const learned = LEARNED[book.id] ?? {};
+    return ok(Object.fromEntries(Object.entries(learned).map(([id, l]) => [id, { packId: l.pack, learnedOn: daysAgo(l.ago) }])));
+  };
+  seedRevisions();
   booksApi.findChapters = async () => {
     await wait(1500);
     return ok({ chapters: [], unplaced: [], note: null });
@@ -328,9 +568,9 @@ export function installPackFixtures() {
     await wait(200);
     return ok(pack);
   };
-  packApi.get = async () => {
+  packApi.get = async (id) => {
     await wait(200);
-    return ok(pack ?? PACK);
+    return ok(chapterPack(id) ?? pack ?? PACK);
   };
   packApi.readNotebook = async () => {
     await wait(1200);
@@ -345,21 +585,40 @@ export function installPackFixtures() {
     pack = { ...PACK, topics: input.topics?.length ? input.topics : PACK.topics };
     return ok(pack);
   };
-  packApi.mcq = async () => {
+  packApi.mcq = async (packId) => {
+    if (packId.startsWith('pack-anat')) {
+      await wait(600);
+      return ok({ id: `quiz-${packId}`, title: 'MCQs', questions: ANAT_QUESTIONS });
+    }
     await wait(2500);
     return ok(QUIZ);
   };
-  packApi.practice = async (topics) => {
+  packApi.practice = async (topics, count, difficulty) => {
     await wait(1200);
+    if (topics[0]?.subjectId === 'sub-anat') {
+      // The five sample questions over and over, to the size asked, each at
+      // the level the difficulty asks for most.
+      const n = count ?? 4;
+      const level = difficulty === 'hard' ? 'apply' : difficulty === 'easy' ? 'remember' : null;
+      const questions = Array.from({ length: n }, (_, i) => {
+        const q = ANAT_QUESTIONS[i % ANAT_QUESTIONS.length];
+        return { ...q, id: q.id ? `${q.id}-${i}` : q.id, level: level ?? q.level };
+      });
+      return ok({ id: 'preview-practice-anat', title: topics[0].title, questions });
+    }
     return ok({ ...QUIZ, id: 'preview-practice', title: topics[0]?.title ?? 'Practice', questions: QUESTIONS.slice(0, 2) });
   };
-  packApi.written = async () => {
+  packApi.written = async (packId) => {
+    if (packId.startsWith('pack-anat')) {
+      await wait(600);
+      return ok(ANAT_WRITTEN);
+    }
     await wait(3500);
     return ok(WRITTEN);
   };
   packApi.recordAnswer = async (id, chosen) => {
     await wait(400);
-    const q = QUESTIONS.find((x) => x.id === id);
+    const q = [...QUESTIONS, ...ANAT_QUESTIONS].find((x) => x.id === id || (!!x.id && id.startsWith(`${x.id}-`)));
     const correct = !!q && q.correctIndex === chosen;
     return ok({ correct, correctIndex: q?.correctIndex ?? -1, slip: correct ? null : q?.detail?.slips?.[chosen] ?? null });
   };
@@ -400,6 +659,8 @@ export function installPackFixtures() {
   };
   // No focus sessions in the preview (TimerDone ticks today itself after a 25+ min one).
   streakApi.focusDays = async () => ok([]);
+  // BLearned (board LLearned): MBBS classes, pages and what reading them finds; ?learned=none|reading|found|unreadable|failed.
+  installLearnedFixtures();
 }
 
 function startRoute(): PackRoute | null {
@@ -417,14 +678,20 @@ function startRoute(): PackRoute | null {
     case 'learned':
       return { name };
     case 'book':
-      return { name: 'book', bookId: 'book-maths' };
+      return { name: 'book', bookId: 'book-anat' };
+    case 'chapter': {
+      // `&tab=notes|revise|mcq|written` (unknown tabs are ignored by PreviewGate), `&rev=done`: nothing due.
+      const tab = new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('tab');
+      const known = tab === 'notes' || tab === 'revise' || tab === 'mcq' || tab === 'written' ? tab : undefined;
+      return { name: 'chapter', bookId: 'book-anat', chapterId: 'book-anat-c3', tab: known };
+    }
     case 'reader':
       return { name: 'reader', bookId: PREVIEW_CHEM_ID };
     case 'readerPhoto':
       return { name: 'reader', bookId: PREVIEW_BIO_ID };
     case 'readerMissing':
       // A book added before files were kept on the phone: "Pick the PDF again".
-      return { name: 'reader', bookId: 'book-maths' };
+      return { name: 'reader', bookId: 'book-biochem' };
     case 'pack':
       return { name: 'pack', packId: PACK.id };
     case 'notes':

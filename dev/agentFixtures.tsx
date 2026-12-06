@@ -195,9 +195,29 @@ const EXPLAIN_REACTION = {
   suggestions: ['Simpler, please', '3 more examples'],
 };
 
+/** Board LAsk: an MBBS answer from a chapter of the student's own book. */
+const EXPLAIN_AXILLA = {
+  blocks: [
+    { type: 'text', text: 'About 75% of the breast’s lymph drains to the axillary nodes, mostly the pectoral group.', label: '', meta: '' },
+    { type: 'text', text: 'So cancer cells that get into the lymph reach the axilla first.', label: '', meta: '' },
+  ],
+  keywords: [],
+  suggestions: [],
+};
+
 function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
+  // Board LAsk: a book answer, and a question nothing of theirs covers (study-agent's two "not covered" replies).
+  if (/axilla|breast/.test(s)) {
+    return { intent: 'explain', explain: EXPLAIN_AXILLA, source: { book: 'BD Chaurasia', pages: 'p. 52' }, change: null };
+  }
+  if (/cardiac cycle/.test(s)) {
+    return { intent: 'explain', reply: "Cardiac cycle isn't in your books or syllabus. Ask me about a chapter you have.", suggestions: ['Which chapters do I have?'], change: null };
+  }
+  if (/krebs/.test(s)) {
+    return { intent: 'explain', answer: { kind: 'syllabus', title: 'Add a book or your syllabus first, then ask me about any chapter in it.', lines: [] }, change: null };
+  }
   if (/chapters|syllabus/.test(s)) return { intent: 'question', answer: { kind: 'syllabus', title: 'No syllabus added yet', lines: [] }, change: null };
   if (/osmosis|define|kya hai|simpler/.test(s)) {
     // A chapter of the student's own book: the "From your book" line under the answer.

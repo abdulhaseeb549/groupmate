@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,41 +6,50 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AddBook } from '../components/books/AddBook';
 import { BooksHome } from '../components/books/BooksHome';
 import { BookView } from '../components/books/BookView';
+import { ChapterPage, ChapterTab } from '../components/books/ChapterPage';
+import { chapterStatus, ChapterStatus } from '../components/books/chapterStatus';
 import { SyllabusFlow } from '../components/books/SyllabusFlow';
 import { ReaderView } from '../components/books/reader/ReaderView';
 import { PdfReaderHost } from '../components/study/PdfReaderHost';
-import { Book, BookChapter, booksApi } from '../state/books';
+import { Spinner } from '../components/study/ui';
+import { useAuth } from '../state/AuthProvider';
+import { Book, BookChapter, booksApi, ChapterLearned } from '../state/books';
 import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
 import { PackRoute } from '../state/packRoutes';
+import { ChapterRevision, loadBookRevisions, markRevised, RevisionDay } from '../state/revision';
 import { Subject, SubjectProgress, syllabusApi } from '../state/syllabus';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { bookFiles } from '../utils/bookFiles';
 
 /**
- * Books and syllabus (boards BBooks, FBook, FSyllabus, and Add a book),
- * drawn over the tabs while `packRoute` is one of them. The play button on
- * a chapter hands over to PackScreen with a new pack on that chapter.
+ * Books and syllabus (boards BBooks, LBook, LRevise, FSyllabus, and Add a
+ * book), drawn over the tabs while `packRoute` is one of them. Playing a
+ * chapter not learned yet hands over to PackScreen with a new pack on it; a
+ * learned chapter opens its own page (Notes, Revise, MCQs, Written).
  */
 
 type View_ =
   | { name: 'books' }
   | { name: 'book'; bookId: string }
-  | { name: 'reader'; bookId: string }
+  | { name: 'chapter'; bookId: string; chapterId: string; tab?: ChapterTab }
+  /** `from`: the book or chapter it was opened from, where back returns. */
+  | { name: 'reader'; bookId: string; from?: View_ }
   | { name: 'syllabus' }
   | { name: 'addBook' };
-
-/** A pack's length with the default 12 MCQs and 2 written: 5 + 12 + 2 × 4. */
-const PACK_MINUTES = 25;
 
 export function BooksScreen({ route }: { route: PackRoute }) {
   const insets = useSafeAreaInsets();
   const { closePack, openPack, makeBookQuestions } = useNavigation();
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const start: View_ =
     route.name === 'book' || route.name === 'reader'
       ? { name: route.name, bookId: route.bookId }
-      : route.name === 'syllabus' || route.name === 'addBook'
+      : route.name === 'chapter'
+        ? { name: 'chapter', bookId: route.bookId, chapterId: route.chapterId, tab: route.tab }
+        : route.name === 'syllabus' || route.name === 'addBook'
         ? { name: route.name }
         : { name: 'books' };
   const [view, setView] = useState<View_>(start);
@@ -52,6 +61,9 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   const [spots, setSpots] = useState<Record<string, ReadingSpot>>({});
 
   const [chapters, setChapters] = useState<BookChapter[] | null>(null);
+  // Per chapter id: when it was learned, and its revision road (kept on this phone).
+  const [learned, setLearned] = useState<Record<string, ChapterLearned> | null>(null);
+  const [revisions, setRevisions] = useState<Record<string, ChapterRevision>>({});
   const [finding, setFinding] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -81,7 +93,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     void load();
   }, []);
 
-  const openId = view.name === 'book' || view.name === 'reader' ? view.bookId : null;
+  const openId = view.name === 'book' || view.name === 'chapter' || view.name === 'reader' ? view.bookId : null;
   const book = openId ? books?.find((b) => b.id === openId) ?? null : null;
 
   // Back from the reader: the shelf shows the new spot.
@@ -91,16 +103,31 @@ export function BooksScreen({ route }: { route: PackRoute }) {
 
   async function loadChapters(target: Book, autoFind: boolean) {
     setChapters(null);
+    setLearned(null);
     setBookError(null);
     const out = await booksApi.chapters(target);
     if (!out.ok) {
       setChapters([]);
+      setLearned({});
       setBookError(out.error);
       return;
     }
     setChapters(out.data);
+    void loadLearned(target, out.data);
     // A ready book with no chapters yet: find them once, straight away.
     if (autoFind && out.data.length === 0 && target.status === 'ready') void findChapters(target);
+  }
+
+  /** Which chapters were learned (a finished pack on them) and where their revisions stand. */
+  async function loadLearned(target: Book, list: BookChapter[]) {
+    const out = await booksApi.learnedChapters(target, list);
+    // Can't reach the packs: a chapter whose unit is done still counts, on its done day.
+    const map: Record<string, ChapterLearned> = out.ok
+      ? out.data
+      : Object.fromEntries(list.filter((c) => c.doneOn).map((c) => [c.id, { packId: null, learnedOn: c.doneOn as string }]));
+    const days = Object.fromEntries(Object.entries(map).map(([id, l]) => [id, l.learnedOn]));
+    setRevisions(await loadBookRevisions(userId, target.id, days));
+    setLearned(map);
   }
 
   async function findChapters(target: Book) {
@@ -117,26 +144,47 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     await loadChapters(target, false);
   }
 
+  const chapterBookId = view.name === 'book' || view.name === 'chapter' ? view.bookId : null;
   useEffect(() => {
-    if (view.name === 'book' && book) void loadChapters(book, true);
-    // A book id only: reload when the open book changes.
+    if (chapterBookId && book) void loadChapters(book, true);
+    // A book id only: reload when the open book changes (not between the book and its chapters).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view.name === 'book' ? view.bookId : null, book?.id]);
+  }, [chapterBookId, book?.id]);
+
+  const statuses = useMemo<Record<string, ChapterStatus> | null>(() => {
+    if (!chapters || !learned) return null;
+    return Object.fromEntries(chapters.map((c) => [c.id, chapterStatus(c, learned[c.id], revisions[c.id])]));
+  }, [chapters, learned, revisions]);
 
   // A book opened straight from a route before the list came in: fetch it on its own.
   useEffect(() => {
-    if ((view.name !== 'book' && view.name !== 'reader') || books === null || book) return;
+    if ((view.name !== 'book' && view.name !== 'chapter' && view.name !== 'reader') || books === null || book) return;
     void booksApi.get(view.bookId).then((out) => {
       if (out.ok) setBooks((list) => [...(list ?? []), out.data]);
       else setView({ name: 'books' });
     });
   }, [view, books, book]);
 
-  /** Back to the shelf, or out when this is where the screen was opened. */
+  /** Back to the shelf (a chapter to its book, the reader to where it was opened), or out when this is where the screen was opened. */
   function back() {
-    if (view.name === 'books' || view.name === start.name) closePack();
+    if (view.name === 'chapter') setView({ name: 'book', bookId: view.bookId });
+    else if (view.name === 'reader' && view.from) setView(view.from);
+    else if (view.name === 'books' || view.name === start.name) closePack();
     else setView({ name: 'books' });
   }
+
+  /** A new pack on a chapter (PackScreen); closing it comes back here. */
+  function play(target: Book, c: BookChapter, back: PackRoute) {
+    openPack({ name: 'pack', topics: [{ title: c.title, subjectId: target.subjectId, unitId: c.unitId }], back });
+  }
+
+  const revised = useCallback(
+    async (bookId: string, chapterId: string, learnedOn: string, day: RevisionDay) => {
+      const r = await markRevised(userId, bookId, chapterId, learnedOn, day);
+      setRevisions((all) => ({ ...all, [chapterId]: r }));
+    },
+    [userId]
+  );
 
   async function removeBook() {
     if (!book) return;
@@ -155,8 +203,8 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     setView({ name: 'books' });
   }
 
-  // The reader handles back itself (its sheet, its selection, then out).
-  useHardwareBackHandler(back, !finding && view.name !== 'reader');
+  // The reader and the chapter page handle back themselves (sheets, quizzes, then out).
+  useHardwareBackHandler(back, !finding && view.name !== 'reader' && view.name !== 'chapter');
 
   const top = insets.top;
   const bottom = insets.bottom;
@@ -176,7 +224,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           onBack={closePack}
           onAddBook={() => setView({ name: 'addBook' })}
           onOpenBook={(b) => setView({ name: 'book', bookId: b.id })}
-          onRead={(b) => setView({ name: 'reader', bookId: b.id })}
+          onRead={(b) => setView({ name: 'reader', bookId: b.id, from: { name: 'books' } })}
           onSyllabus={() => setView({ name: 'syllabus' })}
           onLearned={() => openPack({ name: 'learned', back: { name: 'books' } })}
         />
@@ -186,21 +234,38 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           bottomInset={bottom}
           book={book}
           chapters={chapters}
+          statuses={statuses}
           finding={finding}
           error={bookError}
-          packMinutes={PACK_MINUTES}
-          hasSyllabus={(progress ?? []).some((p) => p.units > 0)}
           onBack={back}
           onMore={() => setConfirmDelete(true)}
           onFindChapters={() => void findChapters(book)}
-          onPlay={(c) =>
-            openPack({
-              name: 'pack',
-              topics: [{ title: c.title, subjectId: book.subjectId, unitId: c.unitId }],
-              back: { name: 'book', bookId: book.id },
-            })
-          }
+          onPlay={(c) => play(book, c, { name: 'book', bookId: book.id })}
+          onOpenChapter={(c, tab) => setView({ name: 'chapter', bookId: book.id, chapterId: c.id, tab })}
+          onRead={() => setView({ name: 'reader', bookId: book.id, from: { name: 'book', bookId: book.id } })}
         />
+      ) : view.name === 'chapter' && book ? (
+        (() => {
+          const c = chapters?.find((x) => x.id === view.chapterId) ?? null;
+          if (!c || !statuses) return <ChapterWait />;
+          const l = learned?.[c.id] ?? null;
+          return (
+            <ChapterPage
+              key={c.id}
+              topInset={top}
+              bottomInset={bottom}
+              book={book}
+              chapter={c}
+              learned={l}
+              revision={revisions[c.id] ?? null}
+              tab={view.tab}
+              onBack={back}
+              onPlay={() => play(book, c, { name: 'chapter', bookId: book.id, chapterId: c.id })}
+              onRead={() => setView({ name: 'reader', bookId: book.id, from: view })}
+              onRevised={(day) => (l ? revised(book.id, c.id, l.learnedOn, day) : Promise.resolve())}
+            />
+          );
+        })()
       ) : view.name === 'reader' && book ? (
         <ReaderView
           topInset={top}
@@ -250,9 +315,23 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   );
 }
 
+/** The chapter page while its book's chapters come in. */
+function ChapterWait() {
+  return (
+    <View style={s.wait}>
+      <Spinner light={false} />
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  wait: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

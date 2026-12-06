@@ -132,7 +132,8 @@ const styles = StyleSheet.create({
     backgroundColor: look.sun,
     paddingTop: 16,
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    // the same 16 all round, so the agent's band never sits tighter at the bottom than at the sides
+    paddingBottom: 16,
     boxShadow: '0 14px 28px rgba(240,170,30,0.22)',
   },
   // homebuild3 `.h-art`: right 6, top -18, popping out of the corner.
@@ -193,7 +194,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    boxShadow: '0 10px 20px rgba(30,34,87,0.25)',
+    // a warm, short shadow: a navy one goes muddy on the yellow
+    boxShadow: '0 6px 14px rgba(150,90,0,0.24)',
   },
   btnText: {
     fontFamily: MANROPE.semiBold,

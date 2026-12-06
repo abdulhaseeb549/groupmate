@@ -27,6 +27,7 @@ import { FocusTimerLayer } from '../components/focus/timer/FocusTimerLayer';
 import { FocusTimerPreviewStart, installFocusTimerFixtures } from './focusTimerFixtures';
 import { installWeekStatsFixtures } from './weekStatsFixtures';
 import { installStudyFixtures } from './studyFixtures';
+import { ResultPreview, resultFromQuery } from './resultPreview';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
 import { computeSchedule } from '../state/projectSchedule';
@@ -75,6 +76,14 @@ export function PreviewGate() {
   installWeekStatsFixtures();
   // Chapters, notes and exams on the Study tab.
   installStudyFixtures();
+  // ?result=9/10 on web: the result screen alone (each score's mood), no test to play first.
+  const result = resultFromQuery();
+  if (result)
+    return (
+      <AuthContext.Provider value={FAKE_AUTH}>
+        <ResultPreview {...result} />
+      </AuthContext.Provider>
+    );
   return (
     <AuthContext.Provider value={FAKE_AUTH}>
       <NavigationProvider initialTab={tabFromQuery()}>

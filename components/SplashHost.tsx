@@ -9,10 +9,13 @@ import { useReduceMotion } from './home/homeMotion';
 
 /**
  * The loading screen: the app icon, alive. Two cards rise, the tick is drawn,
- * the cap drops in and settles, the tassel swings; then the mark floats.
+ * the cap (the app's character) drops onto the cards with a small "ooh",
+ * lands, blinks and smiles, the tassel swings; then it floats, blinks, and
+ * now and then looks down at the tick.
  *
  * The mark is a 3D render played as two animated pictures with a clear
- * background (source: Web App\GroupMate design\motion\loading3d):
+ * background (source: Web App\GroupMate design\motion\result3d\char.js,
+ * splashStage; page splash-app.html):
  *   cap-intro  0 → 4.2 s, plays once (the last 0.6 s repeats the loop's start,
  *              so a late hand-over never shows a restart)
  *   cap-loop   3.6 → 8.6 s, repeats for as long as loading lasts

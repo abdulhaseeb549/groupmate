@@ -2,18 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LearnedView, MAX_NOTEBOOK_PAGES } from '../components/pack/LearnedView';
+import { LearnedView, MAX_NOTEBOOK_PAGES, PagesRead } from '../components/pack/LearnedView';
 import { DoneSlip, PackDone } from '../components/pack/PackDone';
 import { PackNotes } from '../components/pack/PackNotes';
 import { PackView, PartKey, PartState } from '../components/pack/PackView';
 import { MakingView } from '../components/study/MakingView';
 import { QuizPlayer } from '../components/study/QuizPlayer';
+import { quizTimeMs, useQuizClock } from '../components/study/quizClock';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
+import { supabase } from '../lib/supabase';
 import { useNavigation } from '../state/NavigationProvider';
 import { PackRoute } from '../state/packRoutes';
+import { query, Result } from '../state/studyCall';
 import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../state/studyPack';
-import { syllabusApi, TodaysClass } from '../state/syllabus';
+import { Subject, syllabusApi, TodaysClass } from '../state/syllabus';
 import { MarkedAnswer } from '../state/writtenQuiz';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -56,6 +59,87 @@ type Run = {
 
 const DEFAULT_MCQS = 12;
 const DEFAULT_WRITTEN = 2;
+/** Snapped pages are read this long after the last photo comes back (never while the camera is open). */
+const READ_AFTER_MS = 3000;
+
+/**
+ * One `readNotebook` call. Pages are read in batches: the pages snapped
+ * since the last read, never a page twice. `texts`: each page's own text
+ * (split at read-study's "[Notebook page n]" lines); `rest`: text that
+ * couldn't be split.
+ */
+type Batch = {
+  id: number;
+  pages: string[];
+  status: 'reading' | 'done' | 'failed';
+  topics: PackTopic[];
+  texts: Record<string, string>;
+  rest: string;
+  readable: boolean;
+  error: string | null;
+  code: string | null;
+};
+
+/** A read that failed like this is not tried again for the same pages. */
+const FINAL_READ_FAILS = ['unreadable', 'cap', 'input'];
+
+const photoKey = (p: StudyPhoto) => `${p.uri}#${p.base64.length}`;
+
+/** read-study's text, one entry per photo of the call: "[Notebook page 2]\n…". */
+function splitPages(text: string, pages: string[]): { texts: Record<string, string>; rest: string } {
+  const texts: Record<string, string> = {};
+  const parts = text.split(/\[Notebook page (\d+)\]\n?/);
+  let rest = parts[0].trim();
+  for (let i = 1; i < parts.length; i += 2) {
+    const key = pages[Number(parts[i]) - 1];
+    const body = (parts[i + 1] ?? '').trim();
+    if (key) texts[key] = texts[key] ? `${texts[key]}\n${body}` : body;
+    else rest = [rest, body].filter(Boolean).join('\n\n');
+  }
+  return { texts, rest };
+}
+
+const sameTopic = (a: PackTopic, b: PackTopic) =>
+  (!!a.topicId && a.topicId === b.topicId) || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
+
+/**
+ * DEV_PREVIEW only (dev/learnedFixtures.tsx, `?pack=learned&learned=…`):
+ * pages already snapped as BLearned opens. Nothing in a release build sets it.
+ */
+export const learnedPreviewSeed: { photos?: StudyPhoto[]; dropped?: string[] } = {};
+
+/**
+ * BLearned's look-ups for the topic cards: a syllabus unit's title (for its
+ * NMC code, "AN 10") and the pages of the student's own book matched to it
+ * ("BD Chaurasia Vol 1 · p. 59–74"). The preview swaps them out.
+ */
+export const learnedLookup = {
+  async units(ids: string[]): Promise<Result<Record<string, string>>> {
+    const out = await query<any[]>(() => supabase.from('syllabus_units').select('id, title').in('id', ids));
+    if (!out.ok) return out;
+    return { ok: true, data: Object.fromEntries((out.data ?? []).map((r) => [r.id as string, String(r.title ?? '')])) };
+  },
+  async bookLines(ids: string[]): Promise<Result<Record<string, string>>> {
+    const out = await query<any[]>(() =>
+      supabase.from('book_chapters').select('unit_id, position, page_from, page_to, books(title, created_at)').in('unit_id', ids)
+    );
+    if (!out.ok) return out;
+    // A unit in two books: the book added first.
+    const rows = (out.data ?? [])
+      .map((r) => ({ ...r, book: Array.isArray(r.books) ? r.books[0] : r.books }))
+      .filter((r) => r.book?.title)
+      .sort((a, b) => String(a.book.created_at ?? '').localeCompare(String(b.book.created_at ?? '')) || (a.position ?? 0) - (b.position ?? 0));
+    const lines: Record<string, string> = {};
+    for (const r of rows) {
+      if (lines[r.unit_id]) continue;
+      const from = r.page_from ?? null;
+      const to = r.page_to ?? null;
+      const pages = from == null ? '' : to != null && to !== from ? ` · p. ${from}–${to}` : ` · p. ${from}`;
+      lines[r.unit_id] = `${r.book.title}${pages}`;
+    }
+    return { ok: true, data: lines };
+  },
+};
 
 function newRun(quiz: PackQuiz): Run {
   return { quiz, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: Date.now() };
@@ -74,8 +158,19 @@ export function PackScreen({ route }: { route: PackRoute }) {
   // BLearned
   const [photos, setPhotos] = useState<StudyPhoto[]>([]);
   const [classes, setClasses] = useState<TodaysClass[] | null>(null);
-  const [subjectOrder, setSubjectOrder] = useState<string[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [making, setMaking] = useState<string | null>(null);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [unitTitles, setUnitTitles] = useState<Record<string, string>>({});
+  const [bookLines, setBookLines] = useState<Record<string, string>>({});
+  /** The read of each page: which batch it went in (a page in a batch is never sent again, unless that read failed and is retried). */
+  const batchOf = useRef(new Map<string, number>());
+  const runs = useRef(new Map<number, Promise<Batch>>());
+  const nextBatch = useRef(1);
+  const lookedUp = useRef(new Set<string>());
+  const keys = useMemo(() => photos.map(photoKey), [photos]);
+  const pagesKey = keys.join('|');
 
   // The parts
   const [quiz, setQuiz] = useState<PackQuiz | null>(null);
@@ -89,6 +184,18 @@ export function PackScreen({ route }: { route: PackRoute }) {
   const [writtenMissed, setWrittenMissed] = useState<string[]>([]);
 
   const [run, setRun] = useState<Run | null>(null);
+
+  // Study's clock on the MCQs; at zero the set ends (unanswered count as wrong).
+  const runRef = useRef<Run | null>(null);
+  runRef.current = run;
+  const clock = useQuizClock((stage === 'mcq' || stage === 'practice') && !!run, () => {
+    const r = runRef.current;
+    if (r) finishSet(r);
+  });
+  function begin(quiz: PackQuiz) {
+    clock.start(quizTimeMs(quiz.questions.length));
+    setRun(newRun(quiz));
+  }
   const [practising, setPractising] = useState<number | null>(null);
   const [weekDone, setWeekDone] = useState<string[] | null>(null);
   const startedAt = useRef(Date.now());
@@ -100,6 +207,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
     []
   );
 
+
   /* ---------------------------- opening ---------------------------- */
 
   function close() {
@@ -110,10 +218,14 @@ export function PackScreen({ route }: { route: PackRoute }) {
 
   async function openLearned() {
     setStage('learned');
+    if (learnedPreviewSeed.photos) {
+      setPhotos(learnedPreviewSeed.photos);
+      learnedPreviewSeed.photos = undefined;
+    }
     const [c, sub] = await Promise.all([syllabusApi.todaysClasses(), syllabusApi.subjects()]);
     if (!alive.current) return;
     setClasses(c.ok ? c.data : []);
-    if (sub.ok) setSubjectOrder(sub.data.map((x) => x.id));
+    if (sub.ok) setSubjects(sub.data);
   }
 
   function showPack(p: Pack, step?: 'notes' | 'mcq' | 'written' | 'done') {
@@ -176,43 +288,161 @@ export function PackScreen({ route }: { route: PackRoute }) {
 
   /* ---------------------------- BLearned ---------------------------- */
 
-  async function snap() {
+  async function snap(fresh = false) {
     setError(null);
-    const room = MAX_NOTEBOOK_PAGES - photos.length;
+    const room = MAX_NOTEBOOK_PAGES - (fresh ? 0 : photos.length);
     if (room <= 0) return;
-    const cam = await takeStudyPhoto();
-    if (cam.photo) {
-      setPhotos((p) => [...p, cam.photo!].slice(0, MAX_NOTEBOOK_PAGES));
-      return;
+    const add = (more: StudyPhoto[]) => setPhotos((p) => [...(fresh ? [] : p), ...more].slice(0, MAX_NOTEBOOK_PAGES));
+    // No read while the camera is open: the wait for the next read starts when it closes.
+    setCameraOpen(true);
+    try {
+      const cam = await takeStudyPhoto();
+      if (cam.photo) {
+        add([cam.photo]);
+        return;
+      }
+      if (!cam.error) return;
+      // No camera (or no permission): the pages can come from the gallery instead.
+      const picked = await pickStudyPhotos(room);
+      if (picked.photos.length) add(picked.photos);
+      if (picked.error) setError(picked.error);
+    } finally {
+      if (alive.current) setCameraOpen(false);
     }
-    if (!cam.error) return;
-    // No camera (or no permission): the pages can come from the gallery instead.
-    const picked = await pickStudyPhotos(room);
-    if (picked.photos.length) setPhotos((p) => [...p, ...picked.photos].slice(0, MAX_NOTEBOOK_PAGES));
-    if (picked.error) setError(picked.error);
   }
 
-  async function make(picked: PackTopic[]) {
+  /** "Snap again" after pages that couldn't be read: those pages go, the camera opens. */
+  function snapAgain() {
+    const bad = new Set(
+      batches.filter((b) => (b.status === 'done' && !b.readable) || (b.status === 'failed' && b.code === 'unreadable')).flatMap((b) => b.pages)
+    );
+    const keep = photos.filter((p) => !bad.has(photoKey(p)));
+    setPhotos(keep);
+    if (keep.length === 0) void snap(true);
+    else void snap();
+  }
+
+  /** Reads these pages (packApi.readNotebook) as one batch. */
+  function readBatch(pages: StudyPhoto[]): Promise<Batch> {
+    const id = nextBatch.current++;
+    const pageKeys = pages.map(photoKey);
+    pageKeys.forEach((k) => batchOf.current.set(k, id));
+    const classTopicIds = [...new Set((classes ?? []).flatMap((c) => c.topics.map((t) => t.topicId)))];
+    const start: Batch = { id, pages: pageKeys, status: 'reading', topics: [], texts: {}, rest: '', readable: false, error: null, code: null };
+    setBatches((b) => [...b, start]);
+    const run = packApi.readNotebook(
+      pages.map((p) => p.base64),
+      classTopicIds
+    ).then((out): Batch => {
+      if (!out.ok) return { ...start, status: 'failed', error: out.error, code: out.code };
+      const split = splitPages(out.data.notebookText ?? '', pageKeys);
+      return { ...start, status: 'done', topics: out.data.topics, ...split, readable: out.data.readable };
+    });
+    runs.current.set(id, run);
+    void run.then((done) => {
+      if (alive.current) setBatches((b) => b.map((x) => (x.id === id ? done : x)));
+    });
+    return run;
+  }
+
+  /** The pages on screen never read (or whose read failed and may be tried again), as one new batch. */
+  function readUnread(retry = false): Promise<Batch> | null {
+    const failed = new Set(
+      batches.filter((b) => b.status === 'failed' && (retry ? !FINAL_READ_FAILS.includes(b.code ?? '') : false)).map((b) => b.id)
+    );
+    const unread = photos.filter((p) => {
+      const b = batchOf.current.get(photoKey(p));
+      return b === undefined || failed.has(b);
+    });
+    if (unread.length === 0) return null;
+    if (failed.size) setBatches((b) => b.filter((x) => !failed.has(x.id)));
+    return readBatch(unread);
+  }
+
+  // New pages are read 3 s after the last photo comes back; opening the camera again cancels the wait.
+  useEffect(() => {
+    if (stage !== 'learned' || cameraOpen) return;
+    if (!keys.some((k) => !batchOf.current.has(k))) return;
+    const t = setTimeout(() => void readUnread(), READ_AFTER_MS);
+    return () => clearTimeout(t);
+    // readUnread reads this render's pages; it runs again only when the pages or the camera change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, pagesKey, cameraOpen]);
+
+  /** The batches behind the pages on screen: a page removed takes with it what only its batch found. */
+  const live = useMemo(() => batches.filter((b) => b.pages.some((k) => keys.includes(k))), [batches, keys]);
+
+  const pagesRead: PagesRead = useMemo(() => {
+    if (photos.length === 0) return { status: 'idle', topics: [], error: null, canRetry: false };
+    const topics: PackTopic[] = [];
+    for (const b of live) {
+      if (b.status !== 'done') continue;
+      for (const t of b.topics) if (!topics.some((x) => sameTopic(x, t))) topics.push(t);
+    }
+    const unread = keys.some((k) => !batchOf.current.has(k));
+    const failed = live.find((b) => b.status === 'failed' && b.code !== 'unreadable');
+    const unreadable = live.some((b) => (b.status === 'done' && !b.readable) || (b.status === 'failed' && b.code === 'unreadable'));
+    if (unread || live.some((b) => b.status === 'reading')) return { status: 'reading', topics, error: null, canRetry: false };
+    if (failed) return { status: 'failed', topics, error: failed.error, canRetry: !FINAL_READ_FAILS.includes(failed.code ?? '') };
+    if (unreadable) return { status: 'unreadable', topics, error: null, canRetry: false };
+    return { status: 'done', topics, error: null, canRetry: false };
+  }, [photos.length, keys, live]);
+
+  // Each topic card's NMC code and book pages: looked up once per syllabus unit.
+  const foundTopics = pagesRead.topics;
+  useEffect(() => {
+    const ids = [
+      ...new Set(
+        [...foundTopics.map((t) => t.unitId), ...(classes ?? []).flatMap((c) => c.topics.map((t) => t.unitId))].filter(
+          (x): x is string => !!x && !lookedUp.current.has(x)
+        )
+      ),
+    ];
+    if (ids.length === 0) return;
+    ids.forEach((id) => lookedUp.current.add(id));
+    void Promise.all([learnedLookup.units(ids), learnedLookup.bookLines(ids)]).then(([u, b]) => {
+      if (!alive.current) return;
+      if (u.ok) setUnitTitles((m) => ({ ...m, ...u.data }));
+      if (b.ok) setBookLines((m) => ({ ...m, ...b.data }));
+    });
+  }, [foundTopics, classes]);
+
+  async function make(kept: PackTopic[]) {
     setError(null);
-    let topics = picked;
+    let topics = kept;
     let notebookText: string | null = null;
     if (photos.length > 0) {
       setMaking('Reading your pages');
-      const read = await packApi.readNotebook(
-        photos.map((p) => p.base64),
-        picked.map((t) => t.topicId).filter((x): x is string => !!x)
-      );
+      // What the screen already showed; anything read after the tap goes in whole.
+      const shown = new Set(live.filter((b) => b.status === 'done').map((b) => b.id));
+      // Pages not read yet are read now; reads under way are waited for. Never a page twice.
+      const fresh = readUnread(true);
+      const ids = [...new Set(keys.map((k) => batchOf.current.get(k)).filter((x): x is number => x !== undefined))];
+      const done = await Promise.all(ids.map((id) => runs.current.get(id)).filter((r): r is Promise<Batch> => !!r));
+      if (fresh) await fresh;
       if (!alive.current) return;
-      if (!read.ok) {
+      const byId = new Map(done.map((b) => [b.id, b]));
+      const all = ids.map((id) => byId.get(id)).filter((b): b is Batch => !!b);
+      const failed = all.find((b) => b.status === 'failed' && !FINAL_READ_FAILS.includes(b.code ?? ''));
+      if (failed || (all.every((b) => b.status !== 'done' || !b.readable) && kept.length === 0 && !all.some((b) => b.topics.length))) {
+        // The note on the sheet says what went wrong (Try again, or Snap again).
         setMaking(null);
-        setError(read.error);
+        if (!failed) setError("Couldn't read those pages. Try a clearer photo, or pick a topic.");
         return;
       }
-      if (read.data.readable) notebookText = read.data.notebookText || null;
-      const seen = new Set(picked.map((t) => (t.topicId ?? t.title).toLowerCase()));
-      const fromBook = read.data.topics.filter((t) => !seen.has((t.topicId ?? t.title).toLowerCase()));
-      topics = [...picked, ...fromBook.map((t) => ({ ...t, from: 'notebook' as const }))];
-      if (!notebookText && picked.length === 0) {
+      // The text of the pages still on screen, in their order, numbered again from 1.
+      const parts: string[] = [];
+      keys.forEach((k, i) => {
+        const b = all.find((x) => x.pages.includes(k));
+        if (b?.status === 'done' && b.readable && b.texts[k]) parts.push(`[Notebook page ${i + 1}]\n${b.texts[k]}`);
+      });
+      for (const b of all) if (b.status === 'done' && b.readable && b.rest) parts.push(b.rest);
+      notebookText = parts.join('\n\n') || null;
+      for (const b of all) {
+        if (shown.has(b.id) || b.status !== 'done') continue;
+        for (const t of b.topics) if (!topics.some((x) => sameTopic(x, t))) topics = [...topics, { ...t, from: 'notebook' as const }];
+      }
+      if (!notebookText && topics.length === 0) {
         setMaking(null);
         setError("Couldn't read those pages. Try a clearer photo, or pick a topic.");
         return;
@@ -273,7 +503,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
   // A part being waited on opens as soon as it's written.
   useEffect(() => {
     if (stage === 'waitMcq' && quizBuild === 'ready' && quiz) {
-      setRun(newRun(quiz));
+      begin(quiz);
       setStage('mcq');
     } else if (stage === 'waitMcq' && quizBuild === 'failed') setStage('pack');
   }, [stage, quizBuild, quiz]);
@@ -310,7 +540,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
     if (part === 'mcq') {
       if (quizBuild === 'failed') void buildMcq(pack.id);
       if (quizBuild === 'ready' && quiz) {
-        setRun(newRun(quiz));
+        begin(quiz);
         setStage('mcq');
       } else setStage('waitMcq');
       return;
@@ -362,17 +592,21 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setRun({ ...run, index: run.index + 1, selected: null, slip: null, shownAt: Date.now() });
       return;
     }
-    // The end of the set.
+    finishSet(run);
+  }
+
+  /** The end of the set: after its last answer, or when the clock runs out (unanswered count as wrong). */
+  function finishSet(done: Run) {
     if (stage === 'practice') {
       setRun(null);
       setStage('done');
       return;
     }
-    const qs = run.quiz.questions;
-    const score = qs.filter((q, i) => run.answers[i] === q.correctIndex).length;
+    const qs = done.quiz.questions;
+    const score = qs.filter((q, i) => done.answers[i] === q.correctIndex).length;
     setMcqResult({ score, total: qs.length });
     setMcqWrong(
-      qs.flatMap((q, i) => (run.answers[i] !== null && run.answers[i] !== q.correctIndex ? [{ question: q, chosen: run.answers[i]! }] : []))
+      qs.flatMap((q, i) => (done.answers[i] !== null && done.answers[i] !== q.correctIndex ? [{ question: q, chosen: done.answers[i]! }] : []))
     );
     setRun(null);
     if (pack) void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
@@ -454,7 +688,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
     setPractising(null);
     if (!out.ok) return setError(out.error);
     if (out.data.questions.length === 0) return setError("Couldn't write those questions. Try again.");
-    setRun(newRun(out.data));
+    begin(out.data);
     setStage('practice');
   }
 
@@ -509,8 +743,14 @@ export function PackScreen({ route }: { route: PackRoute }) {
         photos={photos}
         onSnap={() => void snap()}
         onRemovePhoto={(i) => setPhotos((p) => p.filter((_, x) => x !== i))}
+        initialDropped={learnedPreviewSeed.dropped}
+        read={pagesRead}
+        onRetryRead={() => void readUnread(true)}
+        onSnapAgain={snapAgain}
         classes={classes}
-        subjectOrder={subjectOrder}
+        subjects={subjects}
+        unitTitles={unitTitles}
+        bookLines={bookLines}
         making={making}
         error={error}
         onClose={close}
@@ -551,6 +791,10 @@ export function PackScreen({ route }: { route: PackRoute }) {
         onNext={nextQuestion}
         onExit={back}
         variant="pack"
+        clock
+        timeLeftMs={clock.leftMs}
+        timeTotalMs={quizTimeMs(run.quiz.questions.length)}
+        answers={run.answers}
         slip={run.slip}
       />
     );

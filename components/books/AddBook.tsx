@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoider } from '../KeyboardAvoider';
 import { PressScale, Rise } from '../home/homeMotion';
@@ -28,6 +28,12 @@ type Props = {
   onBack: () => void;
   /** The book is saved (whole, or as far as today's limit allowed). */
   onDone: (bookId: string) => void;
+  /** Optional (the MBBS setup's shelf): the subject picked to start with; absent = the first subject. */
+  initialSubjectId?: string | null;
+  /** Optional: the kind picked to start with; absent = Textbook. */
+  initialKind?: BookKind;
+  /** Optional: open the PDF or photo picker straight away (LBooks' "Upload a PDF", "Snap your notes"). */
+  start?: 'pdf' | 'photos';
 };
 
 /** Text pages read per reader call, and photos per gallery pick. */
@@ -36,10 +42,22 @@ const MAX_PHOTOS = 60;
 
 type Progress = { done: number; total: number; stage: 'reading' | 'chapters' };
 
-export function AddBook({ topInset, bottomInset, subjects, subjectOrder, onBack, onDone }: Props) {
+export function AddBook({
+  topInset,
+  bottomInset,
+  subjects,
+  subjectOrder,
+  onBack,
+  onDone,
+  initialSubjectId,
+  initialKind,
+  start,
+}: Props) {
   const [title, setTitle] = useState('');
-  const [subjectId, setSubjectId] = useState<string | null>(subjects[0]?.id ?? null);
-  const [kind, setKind] = useState<BookKind>('textbook');
+  const [subjectId, setSubjectId] = useState<string | null>(
+    initialSubjectId !== undefined ? initialSubjectId : subjects[0]?.id ?? null
+  );
+  const [kind, setKind] = useState<BookKind>(initialKind ?? 'textbook');
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = progress !== null;
@@ -144,6 +162,16 @@ export function AddBook({ topInset, bottomInset, subjects, subjectOrder, onBack,
     }
     await finish(bookId);
   }
+
+  // Opened to start from a PDF or photos: the picker once, straight away.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!start || started.current) return;
+    started.current = true;
+    void (start === 'pdf' ? fromPdf() : fromPhotos());
+    // Once, on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const options: { art: ArtName; label: string; onPress: () => void; bg: string; ink: string }[] = [
     { art: 'file', label: 'Pick a PDF', onPress: fromPdf, bg: look.lavender, ink: look.lavenderInk },

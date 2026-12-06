@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef } from 'react';
-import { Animated, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import { ActivityIndicator, Animated, Easing, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PressScale } from '../home/homeMotion';
 import { colors, gradients, look } from '../../theme';
@@ -169,6 +169,141 @@ export function BookCover({
       </View>
       {children}
     </View>
+  );
+}
+
+/**
+ * Board LBook's cover, drawn flat: the subject's pale cover, a darker spine,
+ * a white label, the subject's mark (a bone for Anatomy, a heart for
+ * Physiology, a flask for Biochemistry, else a book), "VOL 1" when the title
+ * has a volume, and a yellow ribbon. Coloured by mbbsTone() or a usual tone.
+ */
+export function CoverDrawing({
+  width = 112,
+  tone,
+  mark,
+  volume,
+}: {
+  width?: number;
+  tone: { strong: string; pale: string; ink: string };
+  mark: CoverMark;
+  /** "VOL 1"; null for none. */
+  volume: string | null;
+}) {
+  const height = (width * 120) / 88;
+  return (
+    <Svg width={width} height={height} viewBox="0 0 88 120">
+      <Path d="M4 0h70a14 14 0 0 1 14 14v92a14 14 0 0 1-14 14H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill={tone.pale} />
+      <Path d="M4 0h8v120H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill={tone.strong} opacity={0.5} />
+      <Rect x={12} y={0} width={1.6} height={120} fill="#FFFFFF" opacity={0.7} />
+      <Rect x={24} y={18} width={50} height={28} rx={6} fill="#FFFFFF" />
+      <Path d="M31 28h36M31 36h22" stroke={tone.strong} strokeOpacity={0.4} strokeWidth={2.6} strokeLinecap="round" />
+      <G transform={`translate(35 ${volume ? 58 : 66}) scale(1.17)`}>
+        <MarkPaths mark={mark} color={tone.ink} />
+      </G>
+      {volume ? (
+        <SvgText
+          x={49}
+          y={104}
+          textAnchor="middle"
+          fontFamily={font.semiBold}
+          fontSize={9}
+          letterSpacing={0.8}
+          fill={tone.ink}
+        >
+          {volume}
+        </SvgText>
+      ) : null}
+      <Path d="M60 0h10v24l-5-4-5 4z" fill="#FFCD4D" />
+    </Svg>
+  );
+}
+
+export type CoverMark = 'bone' | 'heart' | 'flask' | 'book';
+
+/** The cover mark for an MBBS subject code ("AN" → bone); a book otherwise. */
+export function coverMark(code: string | null | undefined): CoverMark {
+  if (code === 'AN') return 'bone';
+  if (code === 'PY') return 'heart';
+  if (code === 'BC') return 'flask';
+  return 'book';
+}
+
+function MarkPaths({ mark, color }: { mark: CoverMark; color: string }) {
+  const p = { stroke: color, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  if (mark === 'bone') {
+    return (
+      <G transform="rotate(-45 12 12) translate(12 12) scale(1.22) translate(-12 -12)">
+        <Path
+          d="M15.38 10.6A2.2 2.2 0 1 1 18.42 12A2.2 2.2 0 1 1 15.38 13.4H8.62A2.2 2.2 0 1 1 5.58 12A2.2 2.2 0 1 1 8.62 10.6Z"
+          {...p}
+          strokeWidth={2 / 1.22}
+        />
+      </G>
+    );
+  }
+  if (mark === 'heart') return <Path d="M12 19.5s-7.5-4.5-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.5-7.5 10-7.5 10z" {...p} />;
+  if (mark === 'flask') return <Path d="M9.5 3.5h5M10.5 3.5v5.2L5.2 18a2 2 0 0 0 1.8 3h10a2 2 0 0 0 1.8-3l-5.3-9.3V3.5M7.6 14h8.8" {...p} />;
+  return (
+    <Path
+      d="M12 6.8C10.4 5.6 8.1 5 5.2 5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1c2.9 0 5.2.6 6.8 1.8 1.6-1.2 3.9-1.8 6.8-1.8a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-2.9 0-5.2.6-6.8 1.8zM12 6.8v13"
+      {...p}
+    />
+  );
+}
+
+/** The boards' revise mark: a clock turning back (LBook's due row, LRevise's due stop). */
+export function ReviseIcon({ size = 17, color = look.navy, strokeWidth = 2.2 }: { size?: number; color?: string; strokeWidth?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.2h3.2M12 8.5V12l2.5 1.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** `.n-btn`: the one action at the bottom, 54 tall, a pill, 15/600. */
+export function PillButton({
+  label,
+  onPress,
+  leading,
+  loading,
+  disabled,
+  accessibilityLabel,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  leading?: ReactNode;
+  loading?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const inactive = !!loading || !!disabled;
+  return (
+    <PressScale
+      onPress={onPress}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: inactive, busy: !!loading }}
+      containerStyle={style}
+      style={[s.pill, disabled ? s.pillOff : s.pillShadow]}
+    >
+      <LinearGradient colors={gradients.purpleDeep} style={s.pillFill}>
+        <View pointerEvents="none" style={s.pillSheen} />
+        {loading ? <ActivityIndicator color="#FFFFFF" size="small" /> : leading}
+        <Text style={s.pillLabel} numberOfLines={1}>
+          {label}
+        </Text>
+      </LinearGradient>
+    </PressScale>
   );
 }
 
@@ -396,6 +531,43 @@ const s = StyleSheet.create({
     top: 0,
     height: 0.5,
     backgroundColor: look.hairline,
+  },
+  pill: {
+    height: 54,
+    borderRadius: 27,
+  },
+  pillShadow: {
+    boxShadow: '0 12px 24px rgba(88,54,214,0.28)',
+  },
+  pillOff: {
+    opacity: 0.45,
+  },
+  pillFill: {
+    flex: 1,
+    borderRadius: 27,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  pillSheen: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 27,
+    borderTopLeftRadius: 27,
+    borderTopRightRadius: 27,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  pillLabel: {
+    fontFamily: font.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#FFFFFF',
   },
 });
 

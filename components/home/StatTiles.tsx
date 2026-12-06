@@ -142,7 +142,8 @@ const styles = StyleSheet.create({
   chart: {
     height: 32,
     justifyContent: 'center',
-    alignItems: 'flex-start',
+    // the ring (and the week's bars) sit top right; the number keeps the left edge
+    alignItems: 'flex-end',
   },
   text: {
     gap: 1,

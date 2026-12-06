@@ -34,6 +34,7 @@ import { FirstRunGate } from './components/setup/SetupScreens';
 import { FocusLayer } from './components/focus/FocusLayer';
 import { FocusTimerLayer } from './components/focus/timer/FocusTimerLayer';
 import { StudyAlarmHost } from './components/focus/StudyAlarmHost';
+import { LearnReminderHost } from './components/setup/LearnReminderHost';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
 import { useHardwareBackHandler } from './utils/hardwareBack';
@@ -122,6 +123,8 @@ function AppShell() {
             <AddDeadlineFlow />
             {/* Study alarm (BAlarm) and focus mode (BFocus), over everything. */}
             <StudyAlarmHost />
+            {/* The daily "What did you learn today?" reminder (LSnap): re-applied on open, a tap opens the snap screen. */}
+            <LearnReminderHost />
             <FocusLayer />
             <FocusTimerLayer />
           </ProjectProvider>

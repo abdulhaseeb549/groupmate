@@ -13,7 +13,9 @@ import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
 import { booksApi } from '../state/books';
-import { aboutChip, loadAboutYou } from '../state/aboutYou';
+import { aboutChip, loadAboutYou, trackLabel } from '../state/aboutYou';
+import { loadLearnReminder, reminderLabel } from '../state/learnReminder';
+import { SetupFlow } from '../components/setup/SetupScreens';
 import { ClassScreen } from './ClassScreen';
 import { StudyTimeGroup } from '../components/focus/StudyTimeGroup';
 import { colors, look } from '../theme';
@@ -35,6 +37,8 @@ const BOOKS_INK = '#2B5FB0';
  * Study time and Paused apps. The class chip on the card comes from the
  * first-run About you (state/aboutYou.ts). Books and syllabus opens the
  * books screen over this one; Class opens the class space (NClass).
+ * What you study opens the setup again from its first step (an account can
+ * switch to MBBS and get the NMC syllabus); Daily snap reminder opens LSnap.
  */
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -42,10 +46,19 @@ export function SettingsScreen() {
   const [view, setView] = useState<SettingsView>('list');
   // Settings › Class opens the class space (board NClass) over this screen.
   const [classOpen, setClassOpen] = useState(false);
+  // What you study / Daily snap reminder: the setup's pages over this screen.
+  const [setupOpen, setSetupOpen] = useState<'about' | 'reminder' | null>(null);
+  const [setupKey, setSetupKey] = useState(0);
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+  const closeSetup = useCallback(() => {
+    setSetupOpen(null);
+    setSetupKey((k) => k + 1);
+  }, []);
 
   const back = () => (view === 'list' ? closeSettings() : setView('list'));
   // The books screen (opened from here) handles back while it is open.
-  useHardwareBackHandler(back, packRoute === null && !classOpen);
+  useHardwareBackHandler(back, packRoute === null && !classOpen && setupOpen === null);
 
   return (
     <KeyboardAvoider style={styles.screen}>
@@ -58,7 +71,13 @@ export function SettingsScreen() {
         <TopBar onBack={back} title={view === 'list' ? 'Settings' : view === 'profile' ? 'Profile' : 'Password'} />
 
         {view === 'list' ? (
-          <SettingsList onOpenProfile={() => setView('profile')} onOpenPassword={() => setView('password')} onOpenClass={() => setClassOpen(true)} />
+          <SettingsList
+            onOpenProfile={() => setView('profile')}
+            onOpenPassword={() => setView('password')}
+            onOpenClass={() => setClassOpen(true)}
+            onOpenSetup={setSetupOpen}
+            refreshKey={setupKey}
+          />
         ) : view === 'profile' ? (
           <ProfileView />
         ) : (
@@ -70,6 +89,11 @@ export function SettingsScreen() {
           <ClassScreen onClose={() => setClassOpen(false)} />
         </View>
       ) : null}
+      {setupOpen && userId ? (
+        <View style={StyleSheet.absoluteFill}>
+          <SetupFlow userId={userId} mode="settings" start={setupOpen} onClose={closeSetup} />
+        </View>
+      ) : null}
     </KeyboardAvoider>
   );
 }
@@ -78,18 +102,30 @@ function SettingsList({
   onOpenProfile,
   onOpenPassword,
   onOpenClass,
+  onOpenSetup,
+  refreshKey,
 }: {
   onOpenProfile: () => void;
   onOpenPassword: () => void;
   onOpenClass: () => void;
+  onOpenSetup: (start: 'about' | 'reminder') => void;
+  /** Changes when the setup pages close: read the chip and the reminder again. */
+  refreshKey: number;
 }) {
   const { session, profile, signOut } = useAuth();
   // The "CSE 3B · College" chip: from the first-run About you, kept on this phone.
   const [chip, setChip] = useState<string | null>(null);
+  const [track, setTrack] = useState<string | null>(null);
+  const [reminder, setReminder] = useState<string | undefined>(undefined);
   useEffect(() => {
     const id = session?.user.id;
-    if (id) void loadAboutYou(id).then((a) => setChip(aboutChip(a)));
-  }, [session?.user.id]);
+    if (!id) return;
+    void loadAboutYou(id).then((a) => {
+      setChip(aboutChip(a));
+      setTrack(trackLabel(a));
+    });
+    void loadLearnReminder(id).then((r) => setReminder(reminderLabel(r)));
+  }, [session?.user.id, refreshKey]);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const notifications = useNotificationStatus();
   const update = useUpdateCheck();
@@ -142,6 +178,28 @@ function SettingsList({
         <Group style={styles.group}>
           <ListRow first glyph="person" tile={look.lavender} ink={ACCOUNT_INK} label="Profile" onPress={onOpenProfile} />
           <ListRow glyph="lock" tile={look.lavender} ink={ACCOUNT_INK} label="Password" onPress={onOpenPassword} />
+        </Group>
+      </Rise>
+
+      <Rise delay={75}>
+        <Group style={styles.group}>
+          <ListRow
+            first
+            glyph="pencil"
+            tile={look.peach}
+            ink={look.peachInk}
+            label="What you study"
+            value={track ?? undefined}
+            onPress={() => onOpenSetup('about')}
+          />
+          <ListRow
+            glyph="camera"
+            tile={look.blush}
+            ink={look.blushInk}
+            label="Daily snap reminder"
+            value={reminder}
+            onPress={() => onOpenSetup('reminder')}
+          />
         </Group>
       </Rise>
 

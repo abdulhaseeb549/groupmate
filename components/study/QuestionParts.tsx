@@ -1,13 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { ExtractedQuestion, QuestionLevel } from '../../state/studyQuiz';
 import { colors, look } from '../../theme';
-import { card, font, Glyph, Sparkle } from './ui';
+import { card, font, Sparkle } from './ui';
 
 /**
- * The parts board BQuestion adds to a question: the level chip, the source
- * page chip, the statements / lists / passage of the advanced kinds, and the
- * "Your slip" card after a wrong answer. Older questions have none of these,
- * so the quiz player looks exactly as before for them.
+ * The parts board BQuestion adds to a question: the level chip, the
+ * statements / lists / passage of the advanced kinds, and the "Your slip"
+ * card after a wrong answer. Older questions have none of these, so the quiz
+ * player looks exactly as before for them.
+ *
+ * The book page a question came from is never shown during a test (his call,
+ * 6 Dec): only the result's "What you missed" gives it, under each wrong one
+ * (components/books/TestReview.tsx).
  */
 
 const LEVEL: Record<QuestionLevel, { label: string; bars: number }> = {
@@ -32,31 +36,12 @@ export function LevelChip({ level }: { level: QuestionLevel }) {
   );
 }
 
-/** "Maths · p. 214" with a book; the student's notebook shows in butter. */
-export function SourceChip({ label }: { label: string }) {
-  const notebook = /notebook/i.test(label);
-  const fg = notebook ? look.butterInk : look.lavenderInk;
-  return (
-    <View
-      style={[s.chip, { backgroundColor: notebook ? look.butter : look.lavender }]}
-      accessible
-      accessibilityLabel={`From ${label}`}
-    >
-      <Glyph name="book" size={13} color={fg} strokeWidth={2} />
-      <Text style={[s.chipText, { color: fg }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-/** The chips row above a question, or null when the question has neither. */
+/** The chips row above a question: only its level (no book page on the paper). */
 export function QuestionChips({ question }: { question: ExtractedQuestion }) {
-  if (!question.level && !question.sourceLabel) return null;
+  if (!question.level) return null;
   return (
     <View style={s.chips}>
-      {question.level ? <LevelChip level={question.level} /> : null}
-      {question.sourceLabel ? <SourceChip label={question.sourceLabel} /> : null}
+      <LevelChip level={question.level} />
     </View>
   );
 }

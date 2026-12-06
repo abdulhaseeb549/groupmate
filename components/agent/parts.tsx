@@ -96,9 +96,10 @@ const PATHS = {
   up: 'M12 19V5.5M6 11.5l6-6 6 6',
   flag: 'M5.5 20.5v-16M5.5 4.5h11l-2 4 2 4h-11',
   calendar: 'M6.5 5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4.5 9.5h15M8.5 3v4M15.5 3v4',
+  plus: 'M12 5.5v13M5.5 12h13',
 } as const;
 
-export type GlyphName = keyof typeof PATHS | 'target' | 'more';
+export type GlyphName = keyof typeof PATHS | 'target' | 'more' | 'camera';
 
 export function Glyph({
   name,
@@ -117,6 +118,19 @@ export function Glyph({
         <Circle cx={5.5} cy={12} r={1.7} fill={color} />
         <Circle cx={12} cy={12} r={1.7} fill={color} />
         <Circle cx={18.5} cy={12} r={1.7} fill={color} />
+      </Svg>
+    );
+  }
+  if (name === 'camera') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M4.5 8.5A2 2 0 0 1 6.5 6.5h1.8l1.4-2h4.6l1.4 2h1.8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeLinejoin="round"
+        />
+        <Circle cx={12} cy={13} r={3.4} stroke={color} strokeWidth={strokeWidth} />
       </Svg>
     );
   }

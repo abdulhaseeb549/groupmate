@@ -1,31 +1,36 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
-import { KeyboardAvoider } from '../KeyboardAvoider';
+import Svg, { Path } from 'react-native-svg';
 import { LoadingScreen } from '../LoadingScreen';
-import { Pop, Rise, useReduceMotion } from '../intro/motion';
-import { PressScale } from '../home/homeMotion';
+import { Pop, Rise } from '../intro/motion';
 import { ActionButton, CircleButton, StartGlyph } from '../start/parts';
 import { CalendarOverlay } from '../../screens/CalendarScreen';
-import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen, StudyTrack } from '../../state/aboutYou';
+import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen } from '../../state/aboutYou';
 import { useNavigation } from '../../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../../state/pushNotifications';
 import { useHardwareBackHandler } from '../../utils/hardwareBack';
 import { colors, look } from '../../theme';
+import { AboutStep, BooksStep, ReminderStep, SyllabusStep, YearStep } from './MbbsSetup';
 
 /**
- * First-run setup (boards EAbout, EAllow): shown once per account on this
- * phone, right after a new account is made, and once to an existing account
- * that has never seen it. Sign up → About you → Reminders → the timetable
- * photo (board ASnap, the calendar's own screen) or straight to Home.
- * Every step can be skipped: Next works with nothing picked, and "Not now"
- * goes to Home.
+ * The setup (boards MAbout, then EAllow for most, or MYear, MSyllabus,
+ * LBooks, LSnap for MBBS): shown once per account on this phone, right
+ * after a new account is made, and once to an existing account that has
+ * never seen it. Every step can be skipped: Next works with nothing picked,
+ * and "Not now" goes to Home. Android back goes back a step; on the first
+ * it skips the setup.
  *
- * Mounted around the signed-in app in App.tsx, above ProjectProvider, so
- * the app (and PushNotificationRegistrar's own permission request) starts
- * only after the setup is done or skipped.
+ *   College, Class 11–12, NEET · JEE: About → Reminders (EAllow) → the
+ *   timetable photo (board ASnap, the calendar's own screen) or Home.
+ *   MBBS: About → year → the NMC syllabus (saved) → books → the daily
+ *   "what did you learn" reminder → Home.
+ *
+ * FirstRunGate is mounted around the signed-in app in App.tsx, above
+ * ProjectProvider, so the app (and PushNotificationRegistrar's own
+ * permission request) starts only after the setup is done or skipped.
+ * Settings opens SetupFlow again ("What you study", "Daily snap reminder").
  */
 
 const font = {
@@ -39,12 +44,9 @@ const font = {
 const TRACK_IDLE = '#E4E1EC';
 const BELL_INK = '#5A5FD6';
 
-type Step = 'loading' | 'about' | 'allow' | 'timetable' | 'done';
-
 export function FirstRunGate({ userId, children }: { userId: string; children: ReactNode }) {
-  const [step, setStep] = useState<Step>('loading');
-  const [about, setAbout] = useState<AboutYou | null>(null);
-  const { calendarPage, openCalendar } = useNavigation();
+  const [state, setState] = useState<'loading' | 'setup' | 'done'>('loading');
+  const done = useCallback(() => setState('done'), []);
 
   useEffect(() => {
     let alive = true;
@@ -52,24 +54,75 @@ export function FirstRunGate({ userId, children }: { userId: string; children: R
       if (!alive) return;
       // Already filled in (or already shown): straight in.
       if (seen || saved) {
-        setStep('done');
+        setState('done');
         return;
       }
       void saveSetupSeen(userId);
-      setStep('about');
+      setState('setup');
     });
     return () => {
       alive = false;
     };
   }, [userId]);
 
+  if (state === 'done') return <>{children}</>;
+  if (state === 'loading') return <LoadingScreen />;
+  return <SetupFlow userId={userId} mode="first" initialAbout={null} onClose={done} />;
+}
+
+export type SetupStep = 'about' | 'allow' | 'timetable' | 'year' | 'syllabus' | 'books' | 'reminder';
+
+/**
+ * The steps, in order. `mode` 'first' is the first run; 'settings' is the
+ * same flow opened again from Settings, where a non-MBBS pick saves and
+ * closes (EAllow and the timetable belong to the first run), and where
+ * `start` 'reminder' opens LSnap alone.
+ */
+export function SetupFlow({
+  userId,
+  mode,
+  start = 'about',
+  initialAbout,
+  onClose,
+}: {
+  userId: string;
+  mode: 'first' | 'settings';
+  start?: 'about' | 'reminder';
+  /** Known already (the first run: nothing); read from this phone when left out. */
+  initialAbout?: AboutYou | null;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<SetupStep>(start);
+  const [about, setAbout] = useState<AboutYou | null | undefined>(initialAbout);
+  const { calendarPage, openCalendar } = useNavigation();
+
+  useEffect(() => {
+    if (initialAbout !== undefined) return;
+    let alive = true;
+    void loadAboutYou(userId).then((a) => alive && setAbout(a));
+    return () => {
+      alive = false;
+    };
+  }, [userId, initialAbout]);
+
   // The timetable photo is the calendar's own flow; closing it lands in Home.
   useEffect(() => {
-    if (step === 'timetable' && calendarPage === null) setStep('done');
-  }, [step, calendarPage]);
+    if (step === 'timetable' && calendarPage === null) onClose();
+  }, [step, calendarPage, onClose]);
 
-  if (step === 'done') return <>{children}</>;
-  if (step === 'loading') return <LoadingScreen />;
+  const settings = mode === 'settings';
+
+  if (step === 'reminder') {
+    return (
+      <ReminderStep
+        userId={userId}
+        mode={start === 'reminder' ? 'settings' : 'setup'}
+        onDone={onClose}
+        onBack={start === 'reminder' ? onClose : () => setStep('books')}
+      />
+    );
+  }
+  if (about === undefined) return <View style={styles.screen} />;
   if (step === 'timetable') {
     return (
       <View style={styles.screen}>
@@ -79,16 +132,42 @@ export function FirstRunGate({ userId, children }: { userId: string; children: R
   }
   if (step === 'about') {
     return (
-      <AboutScreen
+      <AboutStep
         initial={about}
-        onSkip={() => setStep('done')}
+        stepsFor={(t) => (t === 'mbbs' || t === null ? 5 : settings ? 0 : 3)}
+        nextLabel={(t) => (settings && t !== 'mbbs' ? 'Save' : 'Next')}
+        onBack={settings ? onClose : undefined}
+        onSkip={onClose}
         onNext={(next) => {
           setAbout(next);
           if (next.track || next.className) void saveAboutYou(userId, next);
-          setStep('allow');
+          if (next.track === 'mbbs') setStep('year');
+          else if (settings) onClose();
+          else setStep('allow');
         }}
       />
     );
+  }
+  if (step === 'year') {
+    return (
+      <YearStep
+        initialYear={about?.mbbsYear ?? null}
+        initialCollege={about?.track === 'mbbs' ? about.className : null}
+        onBack={() => setStep('about')}
+        onNext={(year, college) => {
+          const next: AboutYou = { track: 'mbbs', className: college, mbbsYear: year };
+          setAbout(next);
+          void saveAboutYou(userId, next);
+          setStep('syllabus');
+        }}
+      />
+    );
+  }
+  if (step === 'syllabus') {
+    return <SyllabusStep userId={userId} year={about?.mbbsYear ?? 1} onBack={() => setStep('year')} onNext={() => setStep('books')} />;
+  }
+  if (step === 'books') {
+    return <BooksStep year={about?.mbbsYear ?? 1} onBack={() => setStep('syllabus')} onNext={() => setStep('reminder')} />;
   }
   return (
     <AllowScreen
@@ -97,13 +176,13 @@ export function FirstRunGate({ userId, children }: { userId: string; children: R
         openCalendar('timetable');
         setStep('timetable');
       }}
-      onNotNow={() => setStep('done')}
+      onNotNow={onClose}
     />
   );
 }
 
 // ---------------------------------------------------------------------------
-// Shared: the top bar with the 3-step progress
+// Shared: the top bar with the 3-step progress (EAllow)
 // ---------------------------------------------------------------------------
 
 function StepBar({ step, onBack }: { step: 1 | 2; onBack?: () => void }) {
@@ -116,172 +195,6 @@ function StepBar({ step, onBack }: { step: 1 | 2; onBack?: () => void }) {
         ))}
       </View>
       <Text style={styles.stepText}>{`${step} of 3`}</Text>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// EAbout
-// ---------------------------------------------------------------------------
-
-type TrackTile = { id: StudyTrack; title: string; sub: string; bg: string; ink: string; icon: ReactNode };
-
-function trackIcon(id: StudyTrack, ink: string): ReactNode {
-  const s = { fill: 'none', stroke: ink, strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  return (
-    <Svg width={23} height={23} viewBox="0 0 24 24">
-      {id === 'college' ? (
-        <>
-          <Path d="M2.5 9.5 12 5l9.5 4.5L12 14z" {...s} />
-          <Path d="M6.5 11.8v4c1.5 1.5 3.3 2.2 5.5 2.2s4-.7 5.5-2.2v-4M21.5 9.5v5" {...s} />
-        </>
-      ) : id === 'class11_12' ? (
-        <Path
-          d="M12 6.8C10.4 5.6 8.1 5 5.2 5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1c2.9 0 5.2.6 6.8 1.8 1.6-1.2 3.9-1.8 6.8-1.8a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-2.9 0-5.2.6-6.8 1.8zM12 6.8v13"
-          {...s}
-        />
-      ) : id === 'neet' ? (
-        <Path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" {...s} />
-      ) : (
-        <>
-          <Circle cx={12} cy={12} r={1.6} {...s} />
-          <Ellipse cx={12} cy={12} rx={9} ry={3.8} {...s} />
-          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(60 12 12)" {...s} />
-          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(120 12 12)" {...s} />
-        </>
-      )}
-    </Svg>
-  );
-}
-
-const TRACKS: Omit<TrackTile, 'icon'>[] = [
-  { id: 'college', title: 'College', sub: 'Semester exams', bg: look.lavender, ink: look.lavenderInk },
-  { id: 'class11_12', title: 'Class 11–12', sub: 'Board exams', bg: look.butter, ink: look.butterInk },
-  { id: 'neet', title: 'NEET', sub: 'Medical entrance', bg: look.mintPale, ink: look.mintInk },
-  { id: 'jee', title: 'JEE', sub: 'Engineering entrance', bg: look.sky, ink: look.skyInk },
-];
-
-export function AboutScreen({
-  initial,
-  onNext,
-  onSkip,
-  onBack,
-}: {
-  initial: AboutYou | null;
-  onNext: (about: AboutYou) => void;
-  /** Android back on the first step: skip the setup. */
-  onSkip: () => void;
-  onBack?: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [track, setTrack] = useState<StudyTrack | null>(initial?.track ?? null);
-  const [className, setClassName] = useState(initial?.className ?? '');
-  useHardwareBackHandler(onBack ?? onSkip);
-
-  return (
-    <KeyboardAvoider style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={[styles.pad, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 120 }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <StepBar step={1} onBack={onBack} />
-        <Rise style={styles.titleGap}>
-          <Text style={styles.h1} accessibilityRole="header">
-            {'What are you\nstudying for?'}
-          </Text>
-        </Rise>
-
-        <View style={styles.tiles} accessibilityRole="radiogroup">
-          {TRACKS.map((t, i) => (
-            <Pop key={t.id} delay={150 + i * 70} style={styles.tileCell}>
-              <Tile tile={{ ...t, icon: trackIcon(t.id, t.ink) }} on={track === t.id} onPress={() => setTrack(track === t.id ? null : t.id)} />
-            </Pop>
-          ))}
-        </View>
-
-        <Rise delay={400}>
-          <View style={styles.lab}>
-            <Text style={styles.labText}>Your class</Text>
-            <Text style={styles.labText}>to find classmates</Text>
-          </View>
-        </Rise>
-        <Rise delay={450}>
-          <ClassField value={className} onChangeText={setClassName} onSubmit={() => onNext({ track, className: className.trim() || null })} />
-        </Rise>
-      </ScrollView>
-
-      <View style={[styles.bottom, { bottom: insets.bottom + 26 }]}>
-        <ActionButton
-          label="Next"
-          trailing={<StartGlyph name="arrow" size={20} strokeWidth={2.4} color="#FFFFFF" />}
-          onPress={() => onNext({ track, className: className.trim() || null })}
-          style={styles.flex}
-        />
-      </View>
-    </KeyboardAvoider>
-  );
-}
-
-/** .e-tile: 124 high, radius 24, a white icon box; picked = a 2.5 navy ring and a navy tick. */
-function Tile({ tile, on, onPress }: { tile: TrackTile; on: boolean; onPress: () => void }) {
-  const reduce = useReduceMotion();
-  const tick = useRef(new Animated.Value(on ? 1 : 0)).current;
-  useEffect(() => {
-    if (reduce) {
-      tick.setValue(on ? 1 : 0);
-      return;
-    }
-    Animated.timing(tick, { toValue: on ? 1 : 0, duration: 260, easing: Easing.bezier(0.2, 0.8, 0.3, 1.5), useNativeDriver: true }).start();
-  }, [on, reduce, tick]);
-
-  return (
-    <PressScale
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityLabel={`${tile.title}, ${tile.sub}`}
-      accessibilityState={{ checked: on }}
-      style={[styles.tile, { backgroundColor: tile.bg }, on && styles.tileOn]}
-    >
-      <View style={styles.tileIcon}>{tile.icon}</View>
-      <View style={[styles.ck, on && styles.ckOn]}>
-        <Animated.View style={{ opacity: tick, transform: [{ scale: tick.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
-          <StartGlyph name="check" size={13} strokeWidth={3.2} color="#FFFFFF" />
-        </Animated.View>
-      </View>
-      <View style={styles.tileWords}>
-        <Text style={[styles.tileTitle, { color: tile.ink }]} numberOfLines={1}>
-          {tile.title}
-        </Text>
-        <Text style={[styles.tileSub, { color: tile.ink }]} numberOfLines={1}>
-          {tile.sub}
-        </Text>
-      </View>
-    </PressScale>
-  );
-}
-
-/** .e-f: 60 high, #F1EFF5, radius 20, the people mark; white inside a purple ring while typing. */
-function ClassField({ value, onChangeText, onSubmit }: { value: string; onChangeText: (t: string) => void; onSubmit: () => void }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={[styles.field, focused && styles.fieldFocused]}>
-      <StartGlyph name="team" size={20} color={look.soft} />
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="CSE 3B, Govt. Engineering College"
-        placeholderTextColor={look.soft}
-        selectionColor={colors.purple}
-        accessibilityLabel="Your class"
-        autoCapitalize="words"
-        returnKeyType="next"
-        maxLength={80}
-        onSubmitEditing={onSubmit}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={styles.input}
-      />
     </View>
   );
 }

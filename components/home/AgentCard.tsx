@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PressScale } from './homeMotion';
-import { AgentMark } from '../agent/parts';
+import { AgentMark, Sparkle } from '../agent/parts';
 import { AgentChange, applyChange, clock12, moveRows, undoChange, weekdayShort } from '../../state/studyAgent';
 import { colors, gradients, look } from '../../theme';
 
@@ -85,7 +85,14 @@ export function AgentCard({ change: initial, onGone, onOpen, variant, heroAt }: 
   const spoken = `${change.summary}. ${change.reason ?? ''}`;
   const body = (
     <>
-      <AgentMark size={32} radius={10} icon={16} />
+      {/* inside the yellow card the navy button is the one dark thing: the mark is just the sparkle */}
+      {band ? (
+        <View style={styles.bandMark}>
+          <Sparkle size={18} color={look.navy} />
+        </View>
+      ) : (
+        <AgentMark size={32} radius={10} icon={16} />
+      )}
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {headline}
@@ -145,9 +152,10 @@ export function AgentCard({ change: initial, onGone, onOpen, variant, heroAt }: 
 
 const styles = StyleSheet.create({
   band: {
-    marginTop: 14,
+    marginTop: 16,
     minHeight: 52,
-    borderRadius: 18,
+    // the card's 28 less its 16 inset, so the two corners nest
+    borderRadius: 12,
     backgroundColor: BAND_BG,
     flexDirection: 'row',
     alignItems: 'center',
@@ -165,6 +173,10 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 6,
     gap: 10,
+  },
+  bandMark: {
+    width: 28,
+    alignItems: 'center',
   },
   bodyWrap: {
     flex: 1,

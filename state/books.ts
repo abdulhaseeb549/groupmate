@@ -40,6 +40,17 @@ export type BookChapter = {
   doneOn: string | null;
 };
 
+/**
+ * When a chapter was learned (board LBook): its first finished pack, found
+ * by the chapter's unit, its title, or its pages in the book. A chapter whose
+ * unit was ticked off with no pack has `packId` null and its done day.
+ */
+export type ChapterLearned = { packId: string | null; learnedOn: string };
+
+function sameTitle(a: unknown, b: string): boolean {
+  return typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export type FoundChapters = {
   chapters: { position: number; title: string; pageFrom: number | null; pageTo: number | null; unitId: string | null }[];
   unplaced: string[];
@@ -235,6 +246,56 @@ export const booksApi = {
         };
       }),
     };
+  },
+
+  /**
+   * Read only: per chapter id, the first finished pack on it (the same match
+   * as `chapters` above, for every chapter: its unit, its title, or its
+   * pages). Chapters with no such pack but a done day get that day.
+   */
+  async learnedChapters(
+    book: Pick<Book, 'id' | 'subjectId'>,
+    chapters: BookChapter[]
+  ): Promise<Result<Record<string, ChapterLearned>>> {
+    const out: Record<string, ChapterLearned> = {};
+    if (chapters.length === 0) return { ok: true, data: out };
+    const p = await query<any[]>(() =>
+      supabase
+        .from('daily_packs')
+        .select('id, pack_on, title, topics, sources, done_at')
+        .not('done_at', 'is', null)
+        .order('pack_on', { ascending: true })
+        .limit(500)
+    );
+    if (!p.ok) return p;
+    const packs = (p.data ?? []).map((r) => ({
+      id: String(r.id),
+      on: String(r.pack_on ?? r.done_at).slice(0, 10),
+      title: r.title,
+      topics: (Array.isArray(r.topics) ? r.topics : []) as any[],
+      book: (Array.isArray(r.sources) ? r.sources : []).filter((s: any) => s?.kind === 'book' && s.bookId === book.id) as any[],
+    }));
+    // A unit shared by two chapters of the book can't say which one was learned.
+    const unitUse = new Map<string, number>();
+    for (const c of chapters) if (c.unitId) unitUse.set(c.unitId, (unitUse.get(c.unitId) ?? 0) + 1);
+    for (const c of chapters) {
+      const unit = c.unitId && unitUse.get(c.unitId) === 1 ? c.unitId : null;
+      const from = c.pageFrom;
+      const to = c.pageTo ?? from;
+      const hit = packs.find(
+        (k) =>
+          sameTitle(k.title, c.title) ||
+          k.topics.some((t) => (unit && t?.unitId === unit) || sameTitle(t?.title, c.title)) ||
+          k.book.some(
+            (s) =>
+              sameTitle(s.chapter, c.title) ||
+              (from != null && Array.isArray(s.pages) && s.pages.some((n: number) => n >= from && n <= (to ?? from)))
+          )
+      );
+      if (hit) out[c.id] = { packId: hit.id, learnedOn: hit.on };
+      else if (c.doneOn) out[c.id] = { packId: null, learnedOn: c.doneOn };
+    }
+    return { ok: true, data: out };
   },
 
   /** The text read from pages `from`..`to` when the book was added (the reader's questions on a photo book). */

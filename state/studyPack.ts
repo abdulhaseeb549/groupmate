@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { ExtractedQuestion, QuestionDetail, QuestionKind, QuestionLevel } from './studyQuiz';
+import { Difficulty, ExtractedQuestion, QuestionDetail, QuestionKind, QuestionLevel } from './studyQuiz';
 import { WrittenQuiz } from './writtenQuiz';
 import { callFn, callRpc, fail, localIso, query, Result } from './studyCall';
 
@@ -240,12 +240,17 @@ export const packApi = {
     return { ok: true, data: toQuiz(out.data.quiz) };
   },
 
-  /** A short practice set on a few topics (4 to 15 questions). */
-  async practice(topics: PackTopic[], questionCount = 4): Promise<Result<PackQuiz>> {
+  /**
+   * A practice set on a few topics: 4 to 30 questions, easy / medium / hard.
+   * (Until study-pack's 6 Dec change is live, the server stops at 15 and
+   * every set is medium.)
+   */
+  async practice(topics: PackTopic[], questionCount = 4, difficulty: Difficulty = 'medium'): Promise<Result<PackQuiz>> {
     const out = await callFn<{ quiz: any }>('study-pack', {
       action: 'mcq',
       topics: topics.map((t) => ({ title: t.title, subjectId: t.subjectId, unitId: t.unitId, topicId: t.topicId })),
-      questionCount: Math.max(4, Math.min(15, questionCount)),
+      questionCount: Math.max(4, Math.min(30, questionCount)),
+      difficulty,
     });
     if (!out.ok) return out;
     return { ok: true, data: toQuiz(out.data.quiz) };
