@@ -16,8 +16,8 @@ import { colors, look } from '../../theme';
  */
 
 const MANROPE = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
 };
 // Board values with no token (homebuild3 `due()` and `pill()`).
 const CORAL = { bg: '#FFE9E7', fg: colors.redText };

@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   letter: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,

@@ -9,15 +9,15 @@ import { colors, gradients, look } from '../../theme';
  * Shared pieces for the timetable, calendar and attendance screens (boards
  * ASnap, ARead, AWeek, AReady, RCalendar, RCalAdd, ASubjects). Sizes and
  * colours are the boards' CSS. Weights follow the owner's font rule
- * (5 Dec): Cabinet Grotesk only for the one page title, Manrope 600 only
+ * (5 Dec): Cabinet Grotesk only for the one page title, Inclusive Sans 600 only
  * for section heads, the main button and key numbers, 500 for rows and
  * chips, 400 for times and secondary text. Never fontWeight on these faces.
  */
 
 export const font = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
   display: 'CabinetGrotesk-Bold',
 } as const;
 

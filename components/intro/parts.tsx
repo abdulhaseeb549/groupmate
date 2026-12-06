@@ -9,11 +9,11 @@ import { colors, gradients, look, type } from '../../theme';
  * slide, auth_top, b_signin, b_signup). Values are the mockup's own.
  */
 
-/** Manrope by weight (400-600; 700 reads too heavy), and Cabinet Grotesk 800 for headlines. */
+/** Inclusive Sans by weight (400-600; 700 reads too heavy), and Cabinet Grotesk 800 for headlines. */
 export const font = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
   display: type.hero.fontFamily,
 } as const;
 

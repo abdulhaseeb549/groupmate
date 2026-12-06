@@ -11,9 +11,9 @@ import { colors, look } from '../../theme';
  * numbers only; "–" and an empty ring until there is something to count.
  */
 
-const MANROPE_REGULAR = 'Manrope_400Regular';
+const MANROPE_REGULAR = 'InclusiveSans_400Regular';
 // The app's stat-number role (theme statNumber): not the board's heavy display face (owner, 6 Dec: "too bold and big").
-const MANROPE_SEMIBOLD = 'Manrope_600SemiBold';
+const MANROPE_SEMIBOLD = 'InclusiveSans_600SemiBold';
 // homebuild3 `.h-stat` lips and ring colours (no tokens).
 const LIP_WEEK = look.periwinkle;
 const LIP_MCQ = colors.green;

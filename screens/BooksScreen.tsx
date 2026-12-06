@@ -53,6 +53,8 @@ export function BooksScreen({ route }: { route: PackRoute }) {
         ? { name: route.name }
         : { name: 'books' };
   const [view, setView] = useState<View_>(start);
+  /** Open page from a test's review: the reader over the chapter page, which keeps its result. */
+  const [glance, setGlance] = useState<{ bookId: string; page: number } | null>(null);
 
   const [books, setBooks] = useState<Book[] | null>(null);
   const [progress, setProgress] = useState<SubjectProgress[] | null>(null);
@@ -208,6 +210,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
 
   const top = insets.top;
   const bottom = insets.bottom;
+  const glanceBook = glance ? books?.find((b) => b.id === glance.bookId) ?? null : null;
 
   return (
     <View style={s.screen}>
@@ -263,6 +266,9 @@ export function BooksScreen({ route }: { route: PackRoute }) {
               onPlay={() => play(book, c, { name: 'chapter', bookId: book.id, chapterId: c.id })}
               onRead={() => setView({ name: 'reader', bookId: book.id, from: view })}
               onRevised={(day) => (l ? revised(book.id, c.id, l.learnedOn, day) : Promise.resolve())}
+              onOpenPage={(bookId, page) => setGlance({ bookId, page })}
+              canOpenBook={(id) => !!books?.some((b) => b.id === id)}
+              covered={!!glance}
             />
           );
         })()
@@ -297,6 +303,20 @@ export function BooksScreen({ route }: { route: PackRoute }) {
             setView({ name: 'book', bookId });
           }}
         />
+      ) : null}
+
+      {glanceBook && glance ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ReaderView
+            key={`${glance.bookId}:${glance.page}`}
+            topInset={top}
+            bottomInset={bottom}
+            book={glanceBook}
+            startAt={glance.page}
+            onBack={() => setGlance(null)}
+            onMakeQuestions={makeBookQuestions}
+          />
+        </View>
       ) : null}
 
       {/* The on-phone PDF reader, while a PDF may be read. */}

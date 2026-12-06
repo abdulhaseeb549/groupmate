@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts } from '@expo-google-fonts/manrope';
+import { useFonts } from '@expo-google-fonts/inclusive-sans';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadingScreen } from './components/LoadingScreen';
@@ -35,14 +35,15 @@ import { FocusLayer } from './components/focus/FocusLayer';
 import { FocusTimerLayer } from './components/focus/timer/FocusTimerLayer';
 import { StudyAlarmHost } from './components/focus/StudyAlarmHost';
 import { LearnReminderHost } from './components/setup/LearnReminderHost';
+import { SnapPromptHost } from './components/setup/SnapPromptHost';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
 import { useHardwareBackHandler } from './utils/hardwareBack';
 import {
-  Manrope_400Regular,
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
+  InclusiveSans_400Regular,
+  InclusiveSans_500Medium,
+  InclusiveSans_600SemiBold,
+  InclusiveSans_700Bold,
   colors,
   displayFonts,
 } from './theme';
@@ -123,8 +124,10 @@ function AppShell() {
             <AddDeadlineFlow />
             {/* Study alarm (BAlarm) and focus mode (BFocus), over everything. */}
             <StudyAlarmHost />
-            {/* The daily "What did you learn today?" reminder (LSnap): re-applied on open, a tap opens the snap screen. */}
+            {/* The notes reminder (LSnap): after each class, re-applied on open; a tap opens the snap screen. */}
             <LearnReminderHost />
+            {/* "Snap today's notes" on opening the app, once a day until today's pack is made. */}
+            <SnapPromptHost />
             <FocusLayer />
             <FocusTimerLayer />
           </ProjectProvider>
@@ -223,10 +226,10 @@ function JoinProjectScreen() {
 
 export default function App() {
   const [fontsLoaded] = useFonts({
-    Manrope_400Regular,
-    Manrope_500Medium,
-    Manrope_600SemiBold,
-    Manrope_700Bold,
+    InclusiveSans_400Regular,
+    InclusiveSans_500Medium,
+    InclusiveSans_600SemiBold,
+    InclusiveSans_700Bold,
     ...displayFonts,
   });
 

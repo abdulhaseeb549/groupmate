@@ -21,8 +21,8 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-// Initials are a name: Manrope 500 at every size (the old 600/700 weights read as too heavy).
-const INITIALS_FONT = 'Manrope_500Medium';
+// Initials are a name: Inclusive Sans 500 at every size (the old 600/700 weights read as too heavy).
+const INITIALS_FONT = 'InclusiveSans_500Medium';
 
 export function ChatFace({ initials, bg, fg, avatarUrl, size, radius, fontSize, borderColor, style }: Props) {
   const r = radius ?? size / 2;

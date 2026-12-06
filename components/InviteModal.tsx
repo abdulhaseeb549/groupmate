@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     paddingVertical: 22,
     paddingHorizontal: 20,
   },
-  // 12/800 in the board; Manrope 800 isn't bundled, 700 stands in.
+  // 12/800 in the board; Inclusive Sans 800 isn't bundled, 700 stands in.
   eyebrow: {
     fontFamily: font.medium,
     fontSize: 12,

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { requestNotesReschedule } from './learnReminder';
 
 /**
  * Timetable photo → week (boards ASnap, ARead, AWeek, AReady), against the
@@ -298,6 +299,8 @@ export async function saveTimetable(week: Week): Promise<{ error: string | null 
     termEndsOn: week.termEndsOn,
   };
   const { error } = await supabase.rpc('save_timetable', { p_payload: payload, p_replace: true });
+  // The notes reminder follows the classes: one after each.
+  if (!error) requestNotesReschedule();
   return { error: error ? 'Could not save your week. Try again.' : null };
 }
 
@@ -316,6 +319,7 @@ export async function addOneClass(c: {
     slots: [{ subjectKey: 'k1', weekday: c.weekday, start: c.start, end: c.end, kind: c.kind, room: c.room, teacher: null, source: 'typed' }],
   };
   const { error } = await supabase.rpc('save_timetable', { p_payload: payload, p_replace: false });
+  if (!error) requestNotesReschedule();
   return { error: error ? 'Could not add that class. Try again.' : null };
 }
 

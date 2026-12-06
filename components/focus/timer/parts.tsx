@@ -23,7 +23,7 @@ import { colors, look } from '../../../theme';
  * TDone, QClass, QRoom, QBoard; agentbuild6.py). Type follows the owner's
  * rule (5 Dec): one Cabinet Bold title (26) or hero number (≤ 40) per
  * screen, card titles 16/600, rows 15/500, body 14, meta 12-13/400, no
- * Manrope 700/800, nothing else over 18.
+ * Inclusive Sans 700/800, nothing else over 18.
  *
  * Motion (regain-motion-notes.md): soft-out cubic-bezier(.2,.8,.3,1),
  * pieces 400-500 ms, rows 60 ms apart (8 at most), one loop per screen.

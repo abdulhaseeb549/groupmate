@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     backgroundColor: HERE_DOT,
   },
   text: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 13,
     lineHeight: 18,
     color: '#fff',

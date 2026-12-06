@@ -285,7 +285,15 @@ export function previewBookAnswer(body: Record<string, any>) {
   const q = String(body.text ?? '');
   const selection = String(ctx.selection ?? '');
   let lines: string[];
-  if (/example/i.test(q)) {
+  if (/Remember:/.test(q)) {
+    // Explain under a missed question (TestReview): steps from the page, then the trick.
+    lines = [
+      'This page says the medial pectoral nerve comes from the medial cord.',
+      'It goes straight through pectoralis minor, then supplies pectoralis major.',
+      'The lateral pectoral nerve stays above the muscle and pierces the clavipectoral fascia instead.',
+      'Remember: Medial goes through the Middle of the Minor.',
+    ];
+  } else if (/example/i.test(q)) {
     lines = [
       'Take 18 g of water. Its molar mass is 18 g per mole, so this is exactly 1 mole.',
       'So it holds 6.022 × 10²³ water molecules.',

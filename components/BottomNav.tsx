@@ -206,13 +206,13 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   label: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 12,
     lineHeight: 15,
     color: colors.muted,
   },
   labelOn: {
-    fontFamily: 'Manrope_600SemiBold',
+    fontFamily: 'InclusiveSans_600SemiBold',
     color: colors.purple,
   },
   // Ringed in white so the dot stays legible where it overlaps the icon's strokes.

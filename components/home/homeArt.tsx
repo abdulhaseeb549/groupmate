@@ -42,7 +42,7 @@ export function QuestionCards() {
       <G transform="rotate(-4 67 69)">
         <Rect x={24} y={12} width={86} height={114} rx={14} fill="#fff" />
         <Rect x={34} y={24} width={28} height={15} rx={7.5} fill={CHIP} />
-        <SvgText x={48} y={35} textAnchor="middle" fontFamily="Manrope_600SemiBold" fontSize={9} fill={CHIP_INK}>
+        <SvgText x={48} y={35} textAnchor="middle" fontFamily="InclusiveSans_600SemiBold" fontSize={9} fill={CHIP_INK}>
           Q3
         </SvgText>
         <Rect x={34} y={47} width={64} height={5} rx={2.5} fill={HEAD} />

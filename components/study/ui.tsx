@@ -23,9 +23,9 @@ import { colors, gradients, look } from '../../theme';
  */
 
 export const font = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
   display: 'CabinetGrotesk-Bold',
   displayBold: 'CabinetGrotesk-Bold',
 } as const;
@@ -58,6 +58,7 @@ export const card: ViewStyle = {
 const PATHS = {
   upload: 'M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15',
   arrowUpRight: 'M7 17 17 7M9 7h8v8',
+  arrowUp: 'M12 18V6.5M7 11.5 12 6.5l5 5',
   back: 'M14.5 6 8.5 12l6 6',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   check: 'm5.5 12.5 4 4 9-9',

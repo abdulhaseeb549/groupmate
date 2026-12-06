@@ -6,8 +6,8 @@ import { AgentChange, applyChange, clock12, moveRows, undoChange, weekdayShort }
 import { colors, gradients, look } from '../../theme';
 
 const MANROPE = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
 };
 // Board TToday3 `.h-note` / `.h-undo` (no tokens).
 const BAND_BG = 'rgba(255,255,255,0.55)';

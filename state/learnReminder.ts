@@ -1,11 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { addDays, fetchCalendar, fromYmd, ymd } from './calendar';
 
 /**
- * The daily "What did you learn today?" reminder (board LSnap): a local
- * notification on this phone, once a week per chosen weekday at the time
- * classes end. A tap opens the snap screen (LearnReminderHost).
+ * The notes reminder (board LSnap): local notifications on this phone, on
+ * the chosen weekdays. With a timetable, one comes after each class ends
+ * ("Snap your notes · Anatomy just ended"; back-to-back classes share one),
+ * set for the next week and set again on every app open. Chosen days with
+ * no classes, and every chosen day without a timetable, get "What did you
+ * learn today?" at the chosen time, weekly. A tap opens the snap screen
+ * (LearnReminderHost).
  *
  * Kept on this phone, per account (AsyncStorage), like About you. Its
  * notifications carry the identifier prefix `learn-reminder:` and
@@ -56,18 +61,40 @@ export async function loadLearnReminder(userId: string): Promise<LearnReminder |
 /** Saves the choice and puts this phone's notifications in line with it. */
 export async function saveLearnReminder(userId: string, prefs: LearnReminder): Promise<void> {
   const next = clean(prefs);
+  lastUser = userId;
   try {
     await AsyncStorage.setItem(key(userId), JSON.stringify(next));
   } catch {
     // Still schedule: the phone keeps the notifications even if the choice isn't remembered.
   }
-  await applyLearnReminder(next);
+  await applyLearnReminder(next, next.on && Platform.OS !== 'web' ? await loadClasses() : null);
 }
 
-/** On app open: this account's choice again (idempotent). No choice saved = none of ours scheduled. */
+/**
+ * On app open: this account's choice again, with this week's classes
+ * (idempotent). No choice saved = none of ours scheduled. Offline, what the
+ * phone already has stays as it is.
+ */
 export async function reapplyLearnReminder(userId: string): Promise<void> {
-  const prefs = await loadLearnReminder(userId);
-  await applyLearnReminder(prefs ?? DEFAULT_LEARN_REMINDER);
+  lastUser = userId;
+  const prefs = (await loadLearnReminder(userId)) ?? DEFAULT_LEARN_REMINDER;
+  if (!prefs.on) return applyLearnReminder(prefs, null);
+  const classes = await loadClasses();
+  if (classes === null) return;
+  await applyLearnReminder(prefs, classes);
+}
+
+let lastUser: string | null = null;
+let again: ReturnType<typeof setTimeout> | null = null;
+
+/** The timetable changed (saved, a class added or cancelled): set the after-class reminders again. */
+export function requestNotesReschedule(delayMs = 1500): void {
+  if (Platform.OS === 'web' || !lastUser) return;
+  if (again) clearTimeout(again);
+  again = setTimeout(() => {
+    again = null;
+    if (lastUser) void reapplyLearnReminder(lastUser);
+  }, delayMs);
 }
 
 let channelReady: Promise<void> | null = null;
@@ -98,11 +125,14 @@ function expoWeekday(iso: number): number {
 let applying: Promise<void> = Promise.resolve();
 
 /**
- * Cancels this reminder's own scheduled notifications, then schedules one
- * weekly repeat per chosen day. Calls run one after another, so two quick
- * saves never leave doubles. Never throws; nothing happens on web.
+ * Cancels this reminder's own scheduled notifications, then sets them again:
+ * after each class (dated, the next AHEAD_DAYS days) on chosen days that
+ * have classes, and the chosen time (weekly) on chosen days that never do.
+ * `classes` null (no timetable read): the chosen time on every chosen day.
+ * Calls run one after another, so two quick saves never leave doubles.
+ * Never throws; nothing happens on web.
  */
-export function applyLearnReminder(prefs: LearnReminder): Promise<void> {
+export function applyLearnReminder(prefs: LearnReminder, classes: DayClass[] | null): Promise<void> {
   if (Platform.OS === 'web') return Promise.resolve();
   applying = applying.then(async () => {
     try {
@@ -114,7 +144,9 @@ export function applyLearnReminder(prefs: LearnReminder): Promise<void> {
       );
       if (!prefs.on || prefs.days.length === 0) return;
       await ensureChannel();
+      const classDays = new Set((classes ?? []).map((c) => isoDay(c.on)));
       for (const day of prefs.days) {
+        if (classDays.has(day)) continue;
         await Notifications.scheduleNotificationAsync({
           identifier: `${ID_PREFIX}${day}`,
           content: {
@@ -132,11 +164,109 @@ export function applyLearnReminder(prefs: LearnReminder): Promise<void> {
           },
         });
       }
+      if (!classes || classes.length === 0) return;
+      const chosen = new Set(prefs.days);
+      const lastDay = addDays(ymd(new Date()), AHEAD_DAYS - 1);
+      // All of ours were just cancelled: anything not yet due goes back, even one due in a minute.
+      const soon = Date.now() + 5_000;
+      let count = 0;
+      for (const run of classRuns(classes)) {
+        if (count >= MAX_CLASS_REMINDERS) break;
+        if (run.on > lastDay || !chosen.has(isoDay(run.on))) continue;
+        const at = dateAt(run.on, run.endsAt, AFTER_CLASS_MIN);
+        if (at.getTime() <= soon) continue;
+        await Notifications.scheduleNotificationAsync({
+          identifier: `${ID_PREFIX}class:${run.on}:${run.endsAt.slice(0, 5)}`,
+          content: {
+            title: CLASS_REMINDER_TITLE,
+            body: classRunBody(run.names),
+            data: { kind: LEARN_REMINDER_KIND },
+            sound: 'default',
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: at,
+            channelId: LEARN_REMINDER_CHANNEL,
+          },
+        });
+        count += 1;
+      }
     } catch {
       // A reminder that couldn't be set must never break the app.
     }
   });
   return applying;
+}
+
+/* ------------------------------------------------------------------ */
+/* After each class                                                    */
+/* ------------------------------------------------------------------ */
+
+/** One class on a date (calendar_items), for the after-class reminder. Times "HH:MM:SS". */
+export type DayClass = { on: string; startsAt: string; endsAt: string; name: string };
+
+export const CLASS_REMINDER_TITLE = 'Snap your notes';
+/** Back-to-back classes (a gap this short or none) share one reminder, after the last of them. */
+const BACK_TO_BACK_MIN = 10;
+/** Minutes after the class ends: once the bell has gone. */
+const AFTER_CLASS_MIN = 2;
+/** Dated reminders reach this many days ahead; every app open sets them again. */
+const AHEAD_DAYS = 7;
+const MAX_CLASS_REMINDERS = 40;
+
+/** The next two weeks' classes, cancelled ones left out; null when they couldn't be read. */
+export async function loadClasses(): Promise<DayClass[] | null> {
+  const from = ymd(new Date());
+  const { items, error } = await fetchCalendar(from, addDays(from, 13));
+  if (error || !items) return null;
+  return items
+    .filter((i) => i.kind === 'class' && i.status !== 'cancelled' && !!i.startsAt && !!i.endsAt)
+    .map((i) => ({ on: i.onDate, startsAt: i.startsAt!, endsAt: i.endsAt!, name: i.title.trim() || 'Class' }));
+}
+
+/** ISO weekday (1 = Monday) of a "YYYY-MM-DD". */
+export function isoDay(on: string): number {
+  const d = fromYmd(on).getDay();
+  return d === 0 ? 7 : d;
+}
+
+/** "HH:MM" or "HH:MM:SS" → minutes after midnight. */
+export function clockMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function dateAt(on: string, time: string, plusMin = 0): Date {
+  const d = fromYmd(on);
+  d.setHours(0, clockMinutes(time) + plusMin, 0, 0);
+  return d;
+}
+
+export type ClassRun = { on: string; endsAt: string; names: string[] };
+
+/** Each day's classes in order, back-to-back ones joined: one reminder per run, after its last class. */
+export function classRuns(classes: DayClass[]): ClassRun[] {
+  const sorted = [...classes].sort((a, b) => (a.on === b.on ? clockMinutes(a.startsAt) - clockMinutes(b.startsAt) : a.on < b.on ? -1 : 1));
+  const runs: ClassRun[] = [];
+  for (const c of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && last.on === c.on && clockMinutes(c.startsAt) - clockMinutes(last.endsAt) <= BACK_TO_BACK_MIN) {
+      if (clockMinutes(c.endsAt) > clockMinutes(last.endsAt)) last.endsAt = c.endsAt;
+      if (!last.names.includes(c.name)) last.names.push(c.name);
+    } else {
+      runs.push({ on: c.on, endsAt: c.endsAt, names: [c.name] });
+    }
+  }
+  return runs;
+}
+
+/** "Anatomy just ended" · "Anatomy and Physiology just ended" · "Anatomy, Physiology and Biochemistry just ended" · "Anatomy and 3 more classes just ended" */
+export function classRunBody(names: string[]): string {
+  const n = names.length;
+  if (n <= 1) return `${names[0] ?? 'Class'} just ended`;
+  if (n === 2) return `${names[0]} and ${names[1]} just ended`;
+  if (n === 3) return `${names[0]}, ${names[1]} and ${names[2]} just ended`;
+  return `${names[0]} and ${n - 1} more classes just ended`;
 }
 
 export type NotifyPermission = 'granted' | 'denied' | 'blocked';

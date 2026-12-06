@@ -15,9 +15,9 @@ import { colors, look } from '../../theme';
  */
 
 const MANROPE = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
 };
 // askbuild tones BUTTER / LAV and homebuild3 values (no tokens).
 const BUTTER: [string, string] = ['#FFF6DA', look.butter];
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   flame: {
     alignSelf: 'center',
   },
-  // Numbers in Manrope 600, not the heavy display face (owner, 6 Dec: "too bold and big").
+  // Numbers in Inclusive Sans 600, not the heavy display face (owner, 6 Dec: "too bold and big").
   bigN: {
     fontFamily: MANROPE.semiBold,
     fontSize: 22,

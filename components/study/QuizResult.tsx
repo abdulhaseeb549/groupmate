@@ -23,7 +23,9 @@ import { BottomBar, card, CircleButton, Flame, font, Glyph, PrimaryButton, SoftB
  *
  * Below: the sheet's own content (a chapter's test: TestReview), then the
  * friends on this quiz from the real leaderboard. "Again" opens a new quiz,
- * "Done" goes back.
+ * "Done" goes back. Under 80%, where it is offered, "Fix the 4 I missed" leads
+ * (only those questions again) and Done sits beside it. "Up from 7" joins the
+ * chips when this go beat the last one on the chapter.
  */
 
 type Props = {
@@ -42,9 +44,24 @@ type Props = {
   /** Left out for the daily review: there is no "make another" for it. */
   onAgain?: () => void;
   onDone: () => void;
+  /**
+   * Fix the 4 I missed: those questions again. Under 80% it is the main
+   * button and Done moves to the left (board: Good effort, Tough one).
+   */
+  onFix?: () => void;
+  /** The last go on the same chapter: an "Up from 7" chip when this one beat it. */
+  previous?: { score: number; total: number } | null;
   /** The sheet's own content where there is no friends board (a chapter's test: TestReview). */
   children?: ReactNode;
 };
+
+/** "Up from 7" (same length), "Up from 60%" (another length); null unless this one is better. */
+function upFrom(score: number, total: number, previous: { score: number; total: number } | null | undefined): string | null {
+  if (!previous || previous.total <= 0 || total <= 0) return null;
+  if (previous.total === total) return score > previous.score ? `Up from ${previous.score}` : null;
+  const was = previous.score / previous.total;
+  return score / total > was ? `Up from ${Math.round(was * 100)}%` : null;
+}
 
 const SHOWN = 3;
 
@@ -169,11 +186,16 @@ export function QuizResult({
   onBoard,
   onAgain,
   onDone,
+  onFix,
+  previous,
   children,
 }: Props) {
   const reduce = useReduceMotion();
   const mood = moodOf(score, total);
   const m = MOODS[mood];
+  const missed = Math.max(0, total - score);
+  // Under 80% the next step is the ones you missed; Done steps aside.
+  const fixFirst = !!onFix && missed > 0 && mood !== 'great';
 
   // One clock for the whole hero, in seconds; it starts when the cap's picture first draws.
   const clock = useRef(new Animated.Value(0)).current;
@@ -244,13 +266,14 @@ export function QuizResult({
           reduce={reduce}
           onPicture={start}
           onDone={onDone}
+          up={upFrom(score, total, previous)}
         />
 
         <View style={styles.body}>
           <Animated.View style={reduce ? null : sheetIn}>
             {children}
             {quizId ? (
-              <View>
+              <View style={children ? styles.friendsGap : null}>
                 <View style={styles.lab}>
                   <Text style={styles.labText}>Friends on this quiz</Text>
                   {rows && rows.length > 0 ? <Text style={styles.labText}>{rows.length} played</Text> : null}
@@ -296,8 +319,17 @@ export function QuizResult({
       </ScrollView>
 
       <BottomBar bottomInset={bottomInset}>
-        {onAgain ? <SoftButton label="Again" onPress={onAgain} /> : null}
-        <PrimaryButton label="Done" onPress={onDone} style={styles.flex} />
+        {fixFirst && onFix ? (
+          <>
+            <SoftButton label="Done" onPress={onDone} />
+            <PrimaryButton label={`Fix the ${missed} I missed`} onPress={onFix} style={styles.flex} />
+          </>
+        ) : (
+          <>
+            {onAgain ? <SoftButton label="Again" onPress={onAgain} /> : null}
+            <PrimaryButton label="Done" onPress={onDone} style={styles.flex} />
+          </>
+        )}
       </BottomBar>
     </View>
   );
@@ -318,6 +350,7 @@ function ResultHero({
   reduce,
   onPicture,
   onDone,
+  up,
 }: {
   mood: Mood;
   topInset: number;
@@ -332,6 +365,8 @@ function ResultHero({
   reduce: boolean;
   onPicture: () => void;
   onDone: () => void;
+  /** "Up from 7": this go beat the last one on the chapter. */
+  up: string | null;
 }) {
   const { width } = useWindowDimensions();
   const m = MOODS[mood];
@@ -486,6 +521,12 @@ function ResultHero({
       </Animated.Text>
       <Animated.Text style={[styles.sub, { top: topInset + 343 }, rise(m.words + 0.1)]}>{sub}</Animated.Text>
       <Animated.View style={[styles.chips, { top: topInset + 372 }, rise(m.words + 0.2)]}>
+        {up ? (
+          <View style={styles.chip} accessible accessibilityLabel={`${up} last time`}>
+            <Glyph name="arrowUp" size={14} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.chipText}>{up}</Text>
+          </View>
+        ) : null}
         {bestStreak > 1 ? (
           <View style={styles.chip}>
             <Flame size={14} />
@@ -661,6 +702,9 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingHorizontal: 20,
     minHeight: 120,
+  },
+  friendsGap: {
+    marginTop: 24,
   },
   lab: {
     marginBottom: 10,

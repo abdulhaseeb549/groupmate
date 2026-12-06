@@ -23,9 +23,9 @@ const DOT: Record<DayTone, string> = {
 };
 
 const MANROPE = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
 };
 const CABINET_XB = 'CabinetGrotesk-Bold';
 

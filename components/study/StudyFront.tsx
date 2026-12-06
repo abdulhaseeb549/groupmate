@@ -728,7 +728,7 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: '#3C3A47',
   },
-  // Numbers in Manrope 600, not the heavy display face (owner, 6 Dec: "too bold and big").
+  // Numbers in Inclusive Sans 600, not the heavy display face (owner, 6 Dec: "too bold and big").
   tileValue: {
     fontFamily: font.semiBold,
     fontSize: 22,

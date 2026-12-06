@@ -60,6 +60,7 @@ import { PdfState, QuizSetup, stripPdf } from '../components/study/QuizSetup';
 import { MakingView, ReadProgress } from '../components/study/MakingView';
 import { QuizPlayer } from '../components/study/QuizPlayer';
 import { QuizResult } from '../components/study/QuizResult';
+import { TestReview } from '../components/books/TestReview';
 import { buildChapters, Chapter, ChapterFilter, ChapterPart, chapterKey as keyOf, partKey } from '../components/study/chapters';
 
 /** Pasted notes need at least this much text to make questions from. */
@@ -146,6 +147,10 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
+  // Each pick of the attempt on screen (null: not answered), for the result's "What you missed".
+  const [answers, setAnswers] = useState<(number | null)[]>([]);
+  // "Fix the 4 I missed": the round on screen is only the missed ones. Nothing is saved.
+  const [fixRound, setFixRound] = useState(false);
   // The quiz starts on its first part while the rest are still writing.
   const [moreComing, setMoreComing] = useState(false);
   const [expectedTotal, setExpectedTotal] = useState(0);
@@ -669,6 +674,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   /** `plannedTotal`: how many questions the quiz will have once every part lands. */
   function startQuiz(quiz: ExtractedQuiz, quizId: string | null, plannedTotal = quiz.questions.length) {
     setReviewing(false);
+    setFixRound(false);
+    setAnswers([]);
     setActiveQuiz(quiz);
     setActiveQuizId(quizId);
     quizIdRef.current = quizId;
@@ -687,6 +694,11 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function answer(choiceIndex: number) {
     if (selected !== null || !activeQuiz) return;
     setSelected(choiceIndex);
+    setAnswers((a) => {
+      const next = a.slice();
+      next[index] = choiceIndex;
+      return next;
+    });
     const question = activeQuiz.questions[index];
     // A review sitting: the server reschedules this question (right: later, wrong: tomorrow).
     if (reviewing && question.id) void recordReview(question.id, choiceIndex === question.correctIndex);
@@ -711,8 +723,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     const durationMs = Date.now() - quizStartedAt.current;
     setResultDurationMs(durationMs);
     const id = quizIdRef.current;
-    if (reviewing) {
-      // Not a quiz of its own: nothing to save beyond record_review.
+    if (reviewing || fixRound) {
+      // Not a quiz of its own: nothing to save (a review's answers went to record_review).
     } else if (id) {
       void recordBestScore(id, score);
       void recordAttempt(id, score, total, durationMs);
@@ -722,6 +734,32 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     }
     setTimedOut(outOfTime);
     setPhase('results');
+  }
+
+  /**
+   * "Fix the 4 I missed": those questions again, straight away. Nothing is
+   * saved, and a review's schedule stays as the first answers set it.
+   */
+  function fixMissed() {
+    if (!activeQuiz) return;
+    const missed = activeQuiz.questions.filter((q, i) => answers[i] !== q.correctIndex);
+    if (missed.length === 0) return;
+    setReviewing(false);
+    setFixRound(true);
+    setActiveQuiz({ title: activeQuiz.title, questions: missed });
+    setMoreComing(false);
+    setExpectedTotal(missed.length);
+    quizStartedAt.current = Date.now();
+    setTimeLeftMs(missed.length * SECONDS_PER_QUESTION * 1000);
+    setTimedOut(false);
+    setResultTotal(0);
+    setAnswers([]);
+    setIndex(0);
+    setSelected(null);
+    setScore(0);
+    setStreak(0);
+    setBestStreak(0);
+    setPhase('quiz');
   }
 
   function next() {
@@ -768,6 +806,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function leave() {
     backOut();
     setReviewing(false);
+    setFixRound(false);
     void refreshList();
     void refreshWritten();
     void refreshReview();
@@ -909,15 +948,15 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
           <QuizResult
             topInset={top}
             bottomInset={bottom}
-            title={activeQuiz.title}
+            title={fixRound ? `${activeQuiz.title} · Missed ones` : activeQuiz.title}
             total={resultTotal || activeQuiz.questions.length}
             score={score}
             bestStreak={bestStreak}
             timedOut={timedOut}
             durationMs={resultDurationMs}
-            quizId={activeQuizId}
+            quizId={fixRound ? null : activeQuizId}
             onBoard={
-              activeQuizId
+              activeQuizId && !fixRound
                 ? () =>
                     setBoard({
                       id: activeQuizId,
@@ -926,9 +965,25 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
                     })
                 : undefined
             }
-            onAgain={reviewing ? undefined : openSetup}
+            onAgain={reviewing || fixRound ? undefined : openSetup}
             onDone={leave}
-          />
+            // Not while parts are still being written: the round would miss them.
+            onFix={!moreComing && activeQuiz.questions.some((q, i) => answers[i] !== q.correctIndex) ? fixMissed : undefined}
+          >
+            <TestReview
+              items={activeQuiz.questions.map((q, i) => ({
+                prompt: q.prompt,
+                choices: q.choices,
+                correctIndex: q.correctIndex,
+                picked: answers[i] ?? null,
+                explanation: q.explanation ?? '',
+                source: q.sourceLabel ?? null,
+                slips: q.detail?.slips ?? null,
+              }))}
+              revision={null}
+              revisedDay={null}
+            />
+          </QuizResult>
         ) : null}
       </GlassTarget>
 

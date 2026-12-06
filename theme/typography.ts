@@ -1,10 +1,13 @@
 import { TextStyle } from 'react-native';
 
 // Custom fonts can't be synthesized into other weights, so each role points at its weight file directly.
+// Inclusive Sans for all text (owner's pick, 7 Dec 2026, after the same screens
+// in seven fonts): open letterforms built for readability. It was Manrope.
+// Licence: SIL Open Font License (Google Fonts, via @expo-google-fonts).
 const family = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
 } as const;
 
 // Cabinet Grotesk, and only at the top of the hierarchy — the two roles
@@ -12,8 +15,8 @@ const family = {
 // what made this read as flat: everything spoke in the same voice at
 // different sizes. A display face is the cheapest way to give the top of
 // a screen its own voice, and it has to stay off the small sizes, where
-// its tighter apertures and higher contrast cost legibility and Manrope
-// is already the better tool.
+// its tighter apertures and higher contrast cost legibility and the text
+// face is the better tool.
 //
 // Licensed free for commercial use in apps (Fontshare / Indian Type
 // Foundry EULA, bundled at assets/fonts). Bundled rather than fetched —
@@ -59,13 +62,13 @@ export const type = {
 } satisfies Record<string, Role>;
 
 export {
-  Manrope_400Regular,
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-} from '@expo-google-fonts/manrope';
+  InclusiveSans_400Regular,
+  InclusiveSans_500Medium,
+  InclusiveSans_600SemiBold,
+  InclusiveSans_700Bold,
+} from '@expo-google-fonts/inclusive-sans';
 
-/** Local display faces, loaded alongside Manrope in App.tsx. Keys must match the fontFamily strings above. */
+/** Local display faces, loaded alongside Inclusive Sans in App.tsx. Keys must match the fontFamily strings above. */
 export const displayFonts = {
   'CabinetGrotesk-Bold': require('../assets/fonts/CabinetGrotesk-Bold.ttf'),
   'CabinetGrotesk-Extrabold': require('../assets/fonts/CabinetGrotesk-Extrabold.ttf'),

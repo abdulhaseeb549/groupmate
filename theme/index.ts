@@ -1,10 +1,10 @@
 export { colors, look, gradients, purpleHalo } from './colors';
 export {
   type,
-  Manrope_400Regular,
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
+  InclusiveSans_400Regular,
+  InclusiveSans_500Medium,
+  InclusiveSans_600SemiBold,
+  InclusiveSans_700Bold,
   displayFonts,
 } from './typography';
 export { spacing, radius, layout } from './layout';

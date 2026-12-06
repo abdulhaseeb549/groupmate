@@ -13,9 +13,9 @@ import { colors, gradients, look } from '../../theme';
  */
 
 export const font = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
   display: 'CabinetGrotesk-Bold',
 } as const;
 

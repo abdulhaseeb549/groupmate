@@ -1,14 +1,19 @@
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Rise } from '../home/homeMotion';
-import { font, Glyph } from '../study/ui';
+import { PressScale, Rise } from '../home/homeMotion';
+import { ErrorNote, font, Glyph } from '../study/ui';
+import { explainMiss, MissExplained } from '../../state/explainMiss';
 import { ChapterRevision, RevisionDay } from '../../state/revision';
 import { colors, look } from '../../theme';
 import { RevisionRoad } from './RevisionRoad';
 
 /**
- * The result of a chapter's test (QuizResult's body): the revision road with
- * today's stop ticked, a dot per answer, and each question missed with your
- * pick, the right answer, why, and the book page.
+ * The result of a chapter's test, and of any Study quiz or Daily review
+ * (QuizResult's body): the revision road with today's stop ticked (a
+ * chapter's test only), a dot per answer, and each question missed with your
+ * pick, the right answer, why, and the book page. Under each one: Open page
+ * (the student's book at that page) and Explain (why, in steps, and a
+ * memory trick; one of the day's asks).
  */
 
 export type ReviewItem = {
@@ -18,17 +23,31 @@ export type ReviewItem = {
   picked: number | null;
   explanation: string;
   source: string | null;
+  /** Why each wrong option is tempting (the question's detail.slips; "" for the right one). */
+  slips?: string[] | null;
+  /** The student's own book and page the answer is on; absent for a notebook page. */
+  bookId?: string | null;
+  page?: number | null;
 };
 
 export function TestReview({
   items,
   revision,
   revisedDay,
+  onOpenPage,
+  canOpen,
+  explain = true,
 }: {
   items: ReviewItem[];
   /** Shown when this test was the revision due. */
   revision: ChapterRevision | null;
   revisedDay: RevisionDay | null;
+  /** Open page under a missed question. Absent: no Open page. */
+  onOpenPage?: (bookId: string, page: number) => void;
+  /** Whether that book can open here (it is still on their shelf). */
+  canOpen?: (bookId: string) => boolean;
+  /** Explain under a missed question. */
+  explain?: boolean;
 }) {
   const right = items.filter((r) => r.picked === r.correctIndex).length;
   const missed = items.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => r.picked !== r.correctIndex);
@@ -92,48 +111,169 @@ export function TestReview({
             </Text>
           </View>
           <View style={t.list}>
-            {missed.map((m) => {
-              const pick = m.picked !== null ? m.choices[m.picked] : undefined;
-              return (
-                <View key={m.n} style={[t.card, t.miss]}>
-                  <View style={t.qTag}>
-                    <Text style={t.qTagText}>Question {m.n}</Text>
-                  </View>
-                  <Text style={t.prompt}>{m.prompt.trim()}</Text>
-                  <View style={t.answers}>
-                    {pick !== undefined ? (
-                      <View style={[t.ans, { backgroundColor: colors.redSoft }]} accessible accessibilityLabel={`Your answer: ${pick}`}>
-                        <View style={t.ansIcon}>
-                          <Glyph name="close" size={13} color={colors.redText} strokeWidth={2.8} />
-                        </View>
-                        <Text style={[t.ansText, { color: colors.redText }]}>{pick}</Text>
-                      </View>
-                    ) : null}
-                    <View
-                      style={[t.ans, { backgroundColor: look.mintPale }]}
-                      accessible
-                      accessibilityLabel={`Right answer: ${m.choices[m.correctIndex] ?? ''}`}
-                    >
-                      <View style={t.ansIcon}>
-                        <Glyph name="check" size={13} color={colors.mintText} strokeWidth={2.8} />
-                      </View>
-                      <Text style={[t.ansText, { color: colors.mintText }]}>{m.choices[m.correctIndex]}</Text>
-                    </View>
-                  </View>
-                  {m.explanation.trim() ? <Text style={t.why}>{m.explanation.trim()}</Text> : null}
-                  {m.source ? (
-                    <View style={t.src}>
-                      <Glyph name="book" size={14} color={SRC_INK} strokeWidth={2} />
-                      <Text style={t.srcText} numberOfLines={1}>
-                        {m.source}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
+            {missed.map((m) => (
+              <MissCard key={m.n} m={m} onOpenPage={onOpenPage} canOpen={canOpen} explainable={explain} />
+            ))}
           </View>
         </Rise>
+      ) : null}
+    </View>
+  );
+}
+
+type Explaining =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'done'; explained: MissExplained }
+  | { status: 'error'; error: string };
+
+function MissCard({
+  m,
+  onOpenPage,
+  canOpen,
+  explainable,
+}: {
+  m: ReviewItem & { n: number };
+  onOpenPage?: (bookId: string, page: number) => void;
+  canOpen?: (bookId: string) => boolean;
+  explainable: boolean;
+}) {
+  const [ex, setEx] = useState<Explaining>({ status: 'idle' });
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    []
+  );
+
+  const pick = m.picked !== null ? m.choices[m.picked] : undefined;
+  const answer = m.choices[m.correctIndex] ?? '';
+  const slip = m.picked !== null ? (m.slips?.[m.picked] ?? '').trim() : '';
+  const bookId = m.bookId ?? null;
+  const page = m.page ?? null;
+  const openable = !!(onOpenPage && bookId && page && (!canOpen || canOpen(bookId)));
+  const explainButton = explainable && ex.status === 'idle';
+  const both = openable && explainButton;
+
+  async function run() {
+    if (ex.status === 'loading') return;
+    setEx({ status: 'loading' });
+    const out = await explainMiss({ prompt: m.prompt, right: answer, picked: pick ?? null, bookId, page });
+    if (!alive.current) return;
+    setEx(out.explained ? { status: 'done', explained: out.explained } : { status: 'error', error: out.error ?? 'No answer came back. Try again.' });
+  }
+
+  return (
+    <View style={[t.card, t.miss]}>
+      <View style={t.qTag}>
+        <Text style={t.qTagText}>Question {m.n}</Text>
+      </View>
+      <Text style={t.prompt}>{m.prompt.trim()}</Text>
+      <View style={t.answers}>
+        {pick !== undefined ? (
+          <View style={[t.ans, { backgroundColor: colors.redSoft }]} accessible accessibilityLabel={`Your answer: ${pick}`}>
+            <View style={t.ansIcon}>
+              <Glyph name="close" size={13} color={colors.redText} strokeWidth={2.8} />
+            </View>
+            <Text style={[t.ansText, { color: colors.redText }]}>{pick}</Text>
+          </View>
+        ) : null}
+        <View style={[t.ans, { backgroundColor: look.mintPale }]} accessible accessibilityLabel={`Right answer: ${answer}`}>
+          <View style={t.ansIcon}>
+            <Glyph name="check" size={13} color={colors.mintText} strokeWidth={2.8} />
+          </View>
+          <Text style={[t.ansText, { color: colors.mintText }]}>{answer}</Text>
+        </View>
+      </View>
+      {m.explanation.trim() ? <Text style={t.why}>{m.explanation.trim()}</Text> : null}
+      {m.source ? (
+        <View style={t.src}>
+          <Glyph name="book" size={14} color={SRC_INK} strokeWidth={2} />
+          <Text style={t.srcText} numberOfLines={1}>
+            {m.source}
+          </Text>
+        </View>
+      ) : null}
+
+      {openable || explainButton ? (
+        <View style={t.acts}>
+          {openable ? (
+            <PressScale
+              onPress={() => onOpenPage!(bookId!, page!)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open page ${page}`}
+              containerStyle={both ? t.actHalf : t.actOne}
+              style={t.act}
+            >
+              <Glyph name="book" size={16} color={colors.purple} strokeWidth={2.1} />
+              <Text style={t.actText}>Open page</Text>
+            </PressScale>
+          ) : null}
+          {explainButton ? (
+            <PressScale
+              onPress={() => void run()}
+              accessibilityRole="button"
+              accessibilityLabel={`Explain question ${m.n}`}
+              containerStyle={both ? t.actHalf : t.actOne}
+              style={t.act}
+            >
+              <Glyph name="sparkles" size={16} color={colors.purple} strokeWidth={1.9} />
+              <Text style={t.actText}>Explain</Text>
+            </PressScale>
+          ) : null}
+        </View>
+      ) : null}
+
+      {ex.status !== 'idle' ? (
+        <View style={t.exp} accessibilityLiveRegion="polite">
+          <View style={t.expHead}>
+            <Glyph name="sparkles" size={15} color={look.navy} strokeWidth={1.9} />
+            <Text style={t.expTitle}>{bookId && page ? `From p. ${page}` : 'Explained'}</Text>
+          </View>
+          {slip ? (
+            <View style={t.slip}>
+              <Text style={t.slipLabel}>Why your answer was tempting</Text>
+              <Text style={t.slipText}>{slip}</Text>
+            </View>
+          ) : null}
+          {ex.status === 'loading' ? (
+            <View style={t.points} accessibilityLabel="Writing the explanation">
+              {[0.92, 0.78, 0.86].map((w, i) => (
+                <View key={i} style={[t.pt, i > 0 && t.ptGap]}>
+                  <View style={[t.num, t.numIdle]} />
+                  <View style={[t.bone, { width: `${w * 100}%` }]} />
+                </View>
+              ))}
+            </View>
+          ) : ex.status === 'done' ? (
+            <Rise delay={0}>
+              <View style={t.points}>
+                {ex.explained.points.map((p, i) => (
+                  <View key={i} style={[t.pt, i > 0 && t.ptGap]}>
+                    <View style={t.num}>
+                      <Text style={t.numText}>{i + 1}</Text>
+                    </View>
+                    <Text style={t.ptText}>{p}</Text>
+                  </View>
+                ))}
+              </View>
+              {ex.explained.trick ? (
+                <View style={t.trick}>
+                  <Text style={t.trickLabel}>Remember it</Text>
+                  <Text style={t.trickText}>{ex.explained.trick}</Text>
+                </View>
+              ) : null}
+            </Rise>
+          ) : (
+            <View style={t.failed}>
+              <ErrorNote text={ex.error} />
+              <PressScale onPress={() => void run()} accessibilityRole="button" containerStyle={t.retryBox} style={t.retry}>
+                <Text style={t.retryText}>Try again</Text>
+              </PressScale>
+            </View>
+          )}
+        </View>
       ) : null}
     </View>
   );
@@ -198,4 +338,49 @@ const t = StyleSheet.create({
     maxWidth: '100%',
   },
   srcText: { flexShrink: 1, fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: SRC_INK },
+  // Open page · Explain: the pale purple partner buttons.
+  acts: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  actHalf: { flex: 1 },
+  actOne: { alignSelf: 'flex-start' },
+  act: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    backgroundColor: colors.purpleSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  actText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.purple },
+  // The explanation, under a hairline in the same card.
+  exp: { marginTop: 2, paddingTop: 14, borderTopWidth: 1, borderTopColor: look.hairline },
+  expHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  expTitle: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: look.navy },
+  slip: { marginTop: 12 },
+  slipLabel: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, color: colors.redText },
+  slipText: { marginTop: 3, fontFamily: font.regular, fontSize: 13.5, lineHeight: 20, color: SRC_INK },
+  points: { marginTop: 14 },
+  pt: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  ptGap: { marginTop: 10 },
+  num: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: look.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -1,
+  },
+  numIdle: { backgroundColor: look.field },
+  numText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: look.lavenderInk },
+  ptText: { flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: colors.ink },
+  bone: { height: 12, borderRadius: 6, marginTop: 4, backgroundColor: look.field, flexShrink: 1 },
+  trick: { marginTop: 14, paddingVertical: 11, paddingHorizontal: 13, borderRadius: 14, backgroundColor: look.butter },
+  trickLabel: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: look.butterInk },
+  trickText: { marginTop: 3, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
+  failed: { marginTop: 12, gap: 6 },
+  retryBox: { alignSelf: 'flex-start' },
+  retry: { height: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  retryText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.purple },
 });

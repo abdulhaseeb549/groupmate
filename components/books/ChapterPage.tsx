@@ -52,16 +52,26 @@ type Props = {
   onRead: () => void;
   /** The due stop was done (Test yourself finished). */
   onRevised: (day: RevisionDay) => Promise<void>;
+  /** Open page under a missed question: the reader over this page, at that page. */
+  onOpenPage?: (bookId: string, page: number) => void;
+  canOpenBook?: (bookId: string) => boolean;
+  /** The reader is open over this page: its back button wins. */
+  covered?: boolean;
 };
 
 type Stage = 'page' | 'notes' | 'quiz' | 'result' | 'written';
-/** test = Revise's Test yourself; mcq = the chapter's own set; set = one the student made (size, level); practice = after Written. */
-type RunKind = 'test' | 'mcq' | 'set' | 'practice';
+/**
+ * test = Revise's Test yourself; mcq = the chapter's own set; set = one the student made (size, level);
+ * practice = after Written; fix = only the ones just missed (Fix the 4 I missed), nothing saved.
+ */
+type RunKind = 'test' | 'mcq' | 'set' | 'practice' | 'fix';
 
 type SetChoice = { size: number; difficulty: Difficulty };
 
 type Run = {
   kind: RunKind;
+  /** The kind a fix run is fixing (where Done returns to); else its own kind. */
+  origin: RunKind;
   difficulty: Difficulty;
   quiz: PackQuiz;
   index: number;
@@ -74,6 +84,8 @@ type Run = {
 
 type Result = {
   kind: RunKind;
+  origin: RunKind;
+  difficulty: Difficulty;
   title: string;
   score: number;
   total: number;
@@ -84,14 +96,18 @@ type Result = {
   review: ReviewItem[];
   /** The revision stop this test ticked off, if it was due. */
   revisedDay: RevisionDay | null;
+  /** The last set on this chapter before this one ("Up from 7"). */
+  previous: { score: number; total: number } | null;
+  /** Only the questions missed, for Fix the 4 I missed; null when none were. */
+  fix: PackQuiz | null;
 };
 
 const TEST_COUNT = 5;
 const HEAD_GRADIENT = ['#6C80F6', '#7479EE', '#7A70E9'] as const;
 
-function newRun(kind: RunKind, quiz: PackQuiz, difficulty: Difficulty = 'medium'): Run {
+function newRun(kind: RunKind, quiz: PackQuiz, difficulty: Difficulty = 'medium', origin: RunKind = kind): Run {
   const now = Date.now();
-  return { kind, difficulty, quiz, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: now, startedAt: now };
+  return { kind, origin, difficulty, quiz, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: now, startedAt: now };
 }
 
 export function ChapterPage({
@@ -106,6 +122,9 @@ export function ChapterPage({
   onPlay,
   onRead,
   onRevised,
+  onOpenPage,
+  canOpenBook,
+  covered = false,
 }: Props) {
   const [tab, setTab] = useState<ChapterTab>(startTab ?? (revision?.due ? 'revise' : 'notes'));
   const [stage, setStage] = useState<Stage>('page');
@@ -288,10 +307,24 @@ export function ChapterPage({
       best = Math.max(best, streak);
     }
     const score = right.filter(Boolean).length;
+    // "Up from 7": the last set played on this chapter (either kind), read before this one is saved.
+    const previous =
+      done.kind === 'mcq' || done.kind === 'set'
+        ? lastSet
+          ? { score: lastSet.score, total: lastSet.total }
+          : done.kind === 'mcq' && pack?.mcqTotal
+            ? { score: pack.mcqScore ?? 0, total: pack.mcqTotal }
+            : null
+        : null;
+    const missed = qs.filter((_, i) => !right[i]);
     setResult({
       kind: done.kind,
+      origin: done.origin,
+      difficulty: done.difficulty,
       title:
-        done.kind === 'set'
+        done.kind === 'fix'
+          ? `${chapter.title} · Missed ones`
+          : done.kind === 'set'
           ? `${chapter.title} · ${difficultyWord(done.difficulty)}`
           : done.kind === 'mcq'
           ? `${chapter.title} · MCQs`
@@ -308,8 +341,13 @@ export function ChapterPage({
         picked: done.answers[i],
         explanation: q.explanation ?? '',
         source: q.sourceLabel ?? null,
+        slips: q.detail?.slips ?? null,
+        bookId: q.sourceBookId ?? null,
+        page: q.sourcePage ?? null,
       })),
       revisedDay: done.kind === 'test' ? revision?.due?.day ?? null : null,
+      previous,
+      fix: missed.length > 0 ? { ...done.quiz, questions: missed } : null,
     });
     setRun(null);
     setStage('result');
@@ -328,10 +366,19 @@ export function ChapterPage({
   }
 
   function resultDone() {
-    const kind = result?.kind;
+    const kind = result?.origin;
     setResult(null);
     setStage('page');
     setTab(kind === 'test' ? 'revise' : kind === 'practice' ? 'written' : 'mcq');
+  }
+
+  /** Fix the 4 I missed: those questions again, straight away. Nothing is saved; Done goes where the first set's would. */
+  function fixMissed() {
+    if (!result?.fix) return;
+    clock.start(quizTimeMs(result.fix.questions.length, result.difficulty));
+    setRun(newRun('fix', result.fix, result.difficulty, result.origin));
+    setResult(null);
+    setStage('quiz');
   }
 
   function writtenFinished(results: (MarkedAnswer | null)[]) {
@@ -364,7 +411,7 @@ export function ChapterPage({
   function back() {
     if (menu) return setMenu(false);
     if (stage === 'quiz') {
-      const kind = run?.kind;
+      const kind = run?.origin;
       setRun(null);
       setStage('page');
       if (kind === 'practice') setTab('written');
@@ -375,7 +422,7 @@ export function ChapterPage({
     onBack();
   }
 
-  useHardwareBackHandler(back, true);
+  useHardwareBackHandler(back, !covered);
 
   /* ---------------------------- drawing ---------------------------- */
 
@@ -417,8 +464,16 @@ export function ChapterPage({
         durationMs={result.durationMs}
         quizId={null}
         onDone={resultDone}
+        previous={result.previous}
+        onFix={result.fix ? fixMissed : undefined}
       >
-        <TestReview items={result.review} revision={result.kind === 'test' ? revision : null} revisedDay={result.revisedDay} />
+        <TestReview
+          items={result.review}
+          revision={result.kind === 'test' ? revision : null}
+          revisedDay={result.revisedDay}
+          onOpenPage={onOpenPage}
+          canOpen={canOpenBook}
+        />
       </QuizResult>
     );
   }

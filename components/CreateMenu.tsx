@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,

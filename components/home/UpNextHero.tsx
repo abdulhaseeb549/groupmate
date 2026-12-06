@@ -13,9 +13,9 @@ import { look } from '../../theme';
  */
 
 const MANROPE = {
-  regular: 'Manrope_400Regular',
-  medium: 'Manrope_500Medium',
-  semiBold: 'Manrope_600SemiBold',
+  regular: 'InclusiveSans_400Regular',
+  medium: 'InclusiveSans_500Medium',
+  semiBold: 'InclusiveSans_600SemiBold',
 };
 const SUB_INK = 'rgba(30,34,87,0.72)';
 const PILL_BG = 'rgba(255,255,255,0.62)';

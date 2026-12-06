@@ -5,13 +5,15 @@ import * as Notifications from 'expo-notifications';
 import { useAuth } from '../../state/AuthProvider';
 import { useNavigation } from '../../state/NavigationProvider';
 import { LEARN_REMINDER_KIND, reapplyLearnReminder } from '../../state/learnReminder';
+import { markSnapPrompted } from '../../state/snapPrompt';
 
 /**
- * The daily "What did you learn today?" reminder's phone work (board LSnap):
- * puts this account's reminder back on app open and on coming back (it is
- * idempotent), and turns a tap on it into the snap screen (BLearned),
- * including the tap that started the app. Draws nothing; nothing on web.
- * Mounted next to StudyAlarmHost in App.tsx.
+ * The notes reminder's phone work (board LSnap): puts this account's
+ * reminders back on app open and on coming back, with this week's classes
+ * (it is idempotent), and turns a tap on one into the snap screen
+ * (BLearned), including the tap that started the app. That tap also counts
+ * as today's "Snap today's notes" (SnapPromptHost). Draws nothing; nothing
+ * on web. Mounted next to StudyAlarmHost in App.tsx.
  */
 
 const LAST_TAP_KEY = 'groupmate:learnReminderTap';
@@ -26,6 +28,8 @@ export function LearnReminderHost() {
   const userId = session?.user.id ?? null;
   const openRef = useRef(openPack);
   openRef.current = openPack;
+  const userRef = useRef(userId);
+  userRef.current = userId;
   const lastRun = useRef(0);
 
   // This account's reminder, now and whenever the app comes back.
@@ -55,6 +59,7 @@ export function LearnReminderHost() {
       if (!alive || last === key) return;
       void AsyncStorage.setItem(LAST_TAP_KEY, key).catch(() => {});
       void Notifications.dismissNotificationAsync(req.identifier).catch(() => {});
+      if (userRef.current) void markSnapPrompted(userRef.current);
       openRef.current({ name: 'learned' });
     }
 

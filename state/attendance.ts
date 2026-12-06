@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { requestNotesReschedule } from './learnReminder';
 
 /**
  * Attendance (board ASubjects): per-subject percent with "Can miss" from
@@ -68,6 +69,8 @@ export async function markClass(c: ClassMark, status: AttendanceStatus | null): 
     let q = supabase.from('attendance_records').delete().eq('subject_id', c.subjectId).eq('class_on', c.classOn);
     q = c.startsAt ? q.eq('starts_at', c.startsAt) : q.is('starts_at', null);
     const { error } = await q;
+    // An undone "cancelled" brings the class's reminder back.
+    if (!error) requestNotesReschedule();
     return { error: error ? 'Could not undo that. Try again.' : null };
   }
   const { error } = await supabase.from('attendance_records').upsert(
@@ -81,6 +84,8 @@ export async function markClass(c: ClassMark, status: AttendanceStatus | null): 
     },
     { onConflict: 'subject_id,class_on,starts_at' }
   );
+  // A cancelled class gets no "Snap your notes".
+  if (!error && status === 'cancelled') requestNotesReschedule();
   return { error: error ? 'Could not save that. Try again.' : null };
 }
 

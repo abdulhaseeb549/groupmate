@@ -28,6 +28,9 @@ import { FocusTimerPreviewStart, installFocusTimerFixtures } from './focusTimerF
 import { installWeekStatsFixtures } from './weekStatsFixtures';
 import { installStudyFixtures } from './studyFixtures';
 import { ResultPreview, resultFromQuery } from './resultPreview';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SnapPromptHost } from '../components/setup/SnapPromptHost';
+import { snapPromptDevOverrides } from '../state/snapPrompt';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
 import { computeSchedule } from '../state/projectSchedule';
@@ -215,6 +218,23 @@ function FakeProject() {
   // ?noProject=1 on web: a study-only student (no group project).
   const search = (globalThis as { location?: { search?: string } }).location?.search;
   const noProject = !!search && new URLSearchParams(search).has('noProject');
+  // ?snapPrompt=1 on web: "Snap today's notes" as on opening the app, against the fake
+  // timetable and today's pack (today's "shown" mark is cleared first, so it shows every load).
+  // ?snapPrompt=17:30 plays it at that time today.
+  const [snapPrompt] = useState(() => {
+    const v = search ? new URLSearchParams(search).get('snapPrompt') : null;
+    if (v === null) return false;
+    void AsyncStorage.removeItem(`groupmate:snapPrompt:${PREVIEW_USER_ID}`);
+    const at = /^(\d{1,2}):(\d{2})$/.exec(v);
+    if (at) {
+      snapPromptDevOverrides.now = () => {
+        const d = new Date();
+        d.setHours(+at[1], +at[2], 0, 0);
+        return d;
+      };
+    }
+    return true;
+  });
 
   return (
     <FakeDeadlines>
@@ -233,6 +253,7 @@ function FakeProject() {
           <FocusPreviewStart />
           <FocusTimerPreviewStart />
           <FocusTimerLayer />
+          {snapPrompt ? <SnapPromptHost /> : null}
         </View>
         <AddDeadlineFlow />
       </ProjectContext.Provider>

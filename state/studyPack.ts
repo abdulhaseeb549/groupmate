@@ -139,6 +139,8 @@ function toQuestion(q: any): ExtractedQuestion {
     level: (q.level as QuestionLevel | null) ?? null,
     detail,
     sourceLabel: q.source?.label ?? detail?.sourceLabel ?? null,
+    sourceBookId: typeof q.source?.bookId === 'string' ? q.source.bookId : null,
+    sourcePage: Number.isInteger(q.source?.page) && q.source.page > 0 ? q.source.page : null,
     subjectId: q.subjectId ?? null,
     unitId: q.unitId ?? null,
     topicId: q.topicId ?? null,

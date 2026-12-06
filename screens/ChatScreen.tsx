@@ -2080,7 +2080,7 @@ const styles = StyleSheet.create({
   headerKicker: {
     marginTop: 14,
     maxWidth: '70%',
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 14,
     lineHeight: 18,
     color: 'rgba(255,255,255,0.85)',
@@ -2316,7 +2316,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayText: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 12,
     lineHeight: 16,
     color: DAY_INK,
@@ -2329,7 +2329,7 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   whoName: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 12,
     lineHeight: 16,
     color: colors.ink,
@@ -2457,7 +2457,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(108,76,232,0.22)',
   },
   reactionText: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -2498,20 +2498,20 @@ const styles = StyleSheet.create({
     backgroundColor: look.lavender,
   },
   dateWeekday: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 11,
     lineHeight: 13,
     letterSpacing: 0.4,
     color: look.navy,
   },
   dateDay: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 18,
     lineHeight: 21,
     color: look.navy,
   },
   dateMonth: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 11,
     lineHeight: 13,
     color: look.navy,
@@ -2522,7 +2522,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   taskTitle: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 16,
     lineHeight: 21,
     letterSpacing: -0.1,
@@ -2552,7 +2552,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.redSoft,
   },
   pillText: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -2613,7 +2613,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   fileName: {
-    fontFamily: 'Manrope_500Medium',
+    fontFamily: 'InclusiveSans_500Medium',
     fontSize: 15,
     lineHeight: 20,
   },

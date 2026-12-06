@@ -35,6 +35,11 @@ type Props = {
   bottomInset: number;
   onBack: () => void;
   onMakeQuestions: (request: BookQuestionsRequest) => void;
+  /**
+   * Opens at this page (Open page under a missed question). A look, not
+   * where they are reading: the saved spot stays as it was.
+   */
+  startAt?: number;
 };
 
 const TOP_BAR = 56;
@@ -44,7 +49,7 @@ const BOTTOM_BAR = 114;
 const THIN_PAGE = 400;
 const EASE = Easing.bezier(0.2, 0.8, 0.3, 1);
 
-export function ReaderView({ book, topInset, bottomInset, onBack, onMakeQuestions }: Props) {
+export function ReaderView({ book, topInset, bottomInset, onBack, onMakeQuestions, startAt }: Props) {
   const { width: screenW } = useWindowDimensions();
   const reduce = useReduceMotion();
   const [local, setLocal] = useState<LocalBook | null | undefined>(undefined);
@@ -79,7 +84,7 @@ export function ReaderView({ book, topInset, bottomInset, onBack, onMakeQuestion
     let alive = true;
     void Promise.all([bookFiles.open(book.id, book.source, book.pageCount), readingApi.get(book.id)]).then(([file, spot]) => {
       if (!alive) return;
-      const start = Math.max(1, spot?.page ?? 1);
+      const start = Math.max(1, startAt ?? spot?.page ?? 1);
       setStartPage(start);
       setPage(start);
       pageRef.current = start;
@@ -89,15 +94,18 @@ export function ReaderView({ book, topInset, bottomInset, onBack, onMakeQuestion
     return () => {
       alive = false;
     };
+    // Opened once per book; a new startAt comes with a new key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id, book.source, book.pageCount]);
 
-  // Saved a moment after the page settles, and once more on the way out.
+  // Saved a moment after the page settles, and once more on the way out (not for a look at one page).
+  const glance = startAt !== undefined;
   useEffect(() => {
-    if (!local) return;
+    if (!local || glance) return;
     const t = setTimeout(() => void readingApi.save(book.id, page, totalRef.current), 700);
     return () => clearTimeout(t);
-  }, [book.id, page, local]);
-  useEffect(() => () => void readingApi.save(book.id, pageRef.current, totalRef.current), [book.id]);
+  }, [book.id, page, local, glance]);
+  useEffect(() => () => void (glance ? undefined : readingApi.save(book.id, pageRef.current, totalRef.current)), [book.id, glance]);
 
   useEffect(() => {
     if (reduce) {

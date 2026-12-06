@@ -29,6 +29,9 @@ export type ExtractedQuestion = {
   detail?: QuestionDetail | null;
   /** "Maths · p. 212": where in the student's own book the answer is. */
   sourceLabel?: string | null;
+  /** That book and page (study-pack `source`), for Open page; null on a notebook page. */
+  sourceBookId?: string | null;
+  sourcePage?: number | null;
   subjectId?: string | null;
   unitId?: string | null;
   topicId?: string | null;
