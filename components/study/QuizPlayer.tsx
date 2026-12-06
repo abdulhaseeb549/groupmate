@@ -286,7 +286,6 @@ export function QuizPlayer({
         letter={KEYS[i] ?? String(i + 1)}
         label={choiceLabel(question, choice)}
         state={state}
-        mine={pack && state === 'wrong'}
         lipped={pack}
         disabled={answered}
         onPress={() => onAnswer(i)}
@@ -407,7 +406,6 @@ function OptionRow({
   letter,
   label,
   state,
-  mine,
   lipped = false,
   disabled,
   onPress,
@@ -415,8 +413,6 @@ function OptionRow({
   letter: string;
   label: string;
   state: OptionState;
-  /** BQuestion's "Yours" on the wrong pick. */
-  mine?: boolean;
   /** BQuestion v2: a lipped tile with a square letter key. */
   lipped?: boolean;
   disabled: boolean;
@@ -481,7 +477,6 @@ function OptionRow({
           )}
         </View>
         <Text style={[styles.optText, { color: tone.fg }]}>{label}</Text>
-        {mine ? <Text style={styles.yours}>Yours</Text> : null}
       </Pressable>
     </Animated.View>
   );
@@ -594,12 +589,6 @@ const styles = StyleSheet.create({
   choicesInline: {
     gap: 10,
     marginTop: 4,
-  },
-  yours: {
-    fontFamily: font.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.redText,
   },
   opt: {
     minHeight: 58,
