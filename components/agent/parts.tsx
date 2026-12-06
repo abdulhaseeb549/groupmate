@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
+import { SHEEN, Sheen } from '../home/Sheen';
 import { colors, look } from '../../theme';
 
 /**
@@ -76,6 +77,7 @@ export function Sparkle({ size = 18, color = look.sun }: { size?: number; color?
 export function AgentMark({ size = 30, radius = 11, icon = 16 }: { size?: number; radius?: number; icon?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: look.navy, alignItems: 'center', justifyContent: 'center' }}>
+      <Sheen fill={SHEEN.navy} radius={radius} />
       <Sparkle size={icon} />
     </View>
   );

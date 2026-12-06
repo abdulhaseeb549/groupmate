@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse, Path } from 'react-native-svg';
 import { PressScale } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
 import { CalItem, fetchCalendar } from '../../state/calendar';
 import { ymd } from '../../state/deadlines';
 import { look } from '../../theme';
@@ -98,6 +99,7 @@ export function NextClassBar({ item, now, onOpen }: { item: CalItem; now: Date; 
   const body = (
     <>
       <View style={styles.tile}>
+        <Sheen fill={SHEEN.pad} radius={18} />
         <Svg width={34} height={34} viewBox="0 0 24 24" fill="none">
           <Ellipse cx={12} cy={6} rx={7} ry={2.8} stroke={look.navy} strokeWidth={1.8} />
           <Path
@@ -126,14 +128,17 @@ export function NextClassBar({ item, now, onOpen }: { item: CalItem; now: Date; 
   if (!onOpen) {
     return (
       <View style={styles.bar} accessible accessibilityLabel={label}>
+        <Sheen fill={SHEEN.sun} radius={24} />
         {body}
       </View>
     );
   }
   return (
     <PressScale onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens your day" style={styles.bar}>
+      <Sheen fill={SHEEN.sun} radius={24} />
       {body}
       <View style={styles.go}>
+        <Sheen fill={SHEEN.navy} radius={23} />
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
           <Path d="M5.5 12h13M13 6.5l5.5 5.5-5.5 5.5" stroke={look.sun} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
@@ -157,7 +162,6 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },

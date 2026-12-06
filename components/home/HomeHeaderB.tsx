@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../Icon';
 import { PressScale } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
 import { DAY_LETTER, DayTone, shortDate, spokenDate, weekRangeLabel } from './dayPlan';
 import { colors, look } from '../../theme';
 
@@ -78,6 +79,16 @@ export function HomeHeaderB({
   const padTop = topInset + 12;
   return (
     <View style={[styles.top, { paddingTop: padTop }]}>
+      <Sheen fill={SHEEN.header} />
+      <Svg width="100%" height="100%" style={[StyleSheet.absoluteFill, styles.under]} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="hdrLight" cx="0" cy="0" rx="0.9" ry="0.6" fx="0" fy="0" gradientUnits="objectBoundingBox">
+            <Stop offset="0" stopColor="#fff" stopOpacity={0.12} />
+            <Stop offset="0.7" stopColor="#fff" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#hdrLight)" />
+      </Svg>
       {/* Board offsets are from a 24px top padding; shifted by the real one. */}
       <View style={[styles.circles, { top: padTop - 24 - 70 }]} pointerEvents="none">
         <Svg width={220} height={220} viewBox="0 0 220 220">
@@ -98,6 +109,7 @@ export function HomeHeaderB({
           accessibilityLabel="Account settings"
           style={styles.circleBtn}
         >
+          <Sheen fill={SHEEN.glassBtn} radius={22} />
           <Text style={styles.initials}>{initials}</Text>
         </PressScale>
         <View style={styles.hello}>
@@ -113,6 +125,7 @@ export function HomeHeaderB({
             accessibilityLabel="Focus timer"
             style={[styles.circleBtn, styles.askBtn]}
           >
+            <Sheen fill={SHEEN.glassBtn} radius={22} />
             <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
               <Circle cx={12} cy={13.5} r={7.5} stroke="#fff" strokeWidth={1.8} />
               <Path d="M12 9.5v4l2.5 1.5M10 2.5h4M12 2.5V6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
@@ -126,6 +139,7 @@ export function HomeHeaderB({
             accessibilityLabel="Ask GroupMate"
             style={[styles.circleBtn, styles.askBtn]}
           >
+            <Sheen fill={SHEEN.glassBtn} radius={22} />
             <Svg width={20} height={20} viewBox="0 0 24 24">
               <Path d="M12 1.5q0 10.5 10.5 10.5q-10.5 0-10.5 10.5q0-10.5-10.5-10.5q10.5 0 10.5-10.5z" fill={look.sun} />
             </Svg>
@@ -138,6 +152,7 @@ export function HomeHeaderB({
             accessibilityLabel={hasUnseen ? 'Activity, new items' : 'Activity'}
             style={styles.circleBtn}
           >
+            <Sheen fill={SHEEN.glassBtn} radius={22} />
             <Icon name="bell" size={20} color="#fff" strokeWidth={1.8} />
             {hasUnseen ? <View style={styles.bellDot} /> : null}
           </PressScale>
@@ -148,6 +163,7 @@ export function HomeHeaderB({
         <Text style={styles.h1}>{headline}</Text>
         <View style={styles.h1Row}>
           <View style={styles.ov}>
+            <Sheen fill={SHEEN.sunMark} radius={12} />
             <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
               <Circle cx={12} cy={12} r={8.5} stroke={look.navy} strokeWidth={2.4} />
               <Path d="M12 7.5V12l3 2" stroke={look.navy} strokeWidth={2.4} strokeLinecap="round" />
@@ -194,6 +210,7 @@ export function HomeHeaderB({
               hitSlop={{ top: 4, bottom: 4 }}
               style={[styles.dy, isToday && styles.dyToday, on && styles.dyOn]}
             >
+              <Sheen fill={on ? SHEEN.dayOn : SHEEN.glassDay} radius={isToday && !on ? 20.5 : 22} />
               <Text style={[styles.dyLetter, on && styles.dyInkOn]}>{DAY_LETTER[date.getDay()]}</Text>
               <Text style={[styles.dyNum, past && styles.dyNumPast, on && styles.dyInkOn]}>{date.getDate()}</Text>
               <View
@@ -225,6 +242,9 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
     overflow: 'hidden',
   },
+  under: {
+    zIndex: -1,
+  },
   circles: {
     position: 'absolute',
     right: -80,
@@ -242,7 +262,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -344,7 +363,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 70,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,

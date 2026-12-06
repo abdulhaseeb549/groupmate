@@ -4,6 +4,7 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Avatar } from '../Avatar';
 import { Icon } from '../Icon';
 import { PressScale } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
 import { Member } from '../../data/member';
 import { colors, look } from '../../theme';
 
@@ -50,6 +51,7 @@ export function ProjectTileB({ name, context, chip, percent, toGo, met, faces, o
       style={styles.projectShadow}
     >
       <View style={styles.project}>
+        <Sheen fill={SHEEN.project} />
         <View style={styles.projectCircles} pointerEvents="none">
           <Svg width={160} height={160} viewBox="0 0 160 160">
             <Circle cx={80} cy={80} r={78} fill="#fff" opacity={0.08} />
@@ -149,6 +151,7 @@ export function StudyPathTileB({ streak, past, todayDone, hasPack, onOpen }: Stu
       accessibilityHint={hasPack ? "Opens today's pack" : 'Opens Study'}
       style={styles.study}
     >
+      <Sheen fill={SHEEN.lavender} radius={26} />
       <View style={styles.tileTop}>
         <Text style={styles.studyTitle}>Study path</Text>
         {streak !== null ? (
@@ -274,8 +277,10 @@ export function ChatTileB({ unread, line, caption, onOpen }: ChatTileProps) {
       accessibilityHint="Opens the team chat"
       style={styles.chat}
     >
+      <Sheen fill={SHEEN.card} radius={26} />
       <View style={styles.tileTop}>
         <View style={styles.iconTile}>
+          <Sheen fill={SHEEN.chatPad} radius={12} />
           <Icon name="chat" size={18} color={CHAT_ICON} strokeWidth={1.9} />
         </View>
         {unread > 0 ? (

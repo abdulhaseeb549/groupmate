@@ -3,6 +3,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../Icon';
 import { PressScale, usePop } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
 import { DayEntry, entryTag } from './dayPlan';
 import { colors, look } from '../../theme';
 
@@ -58,6 +59,7 @@ export function DayListB({ title, sub, entries, past, emptyTitle, emptySub, onTi
       </View>
 
       <View style={styles.list}>
+        <Sheen fill={SHEEN.card} radius={24} />
         {entries.length === 0 ? (
           <View style={styles.empty}>
             <SunAndHills />

@@ -303,6 +303,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
           />
 
           <View style={[styles.sheet, { paddingBottom: 140 + insets.bottom }]}>
+            <LinearGradient colors={['#F6F4FF', SHEET_BG]} style={styles.sheetGlow} pointerEvents="none" />
             {next ? (
               <Rise>
                 <NextClassBar item={next} now={now} onOpen={() => openCalendar('day')} />
@@ -489,6 +490,16 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
+  },
+  // A faint lavender at the top of the sheet, fading to its own colour by 240px.
+  sheetGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
   },
   sheet: {
     flexGrow: 1,

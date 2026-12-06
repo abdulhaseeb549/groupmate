@@ -3,6 +3,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Icon } from '../Icon';
 import { PressScale, usePop } from './homeMotion';
+import { SHEEN, Sheen } from './Sheen';
 import { look } from '../../theme';
 
 /**
@@ -45,7 +46,9 @@ export function UpNextBar({ title, when, sub, art, onOpen, onDone }: Props) {
 
   const body = (
     <>
-      <View style={styles.tile}>{art === 'flask' ? <Flask /> : <Page />}</View>
+      <View style={styles.tile}>
+        <Sheen fill={SHEEN.pad} radius={18} />
+        {art === 'flask' ? <Flask /> : <Page />}</View>
       <View style={styles.text}>
         <Text style={styles.eyebrow} numberOfLines={1}>
           UP NEXT · {when}
@@ -71,8 +74,10 @@ export function UpNextBar({ title, when, sub, art, onOpen, onDone }: Props) {
         accessibilityHint="Opens the task"
         style={styles.bar}
       >
+        <Sheen fill={SHEEN.sun} radius={24} />
         {body}
         <View style={styles.go}>
+          <Sheen fill={SHEEN.navy} radius={23} />
           <Play />
         </View>
       </PressScale>
@@ -81,6 +86,7 @@ export function UpNextBar({ title, when, sub, art, onOpen, onDone }: Props) {
 
   return (
     <View style={styles.bar}>
+      <Sheen fill={SHEEN.sun} radius={24} />
       <View style={styles.bodyRow} accessible accessibilityLabel={`Up next: ${title}, due ${when.toLowerCase()}. ${sub}`}>
         {body}
       </View>
@@ -97,6 +103,7 @@ export function UpNextBar({ title, when, sub, art, onOpen, onDone }: Props) {
         hitSlop={4}
         style={styles.go}
       >
+        <Sheen fill={SHEEN.navy} radius={23} />
         <Animated.View style={{ transform: [{ scale }] }}>
           <Icon name="tick" size={18} color={look.sun} strokeWidth={3} />
         </Animated.View>
@@ -163,7 +170,6 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.65)',
     alignItems: 'center',
     justifyContent: 'center',
   },
