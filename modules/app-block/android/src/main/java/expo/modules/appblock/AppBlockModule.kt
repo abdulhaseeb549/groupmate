@@ -1,47 +1,23 @@
 package expo.modules.appblock
 
-import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * App pausing from JS (modules/app-block/index.ts): whether "GroupMate
- * focus" is on in Accessibility settings, the session's paused apps and end,
- * 2-minute opens, and the launcher apps to pick from (XApps).
+ * App pausing from JS (modules/app-block/index.ts): whether the two phone
+ * settings it needs are on (Usage access, Display over other apps), the
+ * session's paused apps and end, 2-minute opens, and the launcher apps to
+ * pick from (XApps). The pausing itself is AppBlockWatch.
  */
 class AppBlockModule : Module() {
   private val context: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
-
-  private fun component(): ComponentName = ComponentName(context, AppBlockService::class.java)
-
-  private fun isEnabled(): Boolean {
-    val mine = component()
-    try {
-      val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-      val on = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-      if (on.any { it.resolveInfo?.serviceInfo?.let { s -> s.packageName == mine.packageName && s.name == mine.className } == true }) {
-        return true
-      }
-    } catch (e: Exception) {
-      // Fall back to the setting itself.
-    }
-    return try {
-      val list = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-      list.split(':').any { ComponentName.unflattenFromString(it) == mine }
-    } catch (e: Exception) {
-      false
-    }
-  }
 
   private fun start(intent: Intent): Boolean {
     return try {
@@ -90,35 +66,50 @@ class AppBlockModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AppBlock")
 
+    // Both settings on: app pausing can work.
     Function<Boolean>("isEnabled") {
-      isEnabled()
+      AppBlockWatch.usageOn(context) && AppBlockWatch.overlayOn(context)
     }
 
-    // GroupMate focus's own page in Accessibility settings where the phone has one, else the list.
+    Function("status") {
+      mapOf("usage" to AppBlockWatch.usageOn(context), "overlay" to AppBlockWatch.overlayOn(context))
+    }
+
+    // The next setting still off: Usage access first, then Display over other apps.
+    // GroupMate's own switch where the phone has one, else the list.
     AsyncFunction<Boolean>("openSettings") {
-      val own = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        start(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, component().flattenToString()))
-      own || start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      val own = Uri.parse("package:" + context.packageName)
+      if (!AppBlockWatch.usageOn(context)) {
+        start(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, own)) || start(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+      } else {
+        start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, own)) || start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+      }
     }.runOnQueue(Queues.MAIN)
 
-    // App info, for Android 13+'s "Allow restricted settings" on an app not installed from Play.
     AsyncFunction<Boolean>("openAppInfo") {
       start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
     }.runOnQueue(Queues.MAIN)
 
     // A session's paused apps until `until` (ms). reset = a new session (clears its count and opens).
+    // Reels / Shorts on their own need Accessibility, which this build doesn't have: `reels` is ignored.
     Function("set") { until: Double, apps: List<String>, reels: List<String>, strict: Boolean, reset: Boolean ->
       val always = AppBlockStore.alwaysOpen(context)
       val whole = apps.filter { it !in always && !AppBlockStore.isCalculator(it, null) }.toSet()
-      val only = reels.filter { it in AppBlockStore.REELS_APPS && it !in whole }.toSet()
-      AppBlockStore.write(context, until.toLong(), whole, only, strict, reset)
-      AppBlockService.reloadSoon()
+      AppBlockStore.write(context, until.toLong(), whole, emptySet(), strict, reset)
+      AppBlockWatch.sync(context)
       true
     }
 
     Function("stop") {
       AppBlockStore.stop(context)
-      AppBlockService.reloadSoon()
+      AppBlockWatch.sync(context)
+      true
+    }
+
+    // The app is in front again: starts the watch if a session needs it and it isn't running
+    // (a setting turned on mid-session, or Android stopped it).
+    Function("refresh") {
+      AppBlockWatch.sync(context)
       true
     }
 
@@ -132,14 +123,13 @@ class AppBlockModule : Module() {
       AppBlockStore.takeLast(context)
     }
 
-    // "Open for 2 min": lets one paused app open, then pauses it again.
+    // "Open for 2 min": lets one paused app open, then pauses it again (the watch reads the pass).
     AsyncFunction("grantPass") { pkg: String, ms: Double ->
       val c = AppBlockStore.read(context)
-      if (c.strict || pkg !in c.watched()) {
+      if (c.strict || pkg !in c.apps) {
         false
       } else {
         AppBlockStore.grantPass(context, pkg, ms.toLong().coerceIn(10_000L, 600_000L))
-        AppBlockService.reloadSoon()
         launch(pkg)
       }
     }.runOnQueue(Queues.MAIN)

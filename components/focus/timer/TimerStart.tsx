@@ -41,9 +41,9 @@ import { Appear, EASE, FaceRow, font, fx, Glyph, GlassCircle, NightSwitch, Segme
  * to focus with your class. Opened from Home's focus button.
  *
  * On Android (part 3): "Pause apps" (XApps) and Strict mode, which turns
- * the button into "Start strict". Apps picked but "GroupMate focus" off in
- * Accessibility: the disclosure (XAccess) comes first; "Not now" starts
- * without pausing.
+ * the button into "Start strict". Apps picked but Usage access or Display
+ * over other apps off: the disclosure (XAccess) comes first; "Not now"
+ * starts without pausing.
  */
 
 const MODES: { value: TimerMode; label: string }[] = [

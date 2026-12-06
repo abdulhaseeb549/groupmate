@@ -39,8 +39,8 @@ import { TimerStart } from './TimerStart';
  * TStart, the running session (TTimer / TBreak, or a pill when minimised),
  * TDone, and the class room (QRoom) and board (QBoard) opened from them or
  * from the class page, and screen time (SToday / SWeek) from TDone.
- * App pausing (part 3): the apps to pause (XApps), the Accessibility
- * disclosure (XAccess), and the paused screen (XPaused) a paused app
+ * App pausing (part 3): the apps to pause (XApps), the disclosure before
+ * Usage access and Display over other apps (XAccess), and the paused screen (XPaused) a paused app
  * brings up when the student opens it during focus.
  *
  * Time always comes from the stored timestamps; the 1 s tick only redraws
@@ -122,8 +122,13 @@ export function FocusTimerLayer() {
   );
 }
 
-/** A paused app sent the student here (AppBlockService): its paused screen over the timer (XPaused). */
+/**
+ * Back in front: restarts the pausing if the session needs it (a setting
+ * turned on mid-session, or Android stopped it), and if a paused app sent the
+ * student here (AppBlockWatch), its paused screen over the timer (XPaused).
+ */
 function showPausedApp() {
+  AppBlock.refresh();
   const hit = AppBlock.takeBlocked();
   if (!hit || !timerIsLive()) return;
   const open = getFocusRoutes();

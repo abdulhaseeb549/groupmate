@@ -6,12 +6,12 @@ import android.content.SharedPreferences
 import android.telecom.TelecomManager
 
 /**
- * What app pausing knows, kept in SharedPreferences so the service (its own
- * lifetime, bound by the system) and the module (called from JS) read the
- * same thing:
+ * What app pausing knows, kept in SharedPreferences so the watch service
+ * (AppBlockWatch) and the module (called from JS) read the same thing:
  *
  * - until: when the focus session ends (ms since epoch); nothing is paused after it
- * - apps: packages paused whole; reels: packages whose Reels/Shorts are paused
+ * - apps: packages paused whole; reels: always empty in this build (Reels /
+ *   Shorts on their own need Accessibility; see AppBlockWatch)
  * - strict: no 2-minute opens
  * - passPkg / passUntil: a 2-minute open the student took
  * - tried: the paused apps opened this session (the done screen's "N apps opened")
@@ -20,21 +20,6 @@ import android.telecom.TelecomManager
  */
 object AppBlockStore {
   private const val PREFS = "groupmate_app_block"
-
-  const val INSTAGRAM = "com.instagram.android"
-  const val YOUTUBE = "com.google.android.youtube"
-
-  /** Apps whose Reels / Shorts can be paused on their own. */
-  val REELS_APPS = setOf(INSTAGRAM, YOUTUBE)
-
-  /**
-   * Screens that are Reels or Shorts, by view id. These come from the apps'
-   * current builds and change when the apps update: test on a phone.
-   */
-  val REELS_IDS: Map<String, List<String>> = mapOf(
-    INSTAGRAM to listOf("clips_viewer_view_pager", "clips_viewer_pager", "clips_viewer_container"),
-    YOUTUBE to listOf("reel_recycler", "reel_player_page_container", "reel_watch_player"),
-  )
 
   data class Config(
     val until: Long,

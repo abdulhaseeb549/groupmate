@@ -8,8 +8,8 @@ import { closeFocusRoute, openFocusRoute } from './focusTimer';
  * App pausing on the JS side (boards XApps, XAccess, XPaused): which apps
  * the student picked (kept on the phone for next time), their names and
  * icons, today's minutes for the list, the one 2-minute open a day, and
- * the hand-off through the Accessibility disclosure (XAccess) before the
- * first paused session.
+ * the hand-off through the disclosure (XAccess: Usage access and Display
+ * over other apps) before the first paused session.
  *
  * The session itself (what is paused, till when) is told to the service by
  * state/focusTimer.ts.

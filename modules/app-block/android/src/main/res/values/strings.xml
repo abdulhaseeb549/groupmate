@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="app_block_label">GroupMate focus</string>
-  <string name="app_block_description">Pauses the apps you pick while a GroupMate focus session runs. During focus it sees which app is open and spots Reels and Shorts on screen. It never reads your messages, passwords or typing, and nothing leaves your phone.</string>
-</resources>

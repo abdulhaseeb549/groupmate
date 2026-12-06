@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -38,14 +38,18 @@ import { colors, look } from '../../../theme';
 import { Appear, DarkChip, font, fx, GlassCircle, Glyph, QuietText, Ring, SunAction } from './parts';
 
 /**
- * App pausing (part 3), boards XApps (pick apps), XAccess (the Accessibility
- * disclosure, shown before the first paused session), XPaused (what a
- * paused app brings up) and XStrict (Strict mode while a focus phase runs).
- * The dark TTimer card for the paused apps is here too.
+ * App pausing (part 3), boards XApps (pick apps), XAccess (the disclosure
+ * before the first paused session), XPaused (what a paused app brings up)
+ * and XStrict (Strict mode while a focus phase runs). The dark TTimer card
+ * for the paused apps is here too.
  *
- * Copy follows the boards, except Strict mode's exit: the board said "ends
- * your streak", which is not what happens. It ends the session without
- * saving it, so it reads "this session won't count".
+ * Copy follows the boards, except:
+ * - Strict mode's exit: the board said "ends your streak", which is not what
+ *   happens. It ends the session without saving it, so it reads "this
+ *   session won't count".
+ * - XAccess (6 Dec): no Accessibility (Play Protect blocks it outside the
+ *   Play Store), so it asks for Usage access and Display over other apps,
+ *   and XApps has no "Reels and Shorts only" section (REELS_APPS is empty).
  */
 
 const C = {
@@ -58,9 +62,6 @@ const C = {
   okInk: '#147A52',
   noBg: '#FFF0EF',
   noInk: '#C4403B',
-  amberBg: '#FFF7E5',
-  amberIcon: '#9A6400',
-  amberInk: '#6B5000',
 } as const;
 
 const CARD_SHADOW = '0 10px 24px rgba(28,22,51,0.06), 0 0 0 0.5px rgba(17,17,17,0.06)';
@@ -325,7 +326,7 @@ function PickRow({
 }
 
 // ---------------------------------------------------------------------------
-// XAccess: the Accessibility disclosure
+// XAccess: the disclosure before Usage access and Display over other apps
 // ---------------------------------------------------------------------------
 
 export function AccessScreen({ onBack }: { onBack: () => void }) {
@@ -335,8 +336,9 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
   const hero = picked.includes(INSTAGRAM) ? INSTAGRAM : (picked[0] ?? INSTAGRAM);
   const info = useAppInfo([hero], 168);
   const [waiting, setWaiting] = useState(false);
+  const [access, setAccess] = useState(() => AppBlock.status());
 
-  // Back from Android settings with it on: go on.
+  // Back from Android settings: both on, go on; one on, the button offers the other.
   useEffect(() => {
     if (AppBlock.isEnabled()) {
       finishAccess(true);
@@ -345,6 +347,7 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       setWaiting(false);
+      setAccess(AppBlock.status());
       if (AppBlock.isEnabled()) finishAccess(true);
     });
     return () => sub.remove();
@@ -355,10 +358,9 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
     const opened = await AppBlock.openSettings();
     if (!opened) setWaiting(false);
     // The preview's stand-in turns on without leaving the app.
+    setAccess(AppBlock.status());
     if (AppBlock.isEnabled()) finishAccess(true);
   }
-
-  const restricted = Platform.OS === 'android' && Number(Platform.Version) >= 33;
 
   return (
     <View style={[StyleSheet.absoluteFill, a.light]} accessibilityViewIsModal>
@@ -380,11 +382,11 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
         </Text>
 
         <View style={a.lab}>
-          <Text style={a.labText}>Uses Android Accessibility to</Text>
+          <Text style={a.labText}>Two phone settings let it</Text>
         </View>
         <View style={[a.card, a.promise]}>
           <Promise ok delay={200} text="See which app is open, only in focus" />
-          <Promise ok delay={270} text="Spot Reels and Shorts on screen" />
+          <Promise ok delay={270} text="Bring you back here from a paused app" />
         </View>
         <View style={a.lab}>
           <Text style={a.labText}>It never</Text>
@@ -393,23 +395,15 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
           <Promise ok={false} delay={340} text="Reads messages, passwords or typing" />
           <Promise ok={false} delay={410} text="Sends any of it off this phone" />
         </View>
-
-        {restricted ? (
-          <PressScale
-            to={0.99}
-            onPress={() => void AppBlock.openAppInfo()}
-            accessibilityRole="button"
-            accessibilityLabel="Restricted setting? Open App info, then the three-dot menu, then Allow restricted settings"
-            style={a.amber}
-          >
-            <Glyph name="shield" size={18} color={C.amberIcon} />
-            <Text style={a.amberText}>“Restricted setting”? App info › ⋮ › Allow restricted settings</Text>
-          </PressScale>
-        ) : null}
       </ScrollView>
 
       <View style={[a.bottom, a.bottomGap, { bottom: insets.bottom + 24 }]}>
-        <ActionButton label="Agree and turn on" loading={waiting} onPress={() => void turnOn()} style={a.stretch} />
+        <ActionButton
+          label={access.usage && !access.overlay ? 'Next: Display over other apps' : 'Agree and turn on'}
+          loading={waiting}
+          onPress={() => void turnOn()}
+          style={a.stretch}
+        />
         <PressScale onPress={() => finishAccess(false)} accessibilityRole="button" accessibilityLabel="Not now" style={a.textBtn}>
           <Text style={a.textBtnText}>Not now</Text>
         </PressScale>
@@ -758,8 +752,6 @@ const a = StyleSheet.create({
   promiseRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12 },
   promiseIcon: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   promiseText: { flex: 1, fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
-  amber: { marginTop: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.amberBg, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  amberText: { flex: 1, fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: C.amberInk },
 
   // XPaused
   pausedBody: { alignItems: 'center', paddingHorizontal: 28 },

@@ -13,16 +13,16 @@ import { installScreenTimeFixtures, PREVIEW_LAUNCHER_APPS } from './screenTimeFi
  * Focus timer fakes for DEV_PREVIEW (boards TStart, TTimer, TBreak, TDone,
  * QClass, QRoom, QBoard, SToday, SWeek, SUsage, XApps, XAccess, XPaused,
  * XStrict). On web, `?focus2=start|timer|break|done|class|room|board|screen|
- * screenweek|usage|apps|access|paused|reels|strict` opens one. The room is a
- * fixed list of classmates and the board a fixed week; app pausing is a
- * stand-in that pauses nothing: none of it proves presence, the database
- * function or the Accessibility service work.
+ * screenweek|usage|apps|access|paused|strict` opens one. The room is a fixed
+ * list of classmates and the board a fixed week; app pausing is a stand-in
+ * that pauses nothing: none of it proves presence, the database function or
+ * the phone's app pausing (AppBlockWatch) work.
  */
 
 const PLAN: TimerPlan = { mode: 'pomodoro', focusMin: 25, breakMin: 5, longBreakMin: 15, rounds: 4, subject: 'Chemistry' };
 const SPACE = { spaceId: 'space-1', spaceName: 'CSE 3B' };
 const MIN = 60_000;
-const BLOCK = { apps: ['com.snapchat.android', 'com.pubg.imobile'], reels: [INSTAGRAM, YOUTUBE] };
+const BLOCK = { apps: [INSTAGRAM, YOUTUBE, 'com.snapchat.android', 'com.pubg.imobile'], reels: [] };
 
 const PEOPLE: [string, string, string, string, number, 'focus' | 'break'][] = [
   ['ayaan', 'Ayaan Shaikh', '#DDF3E8', '#147A52', 52, 'focus'],
@@ -114,6 +114,8 @@ export function installFocusTimerFixtures() {
   let on = page !== 'access';
   setAppBlockPreview({
     isEnabled: () => on,
+    status: () => ({ usage: on, overlay: on }),
+    refresh: () => true,
     openSettings: async () => {
       on = true;
       return true;
@@ -169,10 +171,10 @@ export function FocusTimerPreviewStart() {
     } else if (name === 'strict') {
       // Strict mode, round 2 of 4.
       startTimer({ plan: PLAN, ...SPACE, block: BLOCK, strict: true, startedAt: now - 30 * MIN - (6 * 60 + 14) * 1000 });
-    } else if (name === 'paused' || name === 'reels') {
+    } else if (name === 'paused') {
       // A paused app just sent the student back.
       startTimer({ plan: PLAN, ...SPACE, block: BLOCK, startedAt: now - 30 * MIN - (6 * 60 + 14) * 1000 });
-      openFocusRoute(name === 'reels' ? { name: 'paused', pkg: INSTAGRAM, kind: 'reels' } : { name: 'paused', pkg: 'com.snapchat.android', kind: 'app' });
+      openFocusRoute({ name: 'paused', pkg: INSTAGRAM, kind: 'app' });
     } else if (name === 'break') {
       // After round 2: the short break, 4:16 left.
       startTimer({ plan: PLAN, ...SPACE, block: BLOCK, startedAt: now - 55 * MIN - 44_000 });

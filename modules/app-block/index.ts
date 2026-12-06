@@ -3,27 +3,36 @@ import { requireOptionalNativeModule } from 'expo';
 
 /**
  * The phone side of app pausing (android/src/main/java/.../AppBlockModule.kt
- * and AppBlockService.kt): an Accessibility service, "GroupMate focus", that
- * pauses the apps the student picks while a focus session runs. On web, iOS
- * and any build made before this module existed, `available` is false and
- * every call is a quiet no-op.
+ * and AppBlockWatch.kt): while a focus session runs, a foreground service
+ * reads which app is in front (Usage access) and brings GroupMate over a
+ * paused one (Display over other apps). No Accessibility: Play Protect blocks
+ * apps installed outside the Play Store that use it (6 Dec), so Reels / Shorts
+ * can't be paused on their own in this build. On web, iOS and any build made
+ * before this module existed, `available` is false and every call is a quiet
+ * no-op.
  */
 
 export type BlockKind = 'app' | 'reels';
 export type Blocked = { pkg: string; kind: BlockKind; at: number };
 /** `always`: never paused (GroupMate, calls, WhatsApp, Settings, calculators). */
 export type LauncherApp = { pkg: string; label: string; always: boolean };
+/** The two phone settings app pausing needs. */
+export type BlockAccess = { usage: boolean; overlay: boolean };
 
 export const INSTAGRAM = 'com.instagram.android';
 export const YOUTUBE = 'com.google.android.youtube';
-/** Apps whose Reels / Shorts can be paused while the rest stays open. */
-export const REELS_APPS: Record<string, string> = {
-  [INSTAGRAM]: 'Instagram Reels',
-  [YOUTUBE]: 'YouTube Shorts',
-};
+/**
+ * Apps whose Reels / Shorts can be paused while the rest stays open. Empty in
+ * this build: telling Reels apart needs Accessibility (a Play Store build
+ * could bring back { [INSTAGRAM]: 'Instagram Reels', [YOUTUBE]: 'YouTube
+ * Shorts' }, frontend commit ed54355).
+ */
+export const REELS_APPS: Record<string, string> = {};
 
 export type NativeAppBlock = {
   isEnabled(): boolean;
+  status(): BlockAccess;
+  refresh(): boolean;
   openSettings(): Promise<boolean>;
   openAppInfo(): Promise<boolean>;
   set(until: number, apps: string[], reels: string[], strict: boolean, reset: boolean): boolean;
@@ -73,10 +82,18 @@ export const AppBlock = {
   get available(): boolean {
     return impl() !== null;
   },
-  /** "GroupMate focus" is on in Accessibility settings. */
+  /** Usage access and Display over other apps are both on. */
   isEnabled(): boolean {
     return quiet((m) => m.isEnabled(), false);
   },
+  status(): BlockAccess {
+    return quiet((m) => m.status(), { usage: false, overlay: false });
+  },
+  /** The app is in front again: restarts the pausing if a session needs it. */
+  refresh(): boolean {
+    return quiet((m) => m.refresh(), false);
+  },
+  /** Opens the next setting still off (Usage access first). */
   openSettings(): Promise<boolean> {
     return quietAsync((m) => m.openSettings(), false);
   },
