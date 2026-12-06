@@ -423,7 +423,7 @@ const BUTTER: Hue = { top: '#FFF6DA', bottom: '#FFF1CC', ink: '#9A6400' };
 const MINT: Hue = { top: '#E6F8EF', bottom: '#DDF3E8', ink: '#147A52' };
 const CORAL: Hue = { top: '#FFEFEC', bottom: '#FFE9E7', ink: '#C4403B' };
 
-/** `.v-tile`: a soft colour tile, its icon, the count and its word under it. */
+/** `.v-tile`: a soft colour tile, the count and its word under it, its icon top right. */
 function Tile({
   label,
   value,
@@ -443,11 +443,9 @@ function Tile({
     <Rise delay={delay} style={styles.tileWrap}>
       <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${value}`}>
         <LinearGradient colors={[hue.top, hue.bottom]} style={styles.tile}>
-          <View style={styles.tileTop}>
-            <View style={styles.ti}>
-              <FrontIcon name={icon} size={18} color={hue.ink} strokeWidth={2} />
-            </View>
-            <FrontIcon name="upRight" size={20} color={hue.ink} strokeWidth={2.2} />
+          {/* top right, as the rings on Today's tiles (owner, 7 Dec) */}
+          <View style={styles.ti}>
+            <FrontIcon name={icon} size={22} color={hue.ink} strokeWidth={2} />
           </View>
           <Text style={styles.tileValue}>{value}</Text>
           <Text style={styles.tileLabel}>{label}</Text>
@@ -708,15 +706,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  tileTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   ti: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.85)',
     alignItems: 'center',
     justifyContent: 'center',
