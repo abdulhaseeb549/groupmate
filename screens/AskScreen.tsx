@@ -35,6 +35,15 @@ let lastExplained: { question: string; followUps: string[] } | null = null;
  * a subject question (ExplainCard: formula panel, steps, answer box,
  * definition, key words, exam tip); it still never writes work to hand in.
  */
+/** The last thing the student said and what GroupMate answered, when that answer was a question or a short reply. */
+function lastTalk(turns: Turn[]): { asked: string; replied: string } | null {
+  const done = turns.filter((t) => t.who === 'me' || t.who === 'agent');
+  const last = done[done.length - 1];
+  const before = done[done.length - 2];
+  if (!last || last.who !== 'agent' || last.result.type !== 'reply' || !before || before.who !== 'me') return null;
+  return { asked: before.text, replied: last.result.reply };
+}
+
 export function AskScreen() {
   const insets = useSafeAreaInsets();
   const { closeAgent, openAgent, openPack, setActiveTab } = useNavigation();
@@ -60,8 +69,9 @@ export function AskScreen() {
     setSending(true);
     const mine = ++request.current;
     const t0 = Date.now();
+    const talk = lastTalk(turns);
     setTurns((t) => [...t, { id: nextId++, who: 'me', text: said }, { id: nextId++, who: 'typing' }]);
-    const { result, error } = await askAgent(said, lastExplained?.question);
+    const { result, error } = await askAgent(said, lastExplained?.question, talk);
     if (mine !== request.current) return; // stopped
     setSending(false);
     if (result?.type === 'explain') {

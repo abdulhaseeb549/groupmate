@@ -208,10 +208,20 @@ export async function planExam(examId: string): Promise<{ plan: PlanResult | nul
   return { plan: { change: data.change, sessions: data.sessions ?? [] }, error: null };
 }
 
-export async function askAgent(text: string, previous?: string | null): Promise<{ result: AskResult | null; error: AgentError | null }> {
+export async function askAgent(
+  text: string,
+  previous?: string | null,
+  talk?: { asked: string; replied: string } | null,
+): Promise<{ result: AskResult | null; error: AgentError | null }> {
   // Never autoApply: an ask comes back as a proposed change card, and only
   // the student's Apply tap changes their plan (Undo stays after that).
-  const { data, error } = await invokeAgent<any>({ action: 'ask', text: text.slice(0, 300), ...(previous ? { previous: previous.slice(0, 300) } : {}) });
+  // talk = the last exchange, so a short answer ("Photosynthesis" after "Which topic?") keeps its meaning.
+  const { data, error } = await invokeAgent<any>({
+    action: 'ask',
+    text: text.slice(0, 300),
+    ...(previous ? { previous: previous.slice(0, 300) } : {}),
+    ...(talk ? { talk: { asked: talk.asked.slice(0, 300), replied: talk.replied.slice(0, 300) } } : {}),
+  });
   if (error || !data) return { result: null, error: error ?? { message: NETWORK, code: 'server' } };
   const intent = String(data.intent ?? '');
   if (data.change) return { result: { type: 'change', intent, change: data.change as AgentChange }, error: null };
