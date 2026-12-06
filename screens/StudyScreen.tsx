@@ -156,6 +156,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const [expectedTotal, setExpectedTotal] = useState(0);
   // Quiz clock (SECONDS_PER_QUESTION each) and how the last attempt ended.
   const [timeLeftMs, setTimeLeftMs] = useState(0);
+  // The whole set's time, for the clock ring on the question screen.
+  const [timeTotalMs, setTimeTotalMs] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   const [resultTotal, setResultTotal] = useState(0);
   const [resultDurationMs, setResultDurationMs] = useState(0);
@@ -681,7 +683,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     quizIdRef.current = quizId;
     pendingAttempt.current = null;
     quizStartedAt.current = Date.now();
-    setTimeLeftMs(Math.max(1, plannedTotal) * SECONDS_PER_QUESTION * 1000);
+    const ms = Math.max(1, plannedTotal) * SECONDS_PER_QUESTION * 1000;
+    setTimeLeftMs(ms);
+    setTimeTotalMs(ms);
     setTimedOut(false);
     setIndex(0);
     setSelected(null);
@@ -751,6 +755,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setExpectedTotal(missed.length);
     quizStartedAt.current = Date.now();
     setTimeLeftMs(missed.length * SECONDS_PER_QUESTION * 1000);
+    setTimeTotalMs(missed.length * SECONDS_PER_QUESTION * 1000);
     setTimedOut(false);
     setResultTotal(0);
     setAnswers([]);
@@ -943,6 +948,11 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             expectedTotal={expectedTotal}
             timeLeftMs={timeLeftMs}
             clockPaused={waitingForQuestions}
+            // The designed MCQ screen, as in books and today's pack (owner, 7 Dec).
+            variant="pack"
+            clock
+            timeTotalMs={timeTotalMs}
+            answers={answers}
           />
         ) : phase === 'results' && activeQuiz ? (
           <QuizResult

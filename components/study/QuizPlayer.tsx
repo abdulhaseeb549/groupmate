@@ -23,6 +23,8 @@ import { look } from '../../theme';
  * the statements / lists / passage of their kind, and "Your slip" after a
  * wrong answer. `variant="pack"` is BQuestion itself: no clock or streak, a
  * periwinkle line, the choices under the question and Next at the bottom.
+ * Every MCQ screen uses it now: books, today's pack and the Study tab's
+ * quizzes (owner, 7 Dec: "I thought we designed MCQ screen").
  */
 
 const KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -127,7 +129,7 @@ export function QuizPlayer({
             <View style={styles.pTop}>
               <CircleButton onPress={onExit} label="Exit quiz" glyph="close" tone="onColor" />
               <Segments total={total} index={index} results={results} />
-              {clock ? <ClockRing leftMs={timeLeftMs} totalMs={timeTotalMs} /> : null}
+              {clock ? <ClockRing leftMs={timeLeftMs} totalMs={timeTotalMs} paused={clockPaused} /> : null}
             </View>
             <Text style={styles.pEyebrow} numberOfLines={1}>
               {quiz.title}
@@ -172,9 +174,11 @@ export function QuizPlayer({
           <View style={[styles.pFoot, { paddingBottom: bottomInset + 16 }]}>
             <FadeIn>
               <PrimaryButton
-                label={isLast ? 'See how you did' : 'Next'}
+                label={waiting ? 'Writing the next ones…' : isLast ? 'See how you did' : 'Next'}
                 onPress={onNext}
-                trailing={<Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
+                loading={waiting}
+                disabled={waiting}
+                trailing={waiting ? null : <Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
               />
             </FadeIn>
           </View>
@@ -363,7 +367,7 @@ function Segments({ total, index, results }: { total: number; index: number; res
 }
 
 /** The set's clock as a ring: periwinkle, amber under 20 s, coral under 10 s. */
-function ClockRing({ leftMs, totalMs }: { leftMs: number; totalMs: number }) {
+function ClockRing({ leftMs, totalMs, paused = false }: { leftMs: number; totalMs: number; paused?: boolean }) {
   const secs = Math.max(0, Math.ceil(leftMs / 1000));
   const share = totalMs > 0 ? Math.max(0, Math.min(1, leftMs / totalMs)) : 1;
   const arc = secs <= 10 ? colors.red : secs <= 20 ? colors.amber : look.periwinkle;
@@ -371,7 +375,11 @@ function ClockRing({ leftMs, totalMs }: { leftMs: number; totalMs: number }) {
   const r = 19;
   const c = 2 * Math.PI * r;
   return (
-    <View style={styles.ring} accessible accessibilityLabel={`${formatDuration(secs * 1000)} left`}>
+    <View
+      style={styles.ring}
+      accessible
+      accessibilityLabel={`${formatDuration(secs * 1000)} left${paused ? ', paused while questions are written' : ''}`}
+    >
       <Svg width={44} height={44} viewBox="0 0 44 44" style={StyleSheet.absoluteFill}>
         <Circle cx={22} cy={22} r={r} stroke={look.lavender} strokeWidth={3} fill="none" />
         <Circle
