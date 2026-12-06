@@ -720,10 +720,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // 2 px up from 13 (owner, 7 Dec: "books and syllabus text looks small").
   tileLabel: {
     fontFamily: font.medium,
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 20,
     color: '#3C3A47',
   },
   // Numbers in Inclusive Sans 600, not the heavy display face (owner, 6 Dec: "too bold and big").
