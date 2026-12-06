@@ -538,7 +538,8 @@ const s = StyleSheet.create({
   },
   segGap: { marginTop: 14 },
   hero: { marginTop: 16, borderRadius: 28, padding: 18, boxShadow: '0 14px 28px rgba(30,34,87,0.16)' },
-  big: { fontFamily: font.display, fontSize: 40, lineHeight: 42, letterSpacing: -1, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  // The screen's hero number; a step under the board's 40 (owner, 6 Dec: fonts "too bold and big").
+  big: { fontFamily: font.display, fontSize: 34, lineHeight: 38, letterSpacing: -0.8, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   dm: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: B.dim },
   stopMeta: { marginTop: 8 },
   heroRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },

@@ -532,7 +532,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actText: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,
@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
   },
   ct: {
     marginTop: 6,
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,
@@ -639,8 +639,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingBottom: 10,
   },
+  // Same as Today's "Due soon" and Focus's "This week".
   h2: {
-    fontFamily: font.semiBold,
+    fontFamily: font.medium,
     fontSize: 17,
     lineHeight: 22,
     color: colors.ink,
@@ -727,11 +728,12 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: '#3C3A47',
   },
+  // Numbers in Manrope 600, not the heavy display face (owner, 6 Dec: "too bold and big").
   tileValue: {
-    fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 28,
-    letterSpacing: -0.5,
+    fontFamily: font.semiBold,
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.3,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },

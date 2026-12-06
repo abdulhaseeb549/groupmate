@@ -19,7 +19,6 @@ const MANROPE = {
   medium: 'Manrope_500Medium',
   semiBold: 'Manrope_600SemiBold',
 };
-const CABINET = 'CabinetGrotesk-Bold';
 // askbuild tones BUTTER / LAV and homebuild3 values (no tokens).
 const BUTTER: [string, string] = ['#FFF6DA', look.butter];
 const LAV: [string, string] = ['#F0F0FF', look.lavender];
@@ -260,7 +259,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontFamily: MANROPE.semiBold,
+    fontFamily: MANROPE.medium,
     fontSize: 16,
     lineHeight: 21,
     color: colors.ink,
@@ -285,11 +284,12 @@ const styles = StyleSheet.create({
   flame: {
     alignSelf: 'center',
   },
+  // Numbers in Manrope 600, not the heavy display face (owner, 6 Dec: "too bold and big").
   bigN: {
-    fontFamily: CABINET,
-    fontSize: 34,
-    lineHeight: 36,
-    letterSpacing: -0.6,
+    fontFamily: MANROPE.semiBold,
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.3,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },

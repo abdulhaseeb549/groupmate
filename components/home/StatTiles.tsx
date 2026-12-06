@@ -12,7 +12,8 @@ import { colors, look } from '../../theme';
  */
 
 const MANROPE_REGULAR = 'Manrope_400Regular';
-const CABINET = 'CabinetGrotesk-Bold';
+// The app's stat-number role (theme statNumber): not the board's heavy display face (owner, 6 Dec: "too bold and big").
+const MANROPE_SEMIBOLD = 'Manrope_600SemiBold';
 // homebuild3 `.h-stat` lips and ring colours (no tokens).
 const LIP_WEEK = look.periwinkle;
 const LIP_MCQ = colors.green;
@@ -147,10 +148,10 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   value: {
-    fontFamily: CABINET,
-    fontSize: 21,
-    lineHeight: 25,
-    letterSpacing: -0.3,
+    fontFamily: MANROPE_SEMIBOLD,
+    fontSize: 18,
+    lineHeight: 23,
+    letterSpacing: -0.2,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },

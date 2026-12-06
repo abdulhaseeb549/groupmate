@@ -199,7 +199,8 @@ const s = StyleSheet.create({
   tile: { height: 100, borderRadius: 22, padding: 12, justifyContent: 'space-between' },
   tileIcon: { width: 32, height: 32, borderRadius: 11, backgroundColor: C.tileIcon, alignItems: 'center', justifyContent: 'center' },
   tileWords: { gap: 1 },
-  tileValue: { fontFamily: font.display, fontSize: 20, lineHeight: 24, letterSpacing: -0.3, color: colors.ink, fontVariant: ['tabular-nums'] },
+  // The app's stat-number role, not the heavy display face (owner, 6 Dec: "too bold and big").
+  tileValue: { fontFamily: font.semiBold, fontSize: 18, lineHeight: 23, letterSpacing: -0.2, color: colors.ink, fontVariant: ['tabular-nums'] },
   tileLabel: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 16, color: C.tileText },
   card: {
     marginTop: 12,
@@ -211,7 +212,7 @@ const s = StyleSheet.create({
     boxShadow: '0 10px 24px rgba(28,22,51,0.06), 0 0 0 0.5px rgba(17,17,17,0.06)',
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 2 },
-  cardTitle: { fontFamily: font.semiBold, fontSize: 16, lineHeight: 21, color: colors.ink },
+  cardTitle: { fontFamily: font.medium, fontSize: 16, lineHeight: 21, color: colors.ink },
   range: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: colors.muted },
   bars: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 14, paddingHorizontal: 4 },
   col: { width: 34, alignItems: 'center', gap: 8 },

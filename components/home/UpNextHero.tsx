@@ -166,9 +166,9 @@ const styles = StyleSheet.create({
   title: {
     marginTop: 12,
     fontFamily: MANROPE.semiBold,
-    fontSize: 20,
-    lineHeight: 25,
-    letterSpacing: -0.2,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.1,
     color: look.navy,
   },
   sub: {
