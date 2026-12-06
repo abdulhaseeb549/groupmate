@@ -704,12 +704,15 @@ const styles = StyleSheet.create({
     height: 112,
     borderRadius: 24,
     paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
+    // the number and its word sit in the middle of the left side (owner, 7 Dec)
+    justifyContent: 'center',
   },
+  // In from the corner, the same 16 as the number's left edge (owner, 7 Dec: "a little away from corner").
   ti: {
     position: 'absolute',
-    top: 12,
-    right: 12,
+    top: 16,
+    right: 16,
     width: 44,
     height: 44,
     borderRadius: 14,
@@ -724,13 +727,12 @@ const styles = StyleSheet.create({
     color: '#3C3A47',
   },
   // Numbers in Inclusive Sans 600, not the heavy display face (owner, 6 Dec: "too bold and big").
-  // The number over its word, as on Today's tiles (owner, 7 Dec).
+  // The number over its word, bigger (owner, 7 Dec: "make numbers center and bigger").
   tileValue: {
-    marginTop: 'auto',
     fontFamily: font.semiBold,
-    fontSize: 22,
-    lineHeight: 27,
-    letterSpacing: -0.3,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
