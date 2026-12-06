@@ -32,6 +32,14 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#5B44A1"
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#6548EA",
+          "image": "./assets/splash/blank.png",
+          "imageWidth": 100
+        }
       ]
     ],
     "extra": {

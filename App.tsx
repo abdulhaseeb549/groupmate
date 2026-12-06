@@ -4,6 +4,7 @@ import { useFonts } from '@expo-google-fonts/manrope';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadingScreen } from './components/LoadingScreen';
+import { SplashHost } from './components/SplashHost';
 import { PushNotificationRegistrar } from './components/PushNotificationRegistrar';
 import { PreviewGate } from './dev/PreviewGate';
 import { isSupabaseConfigured } from './lib/supabase';
@@ -224,20 +225,25 @@ export default function App() {
     ...displayFonts,
   });
 
-  if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
-  }
-
+  // The loading screen (SplashHost) sits over everything from the first frame,
+  // fonts or not; each <LoadingScreen /> below holds it up while it is mounted.
   return (
-    <SafeAreaProvider>
-      {isSupabaseConfigured ? (
-        <AuthProvider>
-          <AppShell />
-        </AuthProvider>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {fontsLoaded ? (
+        <SafeAreaProvider>
+          {isSupabaseConfigured ? (
+            <AuthProvider>
+              <AppShell />
+            </AuthProvider>
+          ) : (
+            <SetupNeededScreen />
+          )}
+          <StatusBar style="dark" />
+        </SafeAreaProvider>
       ) : (
-        <SetupNeededScreen />
+        <LoadingScreen />
       )}
-      <StatusBar style="dark" />
-    </SafeAreaProvider>
+      <SplashHost fontsReady={fontsLoaded} />
+    </View>
   );
 }
