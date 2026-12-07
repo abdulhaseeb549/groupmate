@@ -76,15 +76,50 @@ jobs:
           echo "--- tail of gradle.properties ---"
           tail -6 android/gradle.properties
 
+      - name: Sign with the GroupMate key
+        # Release builds used to fall back to the template's debug keystore,
+        # which is public (the same file ships in every React Native project),
+        # so anyone could sign an "update" that installs over GroupMate. The
+        # private key lives only in the repo secrets (and his offline backup).
+        # Prebuild regenerates android/ every run, so the signing config is
+        # added here, after prebuild: a second android {} block, whose
+        # release signingConfig replaces the template's debug one.
+        env:
+          GM_KEYSTORE_BASE64: ${{ secrets.GM_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$GM_KEYSTORE_BASE64" ]; then
+            echo "::error::The GM_KEYSTORE_BASE64 secret is missing, so the app can't be signed."
+            exit 1
+          fi
+          printf '%s' "$GM_KEYSTORE_BASE64" | base64 -d > android/app/groupmate-release.p12
+          cat >> android/app/build.gradle <<'EOF'
+
+          // Added by build-apk.yml: release builds sign with the GroupMate key.
+          android {
+              signingConfigs {
+                  groupmate {
+                      storeFile file('groupmate-release.p12')
+                      storeType 'pkcs12'
+                      storePassword System.getenv('GM_KEYSTORE_PASSWORD')
+                      keyAlias 'groupmate'
+                      keyPassword System.getenv('GM_KEYSTORE_PASSWORD')
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.groupmate
+                  }
+              }
+          }
+          EOF
+          tail -20 android/app/build.gradle
+
       - name: Build release APK
         working-directory: android
         # assembleRelease (not assembleDebug): a debug APK expects a live Metro
         # server on the dev machine and crashes with "Unable to load script"
         # once installed standalone — release embeds the JS bundle into the
-        # APK itself. Still installs fine without a real signing key: Expo's
-        # template points buildTypes.release at signingConfigs.debug by
-        # default, so this stays a debug-keystore-signed APK, just with the
-        # JS actually bundled in.
+        # APK itself. Signed with the GroupMate key (step above).
         #
         # --no-daemon: without it, the build finishes (see "N actionable
         # tasks: N executed" in the log) but the leftover Gradle daemon can
@@ -105,6 +140,7 @@ jobs:
         # the failure instead of manually scrolling a huge collapsed step.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          GM_KEYSTORE_PASSWORD: ${{ secrets.GM_KEYSTORE_PASSWORD }}
         # set -o pipefail: without it, `cmd | tee file` reports tee's exit
         # status (always 0), not gradlew's — the previous run "succeeded"
         # in GitHub's UI even though Gradle itself printed BUILD FAILED,
@@ -134,6 +170,24 @@ jobs:
         # if: always() — run this regardless of whether the build step
         # above passed or failed, since both cases are worth seeing.
         run: find android/app/build/outputs -type f -name '*.apk' -o -type d -name outputs 2>&1 || true
+
+      - name: Check the APK is signed with the GroupMate key
+        # Never publish an APK signed with anything else (the public debug
+        # key above all): stop the run instead. The SHA-256 is the key's
+        # certificate fingerprint; it isn't secret (one-tap links publish it).
+        env:
+          EXPECTED_SHA256: 8463d69382dbbc602797311ea0c5769a5fcf1bb32e6bf3e950b889537f45596c
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
+          echo "APK: $apk"
+          "$apksigner" verify --print-certs "$apk" | tee signers.txt
+          got=$(grep -m1 'certificate SHA-256 digest' signers.txt | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')
+          if [ "$got" != "$EXPECTED_SHA256" ]; then
+            echo "::error::The APK is signed with $got, not the GroupMate key."
+            exit 1
+          fi
+          echo "Signed with the GroupMate key."
 
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2
