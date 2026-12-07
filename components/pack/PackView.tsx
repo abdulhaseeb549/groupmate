@@ -11,9 +11,9 @@ import { focusIsLive, startFocus } from '../../state/focus';
 
 /**
  * Board BPack: today's pack. A periwinkle hero with the minutes, the sun
- * "start with" card for the next part, the three parts in a card, and the
- * books and notebook pages it was made from, and the study alarm's switch.
- * Start also opens focus mode (components/focus).
+ * "start with" card for the next part, the parts in a card (no row numbers,
+ * his 7 Dec ask), the books and notebook pages it was made from, and the
+ * study alarm's switch. Start also opens focus mode (components/focus).
  */
 
 export type PartKey = 'notes' | 'mcq' | 'written';
@@ -63,10 +63,9 @@ export function PackView({
           : 'Done for today';
   const startMinutes = next === 'notes' ? 5 : next === 'mcq' ? mcqCount : next === 'written' ? writtenMinutes : null;
 
-  const rows: { key: PartKey; no: string; art: ArtName; bg: string; ink: string; title: string; sub: string; minutes: number }[] = [
+  const rows: { key: PartKey; art: ArtName; bg: string; ink: string; title: string; sub: string; minutes: number }[] = [
     {
       key: 'notes',
-      no: '01',
       art: 'notes',
       bg: look.butter,
       ink: colors.yellowText,
@@ -76,7 +75,6 @@ export function PackView({
     },
     {
       key: 'mcq',
-      no: '02',
       art: 'list',
       bg: look.lavender,
       ink: tint.iconInk,
@@ -88,7 +86,6 @@ export function PackView({
   if (parts.written !== 'none') {
     rows.push({
       key: 'written',
-      no: '03',
       art: 'pen',
       bg: look.blush,
       ink: look.blushInk,
@@ -162,7 +159,6 @@ export function PackView({
                 <PressScale key={r.key} onPress={() => onOpen(r.key)} accessibilityRole="button" to={0.98}>
                   <View style={s.step}>
                     {i === 0 ? null : <RowLine left={72} />}
-                    <Text style={s.no}>{r.no}</Text>
                     <View style={[s.stepIcon, { backgroundColor: r.bg }]}>
                       <Art name={r.art} size={21} color={r.ink} />
                     </View>
@@ -303,15 +299,13 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingLeft: 12,
+    paddingLeft: 16,
     paddingRight: 14,
   },
-  no: { width: 22, fontFamily: font.medium, fontSize: 15, lineHeight: 19, color: tint.rank },
   stepIcon: {
     width: 44,
     height: 44,
     borderRadius: 15,
-    marginLeft: -6,
     alignItems: 'center',
     justifyContent: 'center',
   },
