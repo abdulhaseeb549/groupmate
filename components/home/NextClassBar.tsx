@@ -9,7 +9,8 @@ import { ymd } from '../../state/deadlines';
  */
 
 /**
- * Today's classes (not cancelled) and study sessions (still planned), from
+ * Today's classes (not cancelled) and study sessions (still planned), and
+ * the first class on a later day, from
  * the timetable and the study plan. "now" ticks every minute so "starts in"
  * stays true; `reloadKey` re-reads them (Home passes the open calendar /
  * agent screen, so a session moved or added there shows on return).
@@ -17,29 +18,46 @@ import { ymd } from '../../state/deadlines';
 export function useTodayClasses(
   enabled: boolean,
   reloadKey?: unknown
-): { classes: CalItem[]; sessions: CalItem[]; now: Date } {
+): { classes: CalItem[]; sessions: CalItem[]; later: CalItem | null; ready: boolean; now: Date } {
   const [classes, setClasses] = useState<CalItem[]>([]);
   const [sessions, setSessions] = useState<CalItem[]>([]);
+  // The first class on a later day (within a week): Up next once today's are over.
+  const [later, setLater] = useState<CalItem | null>(null);
+  const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    const day = ymd(new Date());
+    const today = new Date();
+    const day = ymd(today);
+    const until = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
     const byStart = (a: CalItem, b: CalItem) => (a.startsAt ?? '').localeCompare(b.startsAt ?? '');
-    fetchCalendar(day, day)
+    const isClass = (i: CalItem) => i.kind === 'class' && i.status !== 'cancelled' && !!i.startsAt;
+    fetchCalendar(day, until)
       .then(({ items }) => {
-        if (!alive || !items) return;
-        setClasses(items.filter((i) => i.kind === 'class' && i.status !== 'cancelled' && i.startsAt).sort(byStart));
-        setSessions(items.filter((i) => i.kind === 'session' && i.status === 'planned' && i.startsAt).sort(byStart));
+        if (!alive) return;
+        setReady(true);
+        if (!items) return;
+        setClasses(items.filter((i) => i.onDate === day && isClass(i)).sort(byStart));
+        setSessions(
+          items.filter((i) => i.onDate === day && i.kind === 'session' && i.status === 'planned' && i.startsAt).sort(byStart)
+        );
+        setLater(
+          items
+            .filter((i) => i.onDate > day && isClass(i))
+            .sort((a, b) => a.onDate.localeCompare(b.onDate) || byStart(a, b))[0] ?? null
+        );
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setReady(true);
+      });
     const tick = setInterval(() => setNow(new Date()), 60_000);
     return () => {
       alive = false;
       clearInterval(tick);
     };
   }, [enabled, reloadKey]);
-  return { classes, sessions, now };
+  return { classes, sessions, later, ready, now };
 }
 
 function minutesOf(t: string): number {

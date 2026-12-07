@@ -24,7 +24,7 @@ export type HeroArt = 'cards' | 'page' | 'flask' | 'book';
 
 export type HeroAction = {
   /** "Start" (study session), "Open" (class, task), "Done" (deadline). */
-  label: 'Start' | 'Open' | 'Done';
+  label: 'Start' | 'Open' | 'Done' | 'Add';
   onPress: () => void;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -111,6 +111,8 @@ export function UpNextHero({ pill, title, sub, art, action, countdown, note, sty
             </Animated.View>
           ) : action.label === 'Start' ? (
             <PlayMark size={14} color={look.sun} />
+          ) : action.label === 'Add' ? (
+            <LineIcon name="plus" size={16} color={look.sun} strokeWidth={2.4} />
           ) : (
             <LineIcon name="upRight" size={16} color={look.sun} strokeWidth={2.4} />
           )}

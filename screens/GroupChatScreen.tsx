@@ -20,6 +20,7 @@ import { Sheet } from '../components/Sheet';
 import { difficultyWord } from '../components/books/SetPanel';
 import { font, Glyph } from '../components/study/ui';
 import { useAuth } from '../state/AuthProvider';
+import { setOpenGroup } from '../state/chatSignals';
 import { groupApi, groupInviteMessage, GroupMember, GroupMessage, ReportKind } from '../state/groups';
 import { useNavigation } from '../state/NavigationProvider';
 import { firstName } from '../state/sharedSets';
@@ -162,6 +163,9 @@ export function GroupChatScreen({ groupId }: { groupId: string }) {
   }, [newIds]);
 
   // Live: new and deleted messages.
+  // While this chat is on screen, its messages don't also pop a notification.
+  useEffect(() => setOpenGroup(groupId), [groupId]);
+
   useEffect(() => {
     return groupApi.subscribe(groupId, {
       onInsert: (row) => {

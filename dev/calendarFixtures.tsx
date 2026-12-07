@@ -88,10 +88,28 @@ function hhmm(t: string): string {
   return `${String(hh).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
 }
 
+/**
+ * `?home=later`: Home with nothing due, no to-dos and today's classes gone
+ * (the yellow card falls back to the next class on a later day);
+ * `?home=empty`: no classes at all either ("Nothing next").
+ */
+export function homeCase(): 'later' | 'empty' | null {
+  try {
+    const search = (globalThis as { location?: { search?: string } }).location?.search;
+    const v = search ? new URLSearchParams(search).get('home') : null;
+    return v === 'later' || v === 'empty' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 function itemsFor(from: string, to: string): CalItem[] {
   const today = ymd(new Date());
   const out: CalItem[] = [];
+  const only = homeCase();
+  if (only === 'empty') return out;
   for (let d = from; d <= to; d = addDays(d, 1)) {
+    if (only === 'later' && d <= today) continue;
     const wd = ((fromYmd(d).getDay() + 6) % 7) + 1;
     if (wd <= 6) {
       GRID[wd - 1].forEach((raw, p) => {
@@ -202,7 +220,7 @@ export function installCalendarFixtures() {
   calendarDevOverrides.removeSession = async () => ({ error: null });
   todoDevOverrides.list = async (from, to) => {
     await wait(200);
-    todos = todos ?? sampleTodos();
+    todos = todos ?? (homeCase() ? [] : sampleTodos());
     return todos.filter((x) => x.dueOn >= from && x.dueOn <= to);
   };
   todoDevOverrides.add = async (input) => {

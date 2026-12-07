@@ -30,10 +30,10 @@ import { loadLastSeen, markActivitySeen } from '../state/activity';
 import { useNavigation } from '../state/NavigationProvider';
 import { useOptionalProject } from '../state/ProjectRepository';
 import type { ProjectSchedule } from '../state/projectSchedule';
-import { fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
+import { daysUntil, fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
 import { useStudyPath } from '../state/studyStreak';
 import { useTimerSession } from '../state/focusTimer';
-import { buildDueSoon } from '../state/today';
+import { buildDueSoon, DUE_SOON_DAYS } from '../state/today';
 import { fetchTodos, setTodoDone, sortTodos, Todo } from '../state/todos';
 import { useAgentNotice } from '../state/studyAgent';
 import { useFocusWeek, useMcqScore, useSyllabusPercent } from '../state/weekStats';
@@ -93,7 +93,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     openPack,
     packRoute,
   } = useNavigation();
-  const { deadlines, setDone } = useDeadlines();
+  const { deadlines, setDone, loading: deadlinesLoading } = useDeadlines();
   const currentUserId = session?.user.id;
   // The agent: the quiet re-plan on app open leaves its note here.
   const [agentNotice, setAgentNotice] = useAgentNotice(!!currentUserId);
@@ -101,7 +101,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   // note goes (an Undo puts a session back): a session added, moved or
   // applied there shows here on return.
   const overlaysClosed = calendarPage === null && agentRoutes.length === 0;
-  const { classes, sessions, now } = useTodayClasses(
+  const { classes, sessions, later, ready: classesReady, now } = useTodayClasses(
     !!currentUserId && overlaysClosed,
     `${overlaysClosed}-${agentNotice?.id ?? ''}`
   );
@@ -146,6 +146,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   // one from a day gone by sits on today) to the end of the week. Read again
   // when the calendar closes.
   const [todos, setTodos] = useState<Todo[]>([]);
+  const [todosReady, setTodosReady] = useState(false);
   const [todoSheet, setTodoSheet] = useState<{ todo: Todo | null } | null>(null);
   useEffect(() => {
     if (!currentUserId || calendarPage !== null) return;
@@ -153,9 +154,13 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     const last = planDays[planDays.length - 1];
     fetchTodos(ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30)), ymd(last))
       .then((res) => {
-        if (alive && res.todos) setTodos(res.todos);
+        if (!alive) return;
+        setTodosReady(true);
+        if (res.todos) setTodos(res.todos);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setTodosReady(true);
+      });
     return () => {
       alive = false;
     };
@@ -271,8 +276,26 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         : 'this week';
 
   // ---- Up next: a class or study session still to come today takes the
-  // card; else the item Home treats as most urgent (it then leaves the list).
-  const upNext = next ? null : (dueItems[0] ?? null);
+  // card; else the most urgent deadline, task or to-do (it then leaves the
+  // list); else the next class on a later day; else "Nothing next" with Add.
+  // The yellow card is always there.
+  const firstDue = next ? null : (dueItems[0] ?? null);
+  const firstTodo = useMemo(() => {
+    const open = todos
+      .filter((t) => !t.doneAt)
+      .map((t) => ({ t, days: daysUntil(t.dueOn, today) }))
+      .filter((x) => x.days <= DUE_SOON_DAYS)
+      .sort((a, b) => a.days - b.days || (a.t.dueAt ?? '99').localeCompare(b.t.dueAt ?? '99') || a.t.title.localeCompare(b.t.title));
+    return open[0] ?? null;
+  }, [todos, today]);
+  const todoTakes =
+    !next &&
+    !!firstTodo &&
+    (!firstDue ||
+      firstTodo.days < firstDue.days ||
+      (firstTodo.days === firstDue.days && (firstTodo.t.dueAt ?? '99') < (firstDue.dueTime ?? '99')));
+  const upNext = todoTakes ? null : firstDue;
+  const upTodo = todoTakes ? firstTodo!.t : null;
   const upNextTask = upNext?.source === 'task' ? tasks.find((t) => t.id === upNext.id) : undefined;
   const upNextDeadline = upNext?.source === 'deadline' ? deadlines.find((d) => d.id === upNext.id) : undefined;
   let hero: Hero | null = null;
@@ -321,6 +344,52 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       countdown: dueIn !== null && dueIn > 0 ? `in ${span(dueIn)}` : null,
       at: null,
     };
+  } else if (upTodo) {
+    const days = daysUntil(upTodo.dueOn, today);
+    const dueIn = days === 0 && upTodo.dueAt ? minutesUntil(upTodo.dueAt, now) : null;
+    hero = {
+      pill: duePillLabel(days, upTodo.dueOn, upTodo.dueAt, fromYmd),
+      title: upTodo.title,
+      sub: subjects.find((x) => x.id === upTodo.subjectId)?.name ?? '',
+      art: 'page',
+      action: { label: 'Done', onPress: () => markTodoDone(upTodo.id), accessibilityLabel: `Mark ${upTodo.title} done` },
+      countdown: dueIn !== null && dueIn > 0 ? `in ${span(dueIn)}` : null,
+      at: null,
+    };
+  } else if (later) {
+    const when = later.onDate === ymd(tomorrow) ? 'Tomorrow' : WEEKDAY[fromYmd(later.onDate).getDay()].slice(0, 3);
+    hero = {
+      pill: `${when} · ${clockOf(later.startsAt!)}`,
+      title: later.title,
+      sub: calSub(later),
+      art: later.detail === 'lab' ? 'flask' : 'book',
+      action: {
+        label: 'Open',
+        onPress: () => openCalendar('day'),
+        accessibilityLabel: `Open ${later.title}`,
+        accessibilityHint: 'Opens your calendar',
+      },
+      countdown: null,
+      at: { date: later.onDate, time: later.startsAt! },
+    };
+  } else if (classesReady && todosReady && !deadlinesLoading) {
+    hero = {
+      pill: 'All clear',
+      title: 'Nothing next',
+      sub: '',
+      art: 'cards',
+      action: { label: 'Add', onPress: () => setTodoSheet({ todo: null }), accessibilityLabel: 'Add a to-do' },
+      countdown: null,
+      at: null,
+    };
+  }
+
+  function markTodoDone(id: string) {
+    const doneAt = new Date().toISOString();
+    setTodos((all) => all.map((t) => (t.id === id ? { ...t, doneAt } : t)));
+    void setTodoDone(id, true).then(({ error }) => {
+      if (error) setTodos((all) => all.map((t) => (t.id === id ? { ...t, doneAt: null } : t)));
+    });
   }
 
   function tick(entry: DayEntry) {
@@ -328,13 +397,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     const day = selected === todayIndex && entry.days >= 1 ? ymd(tomorrow) : ymd(week[selected]);
     setPinned((p) => ({ ...p, [entry.key]: day }));
     if (entry.source === 'deadline') void setDone(entry.id, true);
-    else if (entry.source === 'todo') {
-      const doneAt = new Date().toISOString();
-      setTodos((all) => all.map((t) => (t.id === entry.id ? { ...t, doneAt } : t)));
-      void setTodoDone(entry.id, true).then(({ error }) => {
-        if (error) setTodos((all) => all.map((t) => (t.id === entry.id ? { ...t, doneAt: null } : t)));
-      });
-    } else repo?.setTaskStatus(entry.id, 'completed');
+    else if (entry.source === 'todo') markTodoDone(entry.id);
+    else repo?.setTaskStatus(entry.id, 'completed');
   }
 
   // ---- To do (boards PlanSwipe / PlanSwiped), the card beside the yellow
@@ -343,7 +407,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const selDate = week[selected];
   const isToday = selected === todayIndex;
   const isPast = selected < todayIndex;
-  const heroKey = upNext?.key ?? null;
+  const heroKey = upNext?.key ?? (upTodo ? `o-${upTodo.id}` : null);
   const entries = isToday
     ? [...(plan[ymd(today)] ?? []), ...(plan[ymd(tomorrow)] ?? [])].filter(
         (e) => e.key !== heroKey && (!e.done || pinned[e.key] !== undefined)

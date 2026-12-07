@@ -47,6 +47,26 @@ export function isConversationOpen(projectId: string, conversationKey: string): 
   return openConversation !== null && openConversation.projectId === projectId && openConversation.conversationKey === conversationKey;
 }
 
+/**
+ * Which study group's chat is on screen (GroupChatScreen while mounted:
+ * it is the one open pack, so mounted means visible). The notification
+ * handler skips the banner for that group's messages; they arrive in the
+ * open chat live.
+ */
+let openGroup: { groupId: string } | null = null;
+
+export function setOpenGroup(groupId: string): () => void {
+  const mine = { groupId };
+  openGroup = mine;
+  return () => {
+    if (openGroup === mine) openGroup = null;
+  };
+}
+
+export function isGroupOpen(groupId: string): boolean {
+  return openGroup !== null && openGroup.groupId === groupId;
+}
+
 /** The conversation key a message push points at, from the receiver's point of view (see notifyMessage). */
 export function pushConversationKey(conversationOtherUserId: string | null | undefined): string {
   return conversationOtherUserId ? `dm:${conversationOtherUserId}` : 'group';

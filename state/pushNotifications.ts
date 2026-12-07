@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { isConversationOpen, pushConversationKey } from './chatSignals';
+import { isConversationOpen, isGroupOpen, pushConversationKey } from './chatSignals';
 
 const LAST_TOKEN_KEY = 'groupmate:pushToken';
 
@@ -23,12 +23,14 @@ export function configureNotificationHandler(): void {
       // PushNotificationRegistrar still turns it into a refetch, so the
       // message itself shows up in the open chat instead.
       const data = notification.request.content.data as
-        | { kind?: string; projectId?: string; conversationOtherUserId?: string | null }
+        | { kind?: string; projectId?: string; conversationOtherUserId?: string | null; groupId?: string }
         | undefined;
       const forOpenThread =
-        data?.kind === 'message' &&
-        typeof data.projectId === 'string' &&
-        isConversationOpen(data.projectId, pushConversationKey(data.conversationOtherUserId));
+        (data?.kind === 'message' &&
+          typeof data.projectId === 'string' &&
+          isConversationOpen(data.projectId, pushConversationKey(data.conversationOtherUserId))) ||
+        // A study group's message while that group's chat is open.
+        (data?.kind === 'group_message' && typeof data.groupId === 'string' && isGroupOpen(data.groupId));
       // The study alarm and the end of a focus run (or timer phase) draw their own screen
       // when the app is open (components/focus): sound, no banner.
       if (data?.kind === 'study_alarm' || data?.kind === 'focus_end' || data?.kind === 'focus_timer') {

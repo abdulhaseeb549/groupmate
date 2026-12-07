@@ -17,7 +17,7 @@ import { AddDeadlineFlow } from '../components/deadlines/AddDeadlineFlow';
 import { AgentScreens } from '../components/agent/AgentScreens';
 import { AgentPreviewStart, installAgentFixtures } from './agentFixtures';
 import { CalendarOverlay } from '../screens/CalendarScreen';
-import { CalendarPreviewStart, installCalendarFixtures } from './calendarFixtures';
+import { CalendarPreviewStart, homeCase, installCalendarFixtures } from './calendarFixtures';
 import { PackScreens } from '../components/pack/PackScreens';
 import { installPackFixtures, PackPreviewStart } from './packFixtures';
 import { installShareFixtures, SharePreviewStart } from './shareFixtures';
@@ -278,7 +278,7 @@ function FakeProject() {
 const PREVIEW_LOADER = { refetch: () => {}, switchProject: () => {} };
 
 function FakeDeadlines({ children }: { children: React.ReactNode }) {
-  const [deadlines, setDeadlines] = useState<Deadline[]>(previewDeadlines);
+  const [deadlines, setDeadlines] = useState<Deadline[]>(() => (homeCase() ? [] : previewDeadlines));
   deadlineDevOverrides.parse = async () => {
     await new Promise((r) => setTimeout(r, 700));
     return { deadlines: previewFoundDeadlines().map((d) => ({ ...d, key: newDraftKey() })), error: null };
