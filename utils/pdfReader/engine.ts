@@ -60,6 +60,10 @@ function b64ToBytes(b64) {
   return out;
 }
 
+function tidy(out) {
+  return out.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function cleanText(items) {
   let out = '';
   for (const it of items) {
@@ -67,7 +71,277 @@ function cleanText(items) {
     out += it.str;
     out += it.hasEOL ? '\n' : (it.str && !/\s$/.test(it.str) ? ' ' : '');
   }
-  return out.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return tidy(out);
+}
+
+// ---- 8 Dec: three checks on what pdf.js reads, still without any AI.
+// 1. Junk letters (Hindi typed in an old font, a font with no letter map,
+//    Indian scripts read in glyph order): the page goes as a picture instead.
+// 2. Two columns read across the page: put back in column order.
+// 3. Small raised or lowered numbers (H2O, x2): kept as H₂O and x², and the
+//    pieces of one word (letter-spaced lines, kerning) joined back up.
+
+const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '–': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ' };
+const SUB = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '−': '₋', '–': '₋', '=': '₌', '(': '₍', ')': '₎', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ', 'h': 'ₕ', 'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'p': 'ₚ', 's': 'ₛ', 't': 'ₜ' };
+
+/** Each piece of text with where it sits (PDF units, y up) and its size. */
+function boxesOf(items) {
+  const out = [];
+  for (const it of items) {
+    if (typeof it.str !== 'string') continue;
+    const t = it.transform || [1, 0, 0, 1, 0, 0];
+    const size = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || 10;
+    const w = Number(it.width) > 0 ? Number(it.width) : 0;
+    const flat = Math.abs(t[1]) < 0.01 && Math.abs(t[2]) < 0.01 && t[0] > 0 && t[3] > 0;
+    out.push({ s: unspace(it.str), x0: t[4], x1: t[4] + w, y: t[5], size: size, w: w, eol: !!it.hasEOL, flat: flat });
+  }
+  return out;
+}
+
+/** "b a l a n c e d" (a stretched line, read with a space after every letter) back to "balanced". */
+function unspace(s) {
+  return /^\s*[A-Za-z](?: [a-z]){2,}\s*$/.test(s) ? s.replace(/(\S) (?=\S)/g, '$1') : s;
+}
+
+function sameLine(a, b) {
+  return Math.abs(a.y - b.y) <= Math.max(a.size, b.size) * 0.5;
+}
+
+/** 'sup' or 'sub' when b is a small piece just after base, raised or lowered (the 2 in H2O). */
+function scriptKind(b, base) {
+  const s = b.s.trim();
+  if (!s || s.length > 6 || !b.flat || !base.flat || !base.w) return null;
+  if (b.size > base.size * 0.85) return null;
+  if (!/^[0-9a-z+\-−–=()*′]+$/i.test(s)) return null;
+  const gap = b.x0 - base.x1;
+  if (gap < -base.size * 0.3 || gap > base.size * 0.15) return null;
+  const dy = b.y - base.y;
+  if (dy > base.size * 0.15 && dy < base.size * 0.8) return 'sup';
+  if (dy < -base.size * 0.05 && dy > -base.size * 0.6) return 'sub';
+  return null;
+}
+
+/** A small raised number printed before what it belongs to (the 12 of ¹²C). */
+function leadsInto(b, next) {
+  const s = b.s.trim();
+  if (!next || !/^\d{1,3}$/.test(s) || !b.flat || !next.flat || !b.w) return false;
+  if (b.size > next.size * 0.85 || !/^[A-Z]/.test(next.s)) return false;
+  const gap = next.x0 - b.x1;
+  if (gap < -next.size * 0.3 || gap > next.size * 0.15) return false;
+  const dy = b.y - next.y;
+  return dy > next.size * 0.15 && dy < next.size * 0.8;
+}
+
+function toScript(s, kind) {
+  // 17th, 2nd: the ending reads fine as it is.
+  if (kind === 'sup' && /^(st|nd|rd|th)$/i.test(s)) return s;
+  const map = kind === 'sup' ? SUP : SUB;
+  let out = '';
+  for (const ch of s) {
+    if (!map[ch]) return (kind === 'sup' ? '^' : '_') + (s.length > 1 ? '(' + s + ')' : s);
+    out += map[ch];
+  }
+  return out;
+}
+
+/** Two pieces of one word: same line, the second starting where the first ends. */
+function glued(a, b) {
+  if (!a.flat || !b.flat || !a.w || !sameLine(a, b)) return false;
+  if (!/\S$/.test(a.s) || !/^\S/.test(b.s)) return false;
+  const size = Math.max(a.size, b.size);
+  const gap = b.x0 - a.x1;
+  return gap > -size * 0.25 && gap < size * 0.1;
+}
+
+/** The pieces in the order given, as text: line ends kept, raised and lowered pieces marked, split words joined. */
+function joinFlow(seq) {
+  let out = '';
+  let base = null;
+  let prev = null;
+  let sep = false;
+  // A space piece waits for what follows: pdf.js adds one after a small number even when nothing is between (H2 O).
+  let space = false;
+  // Set by a raised number that leads into the next piece (¹²C): no space after it.
+  let lead = false;
+  for (let i = 0; i < seq.length; i++) {
+    const b = seq[i];
+    if (!b.eol && !b.s.trim()) {
+      space = true;
+      continue;
+    }
+    if (base && !sameLine(b, base)) base = null;
+    const kind = base && b.s.trim() ? scriptKind(b, base) : null;
+    let next = null;
+    if (!kind && !b.eol) for (let j = i + 1; j < seq.length && !next; j++) if (seq[j].s.trim()) next = seq[j];
+    if (kind) {
+      out = out.replace(/[ \t]+$/, '') + toScript(b.s.trim(), kind);
+    } else if (leadsInto(b, next)) {
+      if (sep || space) out += ' ';
+      out += toScript(b.s.trim(), 'sup');
+      lead = true;
+    } else {
+      if ((sep || space) && !lead && !(prev && glued(prev, b))) out += ' ';
+      out += b.s;
+      if (b.s.trim()) base = b;
+      lead = false;
+    }
+    space = false;
+    prev = b.s.trim() ? b : prev;
+    if (b.eol) {
+      out += '\n';
+      base = null;
+      prev = null;
+      sep = false;
+    } else sep = !/\s$/.test(b.s);
+  }
+  return out;
+}
+
+/** Lines from top to bottom (pieces at about the same height, both columns together). */
+function linesOf(bs) {
+  const items = bs.filter(function (b) { return b.s.trim(); }).sort(function (a, b) { return b.y - a.y || a.x0 - b.x0; });
+  const lines = [];
+  for (const b of items) {
+    const L = lines[lines.length - 1];
+    if (L && Math.abs(L.y - b.y) <= Math.max(L.size, b.size) * 0.5) {
+      L.items.push(b);
+      if (b.size > L.size) { L.size = b.size; L.y = b.y; }
+    } else lines.push({ y: b.y, size: b.size, items: [b] });
+  }
+  return lines;
+}
+
+/** The white strip between two columns of running text, or null for a one-column page (or a table). */
+function gutterOf(lines, bs, view) {
+  const W = view[2] - view[0];
+  const txt = bs.filter(function (b) { return b.s.trim(); });
+  if (!(W > 0) || txt.length < 20 || lines.length < 12) return null;
+  let measured = 0;
+  for (const b of txt) if (b.flat && b.w) measured++;
+  if (measured < txt.length * 0.9) return null;
+  const d = W * 0.006;
+  let best = null;
+  for (let i = 30; i <= 70; i++) {
+    const g = view[0] + (W * i) / 100;
+    let blocked = 0, both = 0, lc = 0, ln = 0, rc = 0, rn = 0;
+    for (const L of lines) {
+      let hit = false, l = 0, r = 0;
+      for (const b of L.items) {
+        if (b.x1 > g - d && b.x0 < g + d) hit = true;
+        else if (b.x1 <= g) l += b.s.trim().length;
+        else r += b.s.trim().length;
+      }
+      if (hit) { blocked++; continue; }
+      if (l) { lc += l; ln++; }
+      if (r) { rc += r; rn++; }
+      if (l && r) both++;
+    }
+    if (!best || blocked < best.blocked || (blocked === best.blocked && both > best.both)) {
+      best = { g: g, d: d, blocked: blocked, both: both, lc: lc, ln: ln, rc: rc, rn: rn };
+    }
+  }
+  if (!best || best.blocked > lines.length * 0.25 || best.both < 6 || !best.ln || !best.rn) return null;
+  // Running text, not a two-column table: long lines on both sides, and plenty on each.
+  if (best.lc / best.ln < 20 || best.rc / best.rn < 20) return null;
+  const all = best.lc + best.rc;
+  if (best.lc < all * 0.25 || best.rc < all * 0.25) return null;
+  return best;
+}
+
+/** Does the file's own order jump between the columns line by line? Most PDFs keep columns whole. */
+function readsAcross(bs, gut) {
+  let side = 0, switches = 0;
+  for (const b of bs) {
+    if (!b.s.trim() || (b.x1 > gut.g - gut.d && b.x0 < gut.g + gut.d)) continue;
+    const now = (b.x0 + b.x1) / 2 < gut.g ? 1 : 2;
+    if (side && now !== side) switches++;
+    side = now;
+  }
+  return switches > Math.max(8, gut.both * 0.5);
+}
+
+/** Left column, then right, between full-width lines (titles, captions); each line's pieces left to right. */
+function columnLines(lines, gut) {
+  const out = [];
+  let left = [], right = [];
+  function flush() {
+    for (const L of left) out.push(L);
+    for (const L of right) out.push(L);
+    left = [];
+    right = [];
+  }
+  for (const L of lines) {
+    if (L.items.some(function (b) { return b.x1 > gut.g - gut.d && b.x0 < gut.g + gut.d; })) {
+      flush();
+      out.push(L.items);
+      continue;
+    }
+    const l = [], r = [];
+    for (const b of L.items) ((b.x0 + b.x1) / 2 < gut.g ? l : r).push(b);
+    if (l.length) left.push(l);
+    if (r.length) right.push(r);
+  }
+  flush();
+  return out.map(function (items) { return items.slice().sort(function (a, b) { return a.x0 - b.x0; }); });
+}
+
+/** A page's text: in column order when the file reads across, with raised and lowered pieces kept. */
+function pageText(items, page) {
+  const bs = boxesOf(items);
+  const turned = ((page.rotate || 0) % 180) !== 0;
+  const lines = turned ? null : linesOf(bs);
+  const gut = lines ? gutterOf(lines, bs, page.view) : null;
+  const text = gut && readsAcross(bs, gut)
+    ? columnLines(lines, gut).map(function (line) { return joinFlow(line); }).join('\n')
+    : joinFlow(bs);
+  return tidy(text);
+}
+
+function isLetter(c) {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 0xc0 && c <= 0x24f) || (c >= 0x370 && c <= 0x4ff) || (c >= 0x900 && c <= 0xdff) || (c >= 0x4e00 && c <= 0x9fff);
+}
+
+/** Text that is not readable words, though the page looks fine: send the page as a picture. */
+function looksJunk(text) {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const chars = t.replace(/ /g, '');
+  if (chars.length < 60) return false;
+  let bad = 0, letters = 0, marks = 0;
+  for (const ch of chars) {
+    const c = ch.charCodeAt(0);
+    if (c === 0xfffd || (c >= 0xe000 && c <= 0xf8ff) || c < 0x20 || (c >= 0x7f && c <= 0x9f)) bad++;
+    else if (isLetter(c)) letters++;
+    else if ((c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126)) marks++;
+  }
+  // Boxes and unknown signs where letters should be.
+  if (bad / chars.length > 0.05) return true;
+  // A font with no letter map: mostly symbols.
+  if (letters / chars.length < 0.3 && marks / chars.length > 0.45) return true;
+  // Indian scripts read in glyph order: words that start with a vowel sign (the ि of कि before its letter).
+  let indic = 0, broken = 0;
+  for (const w of t.split(' ')) {
+    let has = false;
+    for (const ch of w) { const c = ch.charCodeAt(0); if (c >= 0x900 && c <= 0xdff) { has = true; break; } }
+    if (!has) continue;
+    indic++;
+    const c = w.charCodeAt(0);
+    if (c >= 0x900 && c <= 0xdff) {
+      const o = (c - 0x900) % 0x80;
+      if ((o >= 0x01 && o <= 0x03) || (o >= 0x3a && o <= 0x4d) || (o >= 0x55 && o <= 0x57) || o === 0x62 || o === 0x63) broken++;
+    }
+  }
+  if (indic >= 12 && broken / indic > 0.08) return true;
+  // Hindi or Marathi typed in an old font (Kruti Dev and the like): Latin letters full of k, short of vowels.
+  const low = t.match(/[a-z]/g) || [];
+  if (low.length >= 80) {
+    let k = 0, v = 0;
+    for (const ch of low) {
+      if (ch === 'k') k++;
+      else if (ch === 'a' || ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u') v++;
+    }
+    if (k / low.length > 0.06 && v / low.length < 0.3) return true;
+  }
+  return false;
 }
 
 async function pageNumberOf(dest) {
@@ -112,7 +386,8 @@ async function looksScanned() {
   for (const p of picks) {
     const page = await doc.getPage(p);
     const tc = await page.getTextContent();
-    if (cleanText(tc.items).length >= 80) textPages++;
+    const text = cleanText(tc.items);
+    if (text.length >= 80 && !looksJunk(text)) textPages++;
     page.cleanup();
   }
   return textPages * 2 < picks.length;
@@ -270,8 +545,9 @@ async function extract(msg) {
   for (let p = from; p <= to; p++) {
     const page = await doc.getPage(p);
     const tc = await page.getTextContent();
-    const text = cleanText(tc.items);
-    if (text.length < 60) {
+    const text = pageText(tc.items, page);
+    // No text layer, or text that is not readable words: the page goes as a picture.
+    if (text.length < 60 || looksJunk(text)) {
       if (scans.length < msg.maxScans) scans.push({ page: p, data: await renderPage(page, 1100) });
       else scansSkipped++;
     } else {
