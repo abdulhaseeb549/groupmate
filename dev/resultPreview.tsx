@@ -11,7 +11,7 @@ import { Book } from '../state/books';
  * its own, with a made-up attempt, so the three moods can be checked without
  * playing a test. Close / Done plays it again. Open page opens the reader
  * over it, as BooksScreen does. &prev=4 is the last go on the chapter (the
- * "Up from 4" chip); Fix the N I missed plays a made-up fix round with every
+ * "Up from 4" chip); Redo the N wrong ones plays a made-up fix round with every
  * one right. Preview only (PreviewGate).
  */
 

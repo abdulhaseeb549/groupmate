@@ -23,7 +23,7 @@ import { BottomBar, card, CircleButton, Flame, font, Glyph, PrimaryButton, SoftB
  *
  * Below: the sheet's own content (a chapter's test: TestReview), then the
  * friends on this quiz from the real leaderboard. "Again" opens a new quiz,
- * "Done" goes back. Under 80%, where it is offered, "Fix the 4 I missed" leads
+ * "Done" goes back. Under 80%, where it is offered, "Redo the 4 wrong ones" leads
  * (only those questions again) and Done sits beside it. "Up from 7" joins the
  * chips when this go beat the last one on the chapter.
  */
@@ -45,7 +45,7 @@ type Props = {
   onAgain?: () => void;
   onDone: () => void;
   /**
-   * Fix the 4 I missed: those questions again. Under 80% it is the main
+   * Redo the 4 wrong ones: those questions again. Under 80% it is the main
    * button and Done moves to the left (board: Good effort, Tough one).
    */
   onFix?: () => void;
@@ -322,7 +322,7 @@ export function QuizResult({
         {fixFirst && onFix ? (
           <>
             <SoftButton label="Done" onPress={onDone} />
-            <PrimaryButton label={`Fix the ${missed} I missed`} onPress={onFix} style={styles.flex} />
+            <PrimaryButton label={missed === 1 ? 'Redo the wrong one' : `Redo the ${missed} wrong ones`} onPress={onFix} style={styles.flex} />
           </>
         ) : (
           <>

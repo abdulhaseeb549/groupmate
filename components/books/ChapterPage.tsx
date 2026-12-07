@@ -62,7 +62,7 @@ type Props = {
 type Stage = 'page' | 'notes' | 'quiz' | 'result' | 'written';
 /**
  * test = Revise's Test yourself; mcq = the chapter's own set; set = one the student made (size, level);
- * practice = after Written; fix = only the ones just missed (Fix the 4 I missed), nothing saved.
+ * practice = after Written; fix = only the ones just missed (Redo the 4 wrong ones), nothing saved.
  */
 type RunKind = 'test' | 'mcq' | 'set' | 'practice' | 'fix';
 
@@ -98,7 +98,7 @@ type Result = {
   revisedDay: RevisionDay | null;
   /** The last set on this chapter before this one ("Up from 7"). */
   previous: { score: number; total: number } | null;
-  /** Only the questions missed, for Fix the 4 I missed; null when none were. */
+  /** Only the questions missed, for Redo the 4 wrong ones; null when none were. */
   fix: PackQuiz | null;
 };
 
@@ -372,7 +372,7 @@ export function ChapterPage({
     setTab(kind === 'test' ? 'revise' : kind === 'practice' ? 'written' : 'mcq');
   }
 
-  /** Fix the 4 I missed: those questions again, straight away. Nothing is saved; Done goes where the first set's would. */
+  /** Redo the 4 wrong ones: those questions again, straight away. Nothing is saved; Done goes where the first set's would. */
   function fixMissed() {
     if (!result?.fix) return;
     clock.start(quizTimeMs(result.fix.questions.length, result.difficulty));

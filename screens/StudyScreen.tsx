@@ -149,7 +149,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const [bestStreak, setBestStreak] = useState(0);
   // Each pick of the attempt on screen (null: not answered), for the result's "What you missed".
   const [answers, setAnswers] = useState<(number | null)[]>([]);
-  // "Fix the 4 I missed": the round on screen is only the missed ones. Nothing is saved.
+  // "Redo the 4 wrong ones": the round on screen is only the missed ones. Nothing is saved.
   const [fixRound, setFixRound] = useState(false);
   // The quiz starts on its first part while the rest are still writing.
   const [moreComing, setMoreComing] = useState(false);
@@ -741,7 +741,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   }
 
   /**
-   * "Fix the 4 I missed": those questions again, straight away. Nothing is
+   * "Redo the 4 wrong ones": those questions again, straight away. Nothing is
    * saved, and a review's schedule stays as the first answers set it.
    */
   function fixMissed() {
