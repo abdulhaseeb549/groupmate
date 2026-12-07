@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
 import { Glyph, GlyphName } from './glyphs';
+import { Switch } from '../calendar/parts';
 import { colors, look } from '../../theme';
 
 /**
@@ -162,6 +163,47 @@ export function ListRow({ glyph, tile, ink, label, value, onPress, danger, first
         <View style={styles.rowEnd}>
           {value ? <Text style={styles.rowValue}>{value}</Text> : null}
           {danger ? null : <Glyph name="chevron" size={16} color={grey.chevron} strokeWidth={2.2} />}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A .f-row whose end is an on/off switch instead of a chevron; the whole row flips it. */
+export function SwitchRow({
+  glyph,
+  tile,
+  ink,
+  label,
+  value,
+  onChange,
+  first,
+}: {
+  glyph: GlyphName;
+  tile: string;
+  ink: string;
+  label: string;
+  /** Null while loading: the switch waits, so it never shows the wrong state. */
+  value: boolean | null;
+  onChange: (next: boolean) => void;
+  first?: boolean;
+}) {
+  return (
+    <View>
+      {first ? null : <RowDivider />}
+      <Pressable
+        onPress={() => value !== null && onChange(!value)}
+        accessible={false}
+        style={({ pressed }) => [styles.row, pressed && value !== null && styles.rowPressed]}
+      >
+        <View style={[styles.tile, { backgroundColor: tile }]}>
+          <Glyph name={glyph} size={19.2} color={ink} />
+        </View>
+        <Text style={styles.rowLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        <View style={[styles.rowEnd, value === null && styles.switchWaiting]}>
+          <Switch value={value ?? false} onChange={(next) => value !== null && onChange(next)} label={label} />
         </View>
       </Pressable>
     </View>
@@ -322,6 +364,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  switchWaiting: {
+    opacity: 0.4,
   },
   rowValue: {
     fontFamily: font.medium,

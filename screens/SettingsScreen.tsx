@@ -8,7 +8,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GradientButton } from '../components/GradientButton';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { Rise } from '../components/home/homeMotion';
-import { font, Group, ListRow, Notice, SoftField, TopBar } from '../components/settings/parts';
+import { font, Group, ListRow, Notice, SoftField, SwitchRow, TopBar } from '../components/settings/parts';
+import { useMorningSummary } from '../state/morningSummary';
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
@@ -144,6 +145,7 @@ function SettingsList({
   }, [session?.user.id, refreshKey]);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const notifications = useNotificationStatus();
+  const morning = useMorningSummary(session?.user.id);
   const update = useUpdateCheck();
   // Study groups' blocks (0043); the row stays hidden until groups are on the server.
   const blocked = useBlockedCount();
@@ -242,6 +244,14 @@ function SettingsList({
             value={notifications.label}
             onPress={notifications.open}
             accessibilityHint={notifications.hint}
+          />
+          <SwitchRow
+            glyph="sun"
+            tile={look.peach}
+            ink={look.peachInk}
+            label="Morning summary"
+            value={morning.on}
+            onChange={morning.set}
           />
           <ListRow
             glyph="book"
