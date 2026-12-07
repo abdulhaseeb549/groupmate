@@ -17,6 +17,7 @@ import { shortDate } from '../../state/studyCall';
 import { LastSet, loadLastSet, saveLastSet } from '../../state/lastSet';
 import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../../state/studyPack';
 import { setShareMessage, sharedSetApi, ShareTarget } from '../../state/sharedSets';
+import { groupApi } from '../../state/groups';
 import { ShareClassCard } from '../share/ShareClassCard';
 import { ShareSetSheet } from '../share/ShareSetSheet';
 import { Difficulty } from '../../state/studyQuiz';
@@ -420,8 +421,22 @@ export function ChapterPage({
     return out.data;
   }
 
+  /** A class (0042) or a study group's chat (0043): one copy, one ranking, either way. */
   async function shareWithClass(spaceId: string) {
+    const target = share.targets?.find((t) => t.spaceId === spaceId);
     setShare((st) => ({ ...st, sharing: true, error: null }));
+    if (target?.kind === 'group') {
+      const copy = share.copy ?? (await shareTo([]));
+      if (!copy) return;
+      const posted = await groupApi.postSet(spaceId, copy.quizId);
+      if (!alive.current) return;
+      if (!posted.ok) {
+        setShare((st) => ({ ...st, sharing: false, error: posted.error }));
+        return;
+      }
+      setShare((st) => ({ ...st, sharing: false, sharedTo: [...st.sharedTo, spaceId] }));
+      return;
+    }
     const copy = await shareTo([spaceId]);
     if (!copy) return;
     setShare((st) => ({ ...st, sharing: false, sharedTo: [...st.sharedTo, spaceId] }));

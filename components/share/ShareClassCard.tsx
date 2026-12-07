@@ -13,11 +13,16 @@ import { FaceStack } from './shareParts';
  */
 export function ShareClassCard({ targets, onPress }: { targets: ShareTarget[] | null; onPress: () => void }) {
   const first = targets?.[0] ?? null;
-  const title = first ? 'Share with your class' : 'Share with friends';
+  const title = first ? (first.kind === 'group' ? 'Share with your group' : 'Share with your class') : 'Share with friends';
+  const size = first
+    ? first.kind === 'group'
+      ? `${first.members} ${first.members === 1 ? 'person' : 'people'}`
+      : `${first.members} ${first.members === 1 ? 'student' : 'students'}`
+    : '';
   const sub = first
     ? targets!.length > 1
       ? `${first.name} and ${targets!.length - 1} more`
-      : `${first.name} · ${first.members} ${first.members === 1 ? 'student' : 'students'}`
+      : `${first.name} · ${size}`
     : 'Send a link on WhatsApp';
   return (
     <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}: ${sub}`} containerStyle={c.wrap} style={[card, c.card]}>

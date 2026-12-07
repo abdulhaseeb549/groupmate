@@ -14,6 +14,8 @@ import { QuizResult } from '../components/study/QuizResult';
 import { clockWords, quizTimeMs, useQuizClock } from '../components/study/quizClock';
 import { BottomBar, CircleButton, ErrorNote, font, Glyph } from '../components/study/ui';
 import { useNavigation } from '../state/NavigationProvider';
+import type { PackRoute } from '../state/packRoutes';
+import { ReportSheet } from '../components/groups/ReportSheet';
 import { firstName, ordinal, SharedSet, sharedSetApi } from '../state/sharedSets';
 import { packApi, PackQuiz } from '../state/studyPack';
 import { LeaderRow } from '../state/studyQuiz';
@@ -61,9 +63,9 @@ function newRun(quiz: PackQuiz, fix = false): Run {
   return { quiz, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: now, startedAt: now, fix };
 }
 
-export function SharedSetScreen({ quizId }: { quizId: string }) {
+export function SharedSetScreen({ quizId, back: backTo = null }: { quizId: string; back?: PackRoute | null }) {
   const insets = useSafeAreaInsets();
-  const { closePack } = useNavigation();
+  const { closePack, openPack } = useNavigation();
   const scrim = useHeaderScrim();
   const [set, setSet] = useState<SharedSet | null>(null);
   const [rows, setRows] = useState<LeaderRow[] | null>(null);
@@ -75,6 +77,7 @@ export function SharedSetScreen({ quizId }: { quizId: string }) {
   const [run, setRun] = useState<Run | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   // Bumped after your go, so the ranking under the result looks again.
   const [boardKey, setBoardKey] = useState(0);
 
@@ -239,10 +242,11 @@ export function SharedSetScreen({ quizId }: { quizId: string }) {
       return;
     }
     if (stage === 'result') return resultDone();
-    closePack();
+    if (backTo) openPack(backTo);
+    else closePack();
   }
 
-  useHardwareBackHandler(back);
+  useHardwareBackHandler(back, !reportOpen);
 
   /* ---------------------------- drawing ---------------------------- */
 
@@ -317,6 +321,7 @@ export function SharedSetScreen({ quizId }: { quizId: string }) {
           </View>
           <View style={s.topRow}>
             <CircleButton onPress={back} label="Back" glyph="back" tone="onColor" />
+            {set && !set.mine ? <CircleButton onPress={() => setReportOpen(true)} label="Report this set" glyph="more" tone="onColor" /> : null}
           </View>
           <Rise>
             <Text style={s.eyebrow} numberOfLines={1}>
@@ -403,6 +408,14 @@ export function SharedSetScreen({ quizId }: { quizId: string }) {
       ) : null}
 
       <RankingSheet visible={boardOpen} onClose={() => setBoardOpen(false)} set={set} quizId={quizId} />
+      <ReportSheet
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        kind="shared_set"
+        targetId={set?.quizId ?? null}
+        title="Report this set"
+        author={set && !set.mine ? { userId: set.sharerId, name: set.sharerName } : null}
+      />
     </View>
   );
 }

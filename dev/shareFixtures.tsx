@@ -27,6 +27,7 @@ const param = (key: string): string | null => {
 
 const TARGETS: ShareTarget[] = [
   {
+    kind: 'class',
     spaceId: 'space-batch-b',
     name: 'Batch B',
     members: 62,
@@ -36,7 +37,17 @@ const TARGETS: ShareTarget[] = [
       { initials: 'KS', bg: '#E1EEFF', fg: '#2B5FB0' },
     ],
   },
-  { spaceId: 'space-mbbs-1', name: 'MBBS 1st year', members: 148, faces: [] },
+  { kind: 'class', spaceId: 'space-mbbs-1', name: 'MBBS 1st year', members: 148, faces: [] },
+  {
+    kind: 'group',
+    spaceId: 'grp-anatomy',
+    name: 'Anatomy squad',
+    members: 6,
+    faces: [
+      { initials: 'AK', bg: '#EAF8F2', fg: '#147A52' },
+      { initials: 'BA', bg: '#FDE6EF', fg: '#A33461' },
+    ],
+  },
 ];
 
 const PEOPLE: [string, string, string, string][] = [

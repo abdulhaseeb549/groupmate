@@ -5,13 +5,16 @@ import { useNavigation } from '../state/NavigationProvider';
 import { configureNotificationHandler, registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
 import { useOptionalProject, useProjectLoader } from '../state/ProjectRepository';
 import { useIncomingSetLinks } from '../utils/setLink';
+import { useIncomingGroupLinks } from '../state/groups';
 
 type NotificationData = {
-  kind?: 'message' | 'task_assigned' | 'nudge' | 'class_set';
+  kind?: 'message' | 'task_assigned' | 'nudge' | 'class_set' | 'group_message';
   projectId?: string;
   conversationOtherUserId?: string | null;
   /** class_set: the set a classmate shared (migration 0042). */
   quizId?: string;
+  /** group_message: the study group it was said in (migration 0043). */
+  groupId?: string;
 };
 
 /**
@@ -59,9 +62,21 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
     openPack({ name: 'sharedSet', quizId });
   });
 
+  // groupmate://group/CODE: a friend's invite opens Groups with the group to join.
+  useIncomingGroupLinks((code) => {
+    setActiveTab('study');
+    openPack({ name: 'groups', join: code });
+  });
+
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as NotificationData;
+      // A message in one of your study groups: its chat.
+      if (data.kind === 'group_message' && typeof data.groupId === 'string') {
+        setActiveTab('study');
+        openPack({ name: 'group', groupId: data.groupId });
+        return;
+      }
       // A classmate shared a set with your class: straight to it.
       if (data.kind === 'class_set' && typeof data.quizId === 'string') {
         setActiveTab('study');

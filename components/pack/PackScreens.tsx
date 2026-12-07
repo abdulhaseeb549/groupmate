@@ -2,13 +2,15 @@ import { StyleSheet, View } from 'react-native';
 import { BooksScreen } from '../../screens/BooksScreen';
 import { PackScreen } from '../../screens/PackScreen';
 import { SharedSetScreen } from '../../screens/SharedSetScreen';
+import { GroupsScreen } from '../../screens/GroupsScreen';
+import { GroupChatScreen } from '../../screens/GroupChatScreen';
 import { useNavigation } from '../../state/NavigationProvider';
 import { isBooksRoute } from '../../state/packRoutes';
 import { colors } from '../../theme';
 
 /**
- * Books, syllabus, "what did you learn today", today's pack and a set
- * shared with your class, over the tabs while `packRoute` is set
+ * Books, syllabus, "what did you learn today", today's pack, a set
+ * shared with your class and study groups, over the tabs while `packRoute` is set
  * (state/packRoutes.ts). A new route mounts its screen fresh.
  */
 export function PackScreens() {
@@ -18,7 +20,11 @@ export function PackScreens() {
   return (
     <View style={styles.layer}>
       {packRoute.name === 'sharedSet' ? (
-        <SharedSetScreen key={key} quizId={packRoute.quizId} />
+        <SharedSetScreen key={key} quizId={packRoute.quizId} back={packRoute.back ?? null} />
+      ) : packRoute.name === 'groups' ? (
+        <GroupsScreen key={key} join={packRoute.join ?? null} />
+      ) : packRoute.name === 'group' ? (
+        <GroupChatScreen key={key} groupId={packRoute.groupId} />
       ) : isBooksRoute(packRoute) ? (
         <BooksScreen key={key} route={packRoute} />
       ) : (

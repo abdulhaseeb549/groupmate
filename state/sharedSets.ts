@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { callRpc, fail, Result } from './studyCall';
 import { Difficulty, fetchLeaderboard, fetchQuizQuestions, joinQuiz, LeaderRow, recordAttempt } from './studyQuiz';
 import type { ExtractedQuestion } from './studyQuiz';
+import { groupApi } from './groups';
 
 /**
  * Shared sets (backend migration 0042_class_shared_sets.sql): a chapter's
@@ -15,8 +16,11 @@ import type { ExtractedQuestion } from './studyQuiz';
 
 export type Face = { initials: string; bg: string | null; fg: string | null };
 
-/** A class you can share to: its size, and three classmates for the card's faces. */
-export type ShareTarget = { spaceId: string; name: string; members: number; faces: Face[] };
+/**
+ * A class or a study group (0043) you can share to: its size, and three
+ * people for the card's faces. `spaceId` is the class's id, or the group's.
+ */
+export type ShareTarget = { kind: 'class' | 'group'; spaceId: string; name: string; members: number; faces: Face[] };
 
 export type SharedSet = {
   quizId: string;
@@ -98,14 +102,19 @@ export type ShareInput = {
 };
 
 export const sharedSetApi = {
-  /** Your classes, with how many are in each. */
+  /** Your classes, then your study groups, with how many are in each. */
   async targets(): Promise<Result<ShareTarget[]>> {
     if (sharedSetDevOverrides.targets) return sharedSetDevOverrides.targets();
-    const out = friendly(await callRpc<any[]>('share_targets'));
-    if (!out.ok) return out;
-    return {
-      ok: true,
-      data: (out.data ?? []).map((r) => ({
+    const [raw, groups] = await Promise.all([callRpc<any[]>('share_targets'), groupApi.list()]);
+    const out = friendly(raw);
+    // Groups not on the server yet (0043): the classes alone, as before.
+    const groupTargets: ShareTarget[] = groups.ok
+      ? groups.data.map((g) => ({ kind: 'group', spaceId: g.groupId, name: g.name, members: g.members, faces: g.faces }))
+      : [];
+    if (!out.ok) return groupTargets.length > 0 ? { ok: true, data: groupTargets } : out;
+    const classTargets = (out.data ?? []).map(
+      (r): ShareTarget => ({
+        kind: 'class',
         spaceId: r.space_id,
         name: r.name,
         members: r.members ?? 0,
@@ -114,8 +123,9 @@ export const sharedSetApi = {
           bg: f?.bg ?? null,
           fg: f?.fg ?? null,
         })),
-      })),
-    };
+      })
+    );
+    return { ok: true, data: [...classTargets, ...groupTargets] };
   },
 
   /** Makes (or reuses) the shared copy, shares it with the classes, and returns its code. */

@@ -1,4 +1,4 @@
-import { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -28,6 +28,7 @@ import { PdfGlyph, TeamHeaderArt } from '../components/chat/ChatArt';
 import { ChatFace } from '../components/chat/ChatFace';
 import { isReduceMotion } from '../components/chat/chatMotion';
 import { TeamPresence } from '../components/chat/TeamPresence';
+import { BubbleFace, bubbleCorners, MessageEntry, TextBubble } from '../components/chat/bubbles';
 import { PressScale } from '../components/home/homeMotion';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Glass, GlassButton, GlassScene, GlassTarget } from '../components/Glass';
@@ -1257,74 +1258,6 @@ const PRIORITY: Record<Priority, { label: string; text: string; bg: string; dot:
   low: { label: 'Low', text: colors.muted, bg: GREY_PILL, dot: colors.faint },
 };
 
-/** The 32px rounded-square face beside someone else's bubbles (board `.av`). */
-function BubbleFace({ member }: { member: Member }) {
-  return <ChatFace {...member} size={AVATAR} radius={11} fontSize={11} />;
-}
-
-/** Fades and lifts a newly-arrived message into place. Existing history renders at rest, so scrolling never re-animates it. */
-function MessageEntry({ animate: wantsAnimate, onSettled, children }: { animate: boolean; onSettled: () => void; children: ReactNode }) {
-  // Decided once, at mount: reduce motion means it simply appears.
-  const animate = useRef(wantsAnimate && !isReduceMotion()).current;
-  const progress = useRef(new Animated.Value(animate ? 0 : 1)).current;
-
-  useEffect(() => {
-    if (!animate) {
-      if (wantsAnimate) onSettled();
-      return;
-    }
-    Animated.timing(progress, { toValue: 1, duration: 240, useNativeDriver: true }).start(onSettled);
-    // Mount-only on purpose: this animates a message's arrival, not every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <Animated.View
-      style={{
-        opacity: progress,
-        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
-      }}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
-/**
- * A stack of bubbles from one person reads as one block: the first bubble
- * keeps its round top, the tail corner (on the speaker's side, at the
- * bottom) stays tight, and every bubble after the first is tight on the
- * speaker's side all the way down.
- */
-function bubbleCorners(isOwn: boolean, first: boolean) {
-  // Board classes .of/.om (yours) and .if/.im (theirs): 22 round, 8 tight.
-  if (isOwn) {
-    return first
-      ? { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderBottomRightRadius: 8, borderBottomLeftRadius: 22 }
-      : { borderTopLeftRadius: 22, borderTopRightRadius: 8, borderBottomRightRadius: 8, borderBottomLeftRadius: 22 };
-  }
-  return first
-    ? { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderBottomRightRadius: 22, borderBottomLeftRadius: 8 }
-    : { borderTopLeftRadius: 8, borderTopRightRadius: 22, borderBottomRightRadius: 22, borderBottomLeftRadius: 8 };
-}
-
-/** One message's text bubble: white for others, solid purple for yours. Shared by the list and the hold menu's lifted copy. */
-function TextBubble({ body, isOwn, first, lifted }: { body: string; isOwn: boolean; first: boolean; lifted?: boolean }) {
-  const corners = bubbleCorners(isOwn, first);
-  if (isOwn) {
-    return (
-      <View style={[styles.bubble, styles.bubbleOwn, corners, lifted && styles.bubbleOwnLifted]}>
-        <Text style={[styles.bubbleText, styles.onInk]}>{body}</Text>
-      </View>
-    );
-  }
-  return (
-    <View style={[styles.bubble, styles.bubbleOther, corners, lifted && styles.bubbleOtherLifted]}>
-      <Text style={[styles.bubbleText, styles.ink]}>{body}</Text>
-    </View>
-  );
-}
-
 /** Memoized: with stable callbacks from ChatScreen, a new message or reaction re-renders only the rows it touches. */
 const MessageRow = memo(function MessageRow({
   message,
@@ -2365,11 +2298,6 @@ const styles = StyleSheet.create({
   bubbleWrapReacted: {
     paddingBottom: 14,
   },
-  bubble: {
-    maxWidth: 262,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-  },
   bubblePressed: {
     transform: [{ scale: 0.98 }],
   },
@@ -2383,30 +2311,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 6 },
-  },
-  bubbleOtherLifted: {
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 14 },
-    elevation: 10,
-  },
-  bubbleOwn: {
-    backgroundColor: colors.purple,
-    shadowColor: '#5836D6',
-    shadowOpacity: 0.2,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  bubbleOwnLifted: {
-    shadowOpacity: 0.32,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 14 },
-    elevation: 10,
-  },
-  bubbleText: {
-    fontFamily: type.caption.fontFamily,
-    fontSize: 15,
-    lineHeight: 21,
   },
   typingLine: {
     marginTop: 16,

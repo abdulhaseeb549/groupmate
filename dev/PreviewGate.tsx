@@ -21,6 +21,7 @@ import { CalendarPreviewStart, installCalendarFixtures } from './calendarFixture
 import { PackScreens } from '../components/pack/PackScreens';
 import { installPackFixtures, PackPreviewStart } from './packFixtures';
 import { installShareFixtures, SharePreviewStart } from './shareFixtures';
+import { GroupPreviewStart, installGroupFixtures } from './groupFixtures';
 import { installSetupFixtures, SetupPreviewStart } from './setupFixtures';
 import { FocusLayer } from '../components/focus/FocusLayer';
 import { FocusPreviewStart, installFocusFixtures } from './focusFixtures';
@@ -83,6 +84,8 @@ export function PreviewGate() {
   installStudyFixtures();
   // Sets shared with the class (Batch B); ?shared=pectoral|blood opens one, ?shared=none hides them, ?classes=none = no class.
   installShareFixtures();
+  // Study groups (0043); ?group=list|chat|empty|join|none opens one.
+  installGroupFixtures();
   // ?result=9/10 on web: the result screen alone (each score's mood), no test to play first.
   const result = resultFromQuery();
   if (result)
@@ -256,6 +259,7 @@ function FakeProject() {
           <CalendarPreviewStart />
           <PackPreviewStart />
           <SharePreviewStart />
+          <GroupPreviewStart />
           <SetupPreviewStart />
           <FocusLayer />
           <FocusPreviewStart />

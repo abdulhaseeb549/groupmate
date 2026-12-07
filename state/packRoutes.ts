@@ -33,8 +33,12 @@ export type PackRoute =
       /** Where closing returns to (the book whose chapter was played). */
       back?: PackRoute;
     }
-  /** A set shared with your class or by a friend's code (migration 0042): start, play, the ranking. */
-  | { name: 'sharedSet'; quizId: string };
+  /** A set shared with your class or by a friend's code (migration 0042): start, play, the ranking. `back`: where closing returns to (a group's chat). */
+  | { name: 'sharedSet'; quizId: string; back?: PackRoute }
+  /** Study groups (migration 0043). `join`: a code from an invite link, to show before joining. */
+  | { name: 'groups'; join?: string }
+  /** One study group's chat. */
+  | { name: 'group'; groupId: string };
 
 export function isBooksRoute(r: PackRoute): boolean {
   return (

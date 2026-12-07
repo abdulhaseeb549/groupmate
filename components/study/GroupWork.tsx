@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { InviteModal } from '../InviteModal';
+import { StudyGroupsCard } from '../groups/StudyGroupsCard';
 import { PressScale } from '../home/homeMotion';
 import { SHEEN, Sheen } from '../home/Sheen';
 import { useAuth } from '../../state/AuthProvider';
@@ -19,6 +20,7 @@ import { card, font } from './ui';
  * Board TStudy2's "Group work": with a group project, the project (ring,
  * course · team · days left) and the team chat (newest line, unread badge),
  * then Invite / New project / Join; without one, start or join a project.
+ * Under it either way: your study groups (chat without a project, 0043).
  *
  * The project card wears Home's project card look (his yes, 7 Dec: "do
  * study card too"): the header's periwinkle with its quiet gradient and
@@ -38,10 +40,13 @@ export function GroupWork() {
 
   if (!repo) {
     return (
-      <View style={[card, styles.card]}>
-        <Row icon="plus" title="Start a group project" onPress={openNewProject} />
-        <Row icon="key" title="Join with a code" onPress={() => openJoinProject()} divider />
-      </View>
+      <>
+        <View style={[card, styles.card]}>
+          <Row icon="plus" title="Start a group project" onPress={openNewProject} />
+          <Row icon="key" title="Join with a code" onPress={() => openJoinProject()} divider />
+        </View>
+        <StudyGroupsCard />
+      </>
     );
   }
 
@@ -60,6 +65,7 @@ export function GroupWork() {
         <Pill icon="plus" label="New project" a11y="Start another group project" onPress={openNewProject} />
         <Pill icon="key" label="Join" a11y="Join a project with a code" onPress={() => openJoinProject()} />
       </View>
+      <StudyGroupsCard />
       <InviteModal visible={inviteOpen} onClose={() => setInviteOpen(false)} />
     </>
   );

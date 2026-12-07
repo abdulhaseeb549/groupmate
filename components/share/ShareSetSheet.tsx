@@ -55,6 +55,8 @@ export function ShareSetSheet({ visible, onClose, title, meta, targets, sharedTo
   const chosen = targets?.find((t) => t.spaceId === picked) ?? null;
   const done = !!chosen && sharedTo.includes(chosen.spaceId);
   const hasClass = !!targets && targets.length > 0;
+  const hasGroup = !!targets && targets.some((t) => t.kind === 'group');
+  const onlyGroups = hasGroup && !targets!.some((t) => t.kind === 'class');
 
   return (
     <Sheet visible={visible} onClose={onClose}>
@@ -90,14 +92,18 @@ export function ShareSetSheet({ visible, onClose, title, meta, targets, sharedTo
           <ActivityIndicator color={colors.purple} style={s.loading} />
         ) : hasClass ? (
           <>
-            <Text style={s.lab}>Class</Text>
-            <View style={[card, s.classes]} accessibilityRole="radiogroup" accessibilityLabel="Class">
+            <Text style={s.lab}>{onlyGroups ? 'Group' : hasGroup ? 'Class or group' : 'Class'}</Text>
+            <View style={[card, s.classes]} accessibilityRole="radiogroup" accessibilityLabel={onlyGroups ? 'Group' : hasGroup ? 'Class or group' : 'Class'}>
               <ScrollView style={{ maxHeight: ROW_H * 4 }} scrollEnabled={targets.length > 4} showsVerticalScrollIndicator={false}>
                 {targets.map((t, i) => {
                   const on = t.spaceId === picked;
                   const tone = ROW_TINTS[i % ROW_TINTS.length];
                   const already = sharedTo.includes(t.spaceId);
-                  const sub = `${t.members} ${t.members === 1 ? 'student' : 'students'}${already ? ' · Shared' : ''}`;
+                  const size =
+                    t.kind === 'group'
+                      ? `${t.members} ${t.members === 1 ? 'person' : 'people'}`
+                      : `${t.members} ${t.members === 1 ? 'student' : 'students'}`;
+                  const sub = `${size}${already ? ' · Shared' : ''}`;
                   return (
                     <Pressable
                       key={t.spaceId}
@@ -180,7 +186,7 @@ export function ShareSetSheet({ visible, onClose, title, meta, targets, sharedTo
 }
 
 /** A speech bubble with a phone: WhatsApp's colour, drawn in our line style (not its logo). */
-function WhatsAppMark() {
+export function WhatsAppMark() {
   return (
     <Svg width={20} height={20} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
       <Path d="M12 3.4a8.6 8.6 0 0 0-7.4 13l-1.2 4.2 4.3-1.1A8.6 8.6 0 1 0 12 3.4z" fill="none" stroke="#25D366" strokeWidth={1.9} strokeLinejoin="round" />
