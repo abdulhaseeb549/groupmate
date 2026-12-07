@@ -220,15 +220,18 @@ export function setShareMessage(title: string, count: number, code: string): str
   );
 }
 
-/** Opens the app straight into the set (app.json's scheme). */
+/**
+ * The set's link: the invite web page (see groupLink in state/groups.ts),
+ * which WhatsApp makes tappable; it opens the app on groupmate://set/CODE.
+ */
 export function setLink(code: string): string {
-  return `groupmate://set/${code}`;
+  return `https://groupmate-app.pages.dev/s/${code}`;
 }
 
-/** Pulls the code out of a groupmate://set/CODE link. Null for any other URL. */
+/** Pulls the code out of a groupmate://set/CODE (or invite page /s/CODE) link. Null for any other URL. */
 export function parseSetCode(url: string | null): string | null {
   if (!url) return null;
-  const match = /\/\/set\/([A-Za-z0-9]{6})\b/.exec(url);
+  const match = /(?:\/\/set\/|groupmate-app\.pages\.dev\/s\/)([A-Za-z0-9]{6})\b/.exec(url);
   return match ? match[1].toUpperCase() : null;
 }
 

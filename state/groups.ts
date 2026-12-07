@@ -377,9 +377,14 @@ function cleanCode(code: string): string {
   return code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
-/** Opens the app on the group (app.json's scheme). */
+/**
+ * The invite link: a web page on Cloudflare Pages (source in the backend
+ * repo's invite-page folder) that WhatsApp makes tappable. It opens the app
+ * on groupmate://group/CODE, or shows the code and Get GroupMate when the
+ * app isn't installed.
+ */
 export function groupLink(code: string): string {
-  return `groupmate://group/${code}`;
+  return `https://groupmate-app.pages.dev/g/${code}`;
 }
 
 /** The WhatsApp invite. */
@@ -391,10 +396,10 @@ export function groupInviteMessage(name: string, code: string): string {
   );
 }
 
-/** Pulls the code out of a groupmate://group/CODE link. Null for any other URL. */
+/** Pulls the code out of a groupmate://group/CODE (or invite page /g/CODE) link. Null for any other URL. */
 export function parseGroupCode(url: string | null): string | null {
   if (!url) return null;
-  const match = /\/\/group\/([A-Za-z0-9]{6,12})\b/.exec(url);
+  const match = /(?:\/\/group\/|groupmate-app\.pages\.dev\/g\/)([A-Za-z0-9]{6,12})\b/.exec(url);
   return match ? match[1].toUpperCase() : null;
 }
 
