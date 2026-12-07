@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
 import { Explain, ExplainBlock } from '../../state/studyAgent';
 import { colors, look } from '../../theme';
@@ -347,29 +347,9 @@ export function AskLoader() {
   );
 }
 
-/** The send button's stop state: a square with a ring turning round it. */
-export function StopMark({ spinning }: { spinning: boolean }) {
-  const reduce = useReduceMotion();
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!spinning || reduce) return;
-    v.setValue(0);
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [spinning, reduce, v]);
-  return (
-    <>
-      {spinning && !reduce ? (
-        <Animated.View style={[styles.ring, { transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
-          <Svg width={54} height={54} viewBox="0 0 54 54">
-            <Circle cx={27} cy={27} r={25.5} stroke="#8468F0" strokeWidth={2} fill="none" strokeDasharray="40 200" strokeLinecap="round" />
-          </Svg>
-        </Animated.View>
-      ) : null}
-      <View style={styles.square} />
-    </>
-  );
+/** The send button's stop state: a plain white square (the Thinking line already shows progress). */
+export function StopMark() {
+  return <View style={styles.square} />;
 }
 
 const styles = StyleSheet.create({
@@ -438,6 +418,5 @@ const styles = StyleSheet.create({
   px: { width: 4, height: 4, borderRadius: 1, backgroundColor: look.navy },
   loaderText: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: colors.muted },
   timer: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 16, color: look.soft, fontVariant: ['tabular-nums'] },
-  ring: { position: 'absolute', left: -4, top: -4, width: 54, height: 54 },
   square: { width: 14, height: 14, borderRadius: 3.5, backgroundColor: '#fff' },
 });

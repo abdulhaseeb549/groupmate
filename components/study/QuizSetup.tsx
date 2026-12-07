@@ -10,6 +10,7 @@ import { colors, look } from '../../theme';
 import { KindChips } from './KindChips';
 import { PagePicker, PageRange } from './PagePicker';
 import { BottomBar, card, CircleButton, ErrorNote, font, Glyph, Label, PrimaryButton, Seg, Sparkle } from './ui';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Board NQuiz, "Make a quiz": where the questions come from (a PDF or
@@ -289,6 +290,8 @@ export function QuizSetup({
 
         {error ? <ErrorNote text={error} style={styles.error} /> : null}
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       <BottomBar bottomInset={bottomInset}>
         <PrimaryButton

@@ -23,6 +23,7 @@ import { addDaysYmd, ymd } from '../state/deadlines';
 import { AgentError, clock12, dayMonth, monthShort, parseYmd, planExam } from '../state/studyAgent';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, look } from '../theme';
+import { StatusScrim } from '../components/StatusScrim';
 
 const RING = 92;
 const STROKE = 10;
@@ -334,6 +335,8 @@ export function ExamScreen({ examId }: { examId: string }) {
           </>
         ) : null}
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       {noPlan && days > 0 ? (
         <View style={[styles.bottom, { bottom: 26 + insets.bottom }]}>

@@ -40,6 +40,7 @@ import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { focusIsLive, startFocus } from '../state/focus';
 import { addTodo, fetchTodos, removeTodo, setTodoDone, sortTodos, Todo } from '../state/todos';
 import { colors, gradients, look } from '../theme';
+import { StatusScrim } from '../components/StatusScrim';
 
 type Page = 'day' | 'timetable' | 'attendance';
 
@@ -603,6 +604,8 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
         </>
         ) : null}
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
       <LinearGradient pointerEvents="none" colors={['rgba(250,249,247,0)', colors.bg]} style={[styles.fade, { height: 70 + insets.bottom }]} />
 
       <AddSheet visible={addOpen} onClose={() => setAddOpen(false)} onPick={pick} />

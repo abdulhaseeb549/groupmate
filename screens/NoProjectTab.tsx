@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { BottomFade, startType } from '../components/start/parts';
 import { useNavigation } from '../state/NavigationProvider';
 import { colors, look } from '../theme';
+import { StatusScrim } from '../components/StatusScrim';
 
 /**
  * The Projects or Chat tab for a student with no group project.
@@ -93,6 +94,8 @@ function EmptyTab({
           <StartTiles onCreate={onCreate} onJoin={onJoin} />
         </ScrollView>
       </GlassTarget>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       <BottomFade />
       <BottomNav active={tab} onSelect={onSelectTab} canInvite={false} />

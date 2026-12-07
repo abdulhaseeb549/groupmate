@@ -8,6 +8,7 @@ import { SubjectProgress } from '../../state/syllabus';
 import { colors, gradients, look } from '../../theme';
 import { card, CircleButton, ErrorNote, font, Glyph, Spinner } from '../study/ui';
 import { Art, art, BookCover, coverArt, PlusButton, Ring, TintSpinner, toneFor } from './bookArt';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Board BBooks: "Your books". The periwinkle syllabus card (units done, as
@@ -61,6 +62,7 @@ export function BooksHome({
   const pct = units > 0 ? Math.round((unitsDone / units) * 100) : 0;
 
   return (
+    <>
     <ScrollView
       style={s.flex}
       contentContainerStyle={{ paddingTop: topInset + 20, paddingBottom: bottomInset + 40, paddingHorizontal: 20 }}
@@ -156,6 +158,9 @@ export function BooksHome({
         )}
       </View>
     </ScrollView>
+    {/* Behind the clock: nothing scrolls under the battery and time. */}
+    <StatusScrim />
+    </>
   );
 }
 

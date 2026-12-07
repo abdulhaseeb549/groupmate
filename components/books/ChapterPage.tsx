@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useHeaderScrim } from '../StatusScrim';
 import { Sheet } from '../Sheet';
 import { Rise } from '../home/homeMotion';
 import { PackNotes } from '../pack/PackNotes';
@@ -126,6 +127,7 @@ export function ChapterPage({
   canOpenBook,
   covered = false,
 }: Props) {
+  const scrim = useHeaderScrim();
   const [tab, setTab] = useState<ChapterTab>(startTab ?? (revision?.due ? 'revise' : 'notes'));
   const [stage, setStage] = useState<Stage>('page');
   const [menu, setMenu] = useState(false);
@@ -529,8 +531,7 @@ export function ChapterPage({
 
   return (
     <View style={s.flex}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + 120 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + 120 }} showsVerticalScrollIndicator={false} {...scrim.scroll}>
         <LinearGradient colors={[...HEAD_GRADIENT]} locations={[0, 0.62, 1]} style={[s.head, { paddingTop: topInset + 16 }]}>
           <View style={s.headDeco} pointerEvents="none">
             <View style={s.headDecoInner} />
@@ -571,7 +572,7 @@ export function ChapterPage({
           </Rise>
         </LinearGradient>
 
-        <View style={s.sheet}>
+        <View onLayout={scrim.onEdgeLayout} style={s.sheet}>
           {error ? <ErrorNote text={error} style={s.error} /> : null}
 
           {shownTab === 'revise' ? (
@@ -658,6 +659,8 @@ export function ChapterPage({
           )}
         </View>
       </ScrollView>
+      {/* Behind the clock once the sheet reaches it (the clock turns dark). */}
+      {scrim.node}
 
       {bottom ? (
         <BottomBar bottomInset={bottomInset}>

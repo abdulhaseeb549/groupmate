@@ -13,6 +13,7 @@ import { clock12, monthShort, parseYmd, planExam } from '../state/studyAgent';
 import { addDaysYmd, daysUntil, ymd } from '../state/deadlines';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, look } from '../theme';
+import { StatusScrim } from '../components/StatusScrim';
 
 const MINUTES = [
   { value: 20, label: '20 min', spoken: '20 minutes' },
@@ -260,6 +261,8 @@ export function ExamAddScreen({ examId, draft }: Props) {
         <Label>Study time a day</Label>
         <Seg options={MINUTES} value={minutes} onChange={setMinutes} label="Study time a day" />
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       <LinearGradient
         pointerEvents="none"

@@ -15,6 +15,7 @@ import {
 import { CalItem, fetchCalendar, fetchSubjects, minutesOf, SubjectRow, ymd } from '../state/calendar';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, look } from '../theme';
+import { StatusScrim } from '../components/StatusScrim';
 
 type Props = {
   onBack: () => void;
@@ -169,6 +170,8 @@ export function AttendanceScreen({ onBack, onSnap }: Props) {
           </>
         ) : null}
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
       <UndoToast text={toast?.text ?? null} onUndo={toast?.undo} onHide={() => setToast(null)} bottom={insets.bottom + 24} />
     </View>
   );

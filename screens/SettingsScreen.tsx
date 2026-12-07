@@ -21,6 +21,7 @@ import { StudyTimeGroup } from '../components/focus/StudyTimeGroup';
 import { colors, look } from '../theme';
 import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
+import { StatusScrim } from '../components/StatusScrim';
 
 type SettingsView = 'list' | 'profile' | 'password';
 
@@ -84,6 +85,8 @@ export function SettingsScreen() {
           <ChangePasswordView />
         )}
       </ScrollView>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
       {classOpen ? (
         <View style={StyleSheet.absoluteFill}>
           <ClassScreen onClose={() => setClassOpen(false)} />

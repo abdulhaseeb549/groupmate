@@ -18,6 +18,7 @@ import { useChatUnread } from '../state/chatUnread';
 import { useProject } from '../state/ProjectRepository';
 import { colors, look } from '../theme';
 import { formatTime } from '../utils/dates';
+import { StatusScrim } from '../components/StatusScrim';
 
 type Props = {
   activeTab: NavTab;
@@ -266,6 +267,8 @@ export function ChatListScreen({ activeTab, onSelectTab, onOpenConversation }: P
           ) : null}
         </ScrollView>
       </GlassTarget>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} />
       <InviteModal visible={inviteOpen} onClose={() => setInviteOpen(false)} />

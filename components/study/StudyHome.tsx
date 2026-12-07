@@ -10,6 +10,7 @@ import { Art } from '../books/bookArt';
 import { Chapter, chapterBest, ChapterFilter, ChapterKind, chapterKinds, matchesFilter } from './chapters';
 import { KIND_DECO, KIND_LOOK, KindTags, kindsSpoken } from './kindLook';
 import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, scoreTone, tint } from './ui';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Board RStudy: "Your chapters", the filter chips, the purple "Make
@@ -66,6 +67,7 @@ export function StudyHome({
   const shown = chapters ? chapters.filter((c) => matchesFilter(c, filter)) : [];
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={[
         styles.content,
@@ -144,6 +146,9 @@ export function StudyHome({
         )}
       </View>
     </ScrollView>
+    {/* Behind the clock: nothing scrolls under the battery and time. */}
+    <StatusScrim />
+    </>
   );
 }
 

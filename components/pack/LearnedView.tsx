@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { KeyboardAvoider } from '../KeyboardAvoider';
+import { useHeaderScrim } from '../StatusScrim';
 import { PressScale, Rise } from '../home/homeMotion';
 import { clockLabel, dayLabel } from '../../state/studyCall';
 import { mbbsTone, nmcCode, nmcSubjectCode } from '../../state/mbbs';
@@ -113,6 +113,7 @@ export function LearnedView({
   onClose,
   onMake,
 }: Props) {
+  const scrim = useHeaderScrim();
   const [dropped, setDropped] = useState<Set<string>>(() => new Set(initialDropped));
   const [added, setAdded] = useState<{ key: string; title: string }[]>([]);
   const [typing, setTyping] = useState(false);
@@ -248,9 +249,9 @@ export function LearnedView({
 
   return (
     <View style={s.flex}>
-      <StatusBar style="light" />
       <KeyboardAvoider style={s.flex}>
         <ScrollView
+          {...scrim.scroll}
           contentContainerStyle={{ paddingBottom: bottomInset + 130 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -322,7 +323,7 @@ export function LearnedView({
             )}
           </LinearGradient>
 
-          <View style={s.sheet}>
+          <View onLayout={scrim.onEdgeLayout} style={s.sheet}>
             {error ? <Note text={error} /> : null}
 
             {photos.length > 0 ? (
@@ -393,6 +394,8 @@ export function LearnedView({
           </View>
         </ScrollView>
       </KeyboardAvoider>
+      {/* Behind the clock once the sheet reaches it (the clock turns dark). */}
+      {scrim.node}
 
       <BottomBar bottomInset={bottomInset}>
         <PrimaryButton

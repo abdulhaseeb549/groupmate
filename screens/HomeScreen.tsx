@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useHeaderScrim } from '../components/StatusScrim';
 import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
 import { ActivitySheet } from '../components/ActivitySheet';
@@ -75,6 +75,7 @@ type Hero = {
  */
 export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
+  const scrim = useHeaderScrim(SHEET_BG);
   const repo = useOptionalProject();
   const project = repo?.project ?? null;
   const tasks = repo?.tasks ?? NO_TASKS;
@@ -408,11 +409,10 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
 
   return (
     <GlassScene style={styles.screen}>
-      <StatusBar style="light" />
       {/* Behind the scroll: what an iOS pull-down bounce shows above the header. */}
       <View style={styles.backdrop} pointerEvents="none" />
       <GlassTarget>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} {...scrim.scroll}>
           <HomeHeaderB
             topInset={insets.top}
             initials={initials}
@@ -435,7 +435,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             }}
           />
 
-          <View style={[styles.sheet, { paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 }]}>
+          <View onLayout={scrim.onEdgeLayout} style={[styles.sheet, { paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 }]}>
             {!hero && agentNotice ? (
               <Rise>
                 <AgentCard
@@ -517,6 +517,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
           </View>
         </ScrollView>
       </GlassTarget>
+      {/* Behind the clock once the sheet reaches it (the clock turns dark). */}
+      {scrim.node}
 
       <LinearGradient
         pointerEvents="none"

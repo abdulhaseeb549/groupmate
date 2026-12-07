@@ -10,6 +10,7 @@ import { pdfReader, readerErrorText } from '../../utils/pdfReader/reader';
 import { pickStudyPhotos, StudyPhoto, takeStudyPhoto } from '../../utils/studyPhotos';
 import { BottomBar, card, CircleButton, ErrorNote, font, Glyph, Label, PrimaryButton } from '../study/ui';
 import { Art, ArtName, art, RowLine, TintSpinner, toneAt } from './bookArt';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Board FSyllabus, step 3 of 3, and the two steps before it: pick how to
@@ -174,6 +175,8 @@ export function SyllabusFlow({ topInset, bottomInset, books, onBack, onSaved }: 
           ) : null}
         </ScrollView>
       </KeyboardAvoider>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       {step === 'pick' && (photos.length > 0 || (typing && text.trim().length >= 40)) ? (
         <BottomBar bottomInset={bottomInset}>

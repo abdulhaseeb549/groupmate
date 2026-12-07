@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNav';
 import { FocusSetup } from '../components/focus/timer/FocusSetup';
+import { StatusScrim } from '../components/StatusScrim';
 import { colors } from '../theme';
 
 type Props = {
@@ -21,6 +22,8 @@ export function FocusTab({ activeTab, onSelectTab }: Props) {
     <View style={s.page}>
       <StatusBar style="dark" />
       <FocusSetup topInset={insets.top} bottomPad={navBottom(insets.bottom) + NAV_HEIGHT + 24} />
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
       <BottomNav active={activeTab} onSelect={onSelectTab} />
     </View>
   );

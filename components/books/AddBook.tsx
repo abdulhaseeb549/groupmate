@@ -12,6 +12,7 @@ import { pickStudyPhotos } from '../../utils/studyPhotos';
 import { stripPdf } from '../study/QuizSetup';
 import { card, CircleButton, ErrorNote, font, Glyph, Label, Seg } from '../study/ui';
 import { Art, ArtName, art, RowLine, TintSpinner, toneFor } from './bookArt';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Add a book (no board of its own; built from FSyllabus's pieces). A PDF with
@@ -179,6 +180,7 @@ export function AddBook({
   ];
 
   return (
+    <>
     <KeyboardAvoider style={s.flex}>
       <ScrollView
         contentContainerStyle={{ paddingTop: topInset + 20, paddingHorizontal: 20, paddingBottom: bottomInset + 40 }}
@@ -282,6 +284,9 @@ export function AddBook({
         )}
       </ScrollView>
     </KeyboardAvoider>
+    {/* Behind the clock: nothing scrolls under the battery and time. */}
+    <StatusScrim />
+    </>
   );
 }
 

@@ -27,6 +27,7 @@ import { notifyNudge } from '../state/pushNotifications';
 import { useProject } from '../state/ProjectRepository';
 import { colors } from '../theme';
 import { formatDueDate } from '../utils/dates';
+import { StatusScrim } from '../components/StatusScrim';
 
 type Props = {
   activeTab: NavTab;
@@ -187,6 +188,8 @@ export function ProjectsScreen({ activeTab, onSelectTab }: Props) {
           </Rise>
         </ScrollView>
       </GlassTarget>
+      {/* Behind the clock: nothing scrolls under the battery and time. */}
+      <StatusScrim />
 
       <LinearGradient
         pointerEvents="none"

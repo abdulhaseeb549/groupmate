@@ -396,7 +396,7 @@ export function AskScreen() {
             style={[styles.send, !sending && !canSend && styles.sendOff]}
           >
             <LinearGradient colors={sending || canSend ? gradients.purpleDeep : A.sendOff} style={styles.sendFill}>
-              {sending ? <StopMark spinning /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
+              {sending ? <StopMark /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
             </LinearGradient>
           </PressScale>
         </View>

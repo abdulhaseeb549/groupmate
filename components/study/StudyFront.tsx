@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NAV_HEIGHT, navBottom } from '../BottomNav';
+import { useHeaderScrim } from '../StatusScrim';
 import { PressScale, Rise } from '../home/homeMotion';
 import { Book } from '../../state/books';
 import { useNavigation } from '../../state/NavigationProvider';
@@ -71,16 +71,18 @@ export function StudyFront({
     openPack(pack ? { name: 'pack', packId: pack.id, step: pack.doneAt ? 'done' : undefined } : { name: 'learned' });
   }
 
+  const scrim = useHeaderScrim();
   const continueChapter = chapters && chapters.length > 0 ? chapters.find((c) => c.key === lastOpened?.key) ?? chapters[0] : null;
   const continueAt = continueChapter && lastOpened?.key === continueChapter.key ? lastOpened.at : null;
   const noteSets = chapters ? chapters.filter((c) => c.notesFrom !== null).length : null;
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={{ paddingBottom: navBottom(bottomInset) + NAV_HEIGHT + 24 }}
       showsVerticalScrollIndicator={false}
+      {...scrim.scroll}
     >
-      <StatusBar style="light" />
       <LinearGradient
         colors={['#6C80F6', '#7479EE', '#7A70E9']}
         locations={[0, 0.62, 1]}
@@ -132,7 +134,7 @@ export function StudyFront({
         </View>
       </LinearGradient>
 
-      <View style={styles.sheet}>
+      <View onLayout={scrim.onEdgeLayout} style={styles.sheet}>
         {error ? <ErrorNote text={error} style={styles.error} /> : null}
 
         {continueChapter ? (
@@ -192,6 +194,9 @@ export function StudyFront({
         </Rise>
       </View>
     </ScrollView>
+    {/* Behind the clock once the sheet reaches it (the clock turns dark). */}
+    {scrim.node}
+    </>
   );
 }
 
