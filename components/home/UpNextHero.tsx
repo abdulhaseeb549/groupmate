@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { PressScale, usePop } from './homeMotion';
 import { SHEEN, Sheen } from './Sheen';
 import { BookArt, FlaskArt, LineIcon, PageArt, PlayMark, QuestionCards } from './homeArt';
@@ -41,9 +41,11 @@ type Props = {
   countdown: string | null;
   /** The agent's band, drawn inside the card under the action. */
   note?: ReactNode;
+  /** On the card itself (Home's swipe row stretches it to To do's height). */
+  style?: StyleProp<ViewStyle>;
 };
 
-export function UpNextHero({ pill, title, sub, art, action, countdown, note }: Props) {
+export function UpNextHero({ pill, title, sub, art, action, countdown, note, style }: Props) {
   const { scale, pop } = usePop();
   const [ticked, setTicked] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,7 +72,7 @@ export function UpNextHero({ pill, title, sub, art, action, countdown, note }: P
   }
 
   return (
-    <View style={styles.hero}>
+    <View style={[styles.hero, style]}>
       <Sheen fill={SHEEN.sun} radius={28} />
       <View style={styles.art} pointerEvents="none">
         {art === 'cards' ? <QuestionCards /> : art === 'flask' ? <FlaskArt /> : art === 'book' ? <BookArt /> : <PageArt />}

@@ -9,7 +9,7 @@ import { colors, look } from '../../theme';
 /**
  * Home's periwinkle header (boards RHomeB / TToday3): who you are and
  * the bell (Focus and Ask live in the bottom bar now), the week's headline in Cabinet Grotesk, and the week strip.
- * Picking a day here changes the list on the sheet below.
+ * Picking a day here changes the To do card on the sheet below.
  */
 
 // Board values with no token (theme/colors.ts is not edited for these).
@@ -43,8 +43,10 @@ type Props = {
   onWeek?: () => void;
   /** Line one of the headline ("4 things due" / "Nothing due"). */
   headline: string;
-  /** Words after the yellow pill ("by tomorrow" / "this week"). */
+  /** Words after the yellow pill ("by tomorrow" / "3 to do today"). */
   headlineTail: string;
+  /** Tapping the headline: Home shows its To do card (board PlanSwipe). */
+  onHeadline?: () => void;
   week: Date[];
   /** Per day, Monday-first, aligned with `week`. */
   tones: (DayTone | null)[];
@@ -64,6 +66,7 @@ export function HomeHeaderB({
   onWeek,
   headline,
   headlineTail,
+  onHeadline,
   week,
   tones,
   selected,
@@ -115,7 +118,14 @@ export function HomeHeaderB({
         ) : null}
       </View>
 
-      <View style={styles.headline} accessible accessibilityRole="header" accessibilityLabel={`${headline} ${headlineTail}`}>
+      <Pressable
+        onPress={onHeadline}
+        accessible
+        accessibilityRole={onHeadline ? 'button' : 'header'}
+        accessibilityLabel={`${headline} ${headlineTail}`}
+        accessibilityHint={onHeadline ? 'Shows your to-dos' : undefined}
+        style={({ pressed }) => [styles.headline, pressed && onHeadline ? styles.headlinePressed : null]}
+      >
         <Text style={styles.h1}>{headline}</Text>
         <View style={styles.h1Row}>
           <View style={styles.ov}>
@@ -127,7 +137,7 @@ export function HomeHeaderB({
           </View>
           <Text style={styles.h1}>{headlineTail}</Text>
         </View>
-      </View>
+      </Pressable>
 
       <View style={styles.weekRow}>
         <Text style={styles.weekLabel}>This week</Text>
@@ -254,6 +264,10 @@ const styles = StyleSheet.create({
   },
   headline: {
     marginTop: 18,
+    alignSelf: 'flex-start',
+  },
+  headlinePressed: {
+    opacity: 0.7,
   },
   h1: {
     fontFamily: CABINET_XB,

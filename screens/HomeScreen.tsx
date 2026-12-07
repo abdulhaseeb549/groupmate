@@ -13,11 +13,13 @@ import { clockOf, countdown, minutesUntil, nextClass, nextSession, useTodayClass
 import { HeroAction, HeroArt, UpNextHero } from '../components/home/UpNextHero';
 import { StatTiles } from '../components/home/StatTiles';
 import { DuoTiles } from '../components/home/DuoTiles';
-import { DueSoonList } from '../components/home/DueSoonList';
+import { TodoCard } from '../components/home/TodoCard';
+import { HeroSwipe } from '../components/home/HeroSwipe';
 import { Rise } from '../components/home/homeMotion';
 import { buildWeekPlan, DayEntry, dayTone, duePillLabel, WEEKDAY } from '../components/home/dayPlan';
 import { weekDates } from '../components/home/WeekStrip';
-import { CalItem, clock as calClock, fetchSubjects, meridiem } from '../state/calendar';
+import { CalItem, clock as calClock, fetchSubjects, meridiem, SubjectRow } from '../state/calendar';
+import { subjectTones } from '../components/calendar/parts';
 import { Priority, Task } from '../data/tasks';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
@@ -56,11 +58,11 @@ type Hero = {
 };
 
 /**
- * Today (board TToday3 / TToday3Long): the periwinkle header with the week's
- * headline and a day picker, then a sheet with Up next (the agent's note
- * inside it), three number tiles, Today's pack and Study path, and the
- * picked day's Due soon rows. Every number is the student's own data; a
- * tile with nothing to count yet says so ("–", "0 m").
+ * Today (board TToday3 / TToday3Long, PlanSwipe): the periwinkle header with
+ * the week's headline and a day picker, then a sheet with Up next (the
+ * agent's note inside it) and, a swipe away beside it, the picked day's To
+ * do; three number tiles, Today's pack and Study path. Every number is the
+ * student's own data; a tile with nothing to count yet says so ("–", "0 m").
  *
  * Works with no group project too (GroupMate is a study app first): only
  * the activity bell and the task sheet need one. Projects and team chat
@@ -101,12 +103,18 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const next = nextClass(classes, now) ?? nextSession(sessions, now);
   // No subjects = no timetable yet: Home offers the timetable photo in the
   // pack tile's place (RCalAdd's "Snap your timetable" card).
+  // The same rows give each To do row its subject's dot (the calendar's colours).
   const [noTimetable, setNoTimetable] = useState(false);
+  const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   useEffect(() => {
     if (!currentUserId || calendarPage !== null) return;
     let alive = true;
     fetchSubjects()
-      .then((rows) => alive && setNoTimetable(rows.length === 0))
+      .then((rows) => {
+        if (!alive) return;
+        setNoTimetable(rows.length === 0);
+        setSubjects(rows);
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -121,10 +129,11 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const week = useMemo(() => weekDates(today), [today]);
   const todayIndex = (today.getDay() + 6) % 7;
   const tomorrow = useMemo(() => new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), [today]);
-  // Sunday's "Due soon" reaches into Monday, outside the strip's week.
+  // Sunday's To do reaches into Monday, outside the strip's week.
   const planDays = useMemo(() => (todayIndex === 6 ? [...week, tomorrow] : week), [week, tomorrow, todayIndex]);
   const [selected, setSelected] = useState(todayIndex);
-  const [pickedOnce, setPickedOnce] = useState(false);
+  // Bumped to bring the To do card into view (the headline, a picked day).
+  const [showTodo, setShowTodo] = useState(0);
   // Rows ticked here stay on the day they were ticked from (see dayPlan.ts).
   const [pinned, setPinned] = useState<Record<string, string>>({});
 
@@ -212,7 +221,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const tones = week.map((d) => dayTone(plan[ymd(d)] ?? []));
   const restOfWeekOpen = week.slice(todayIndex).some((d) => (plan[ymd(d)] ?? []).some((e) => !e.done));
 
-  // With classes today (AHome): "3 classes, / 2 due today". Else Home B's line.
+  // With classes today (AHome, PlanSwipe): "4 classes, / 3 to do today". Else Home B's line.
   const dueToday = dueItems.filter((i) => i.days <= 0).length;
   const headline =
     classes.length > 0
@@ -223,7 +232,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const headlineTail =
     classes.length > 0
       ? dueToday > 0
-        ? `${dueToday} due today`
+        ? `${dueToday} to do today`
         : 'nothing due'
       : byTomorrow > 0 || restOfWeekOpen
         ? 'by tomorrow'
@@ -290,7 +299,8 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     else repo?.setTaskStatus(entry.id, 'completed');
   }
 
-  // ---- The picked day's list. Today: what's due today and tomorrow (less
+  // ---- To do (boards PlanSwipe / PlanSwiped), the card beside the yellow
+  // one: the picked day's things. Today: what's due today and tomorrow (less
   // the Up next item); rows ticked here stay, struck through.
   const selDate = week[selected];
   const isToday = selected === todayIndex;
@@ -303,8 +313,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     : (plan[ymd(selDate)] ?? []);
   const open = entries.filter((e) => !e.done).length;
   const allDone = entries.length > 0 && open === 0;
-  const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
-  const listTitle = isToday ? 'Due soon' : selected - todayIndex === 1 ? 'Tomorrow' : WEEKDAY[selDate.getDay()];
+  const listTitle = isToday ? 'To do' : selected - todayIndex === 1 ? 'Tomorrow' : WEEKDAY[selDate.getDay()];
   // Today's classes and study sessions count too: a day with 7 classes and
   // a session at 8 PM is not a "Free day", even with nothing due.
   const todayStudy = todayStudyLine(classes.length, sessions);
@@ -317,7 +326,36 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         ? 'All done'
         : isPast
           ? ''
-          : things(open);
+          : `${open} left`;
+  // Beside the yellow card the two keep one height: three rows match it with
+  // the agent's note inside, two without. The rest: the title opens the day.
+  const todoRows = hero && !agentNotice ? 2 : 3;
+  // A row's dot: its subject's colour in the calendar. A deadline's course is
+  // typed freely ("Maths" for the timetable's "Math"), so the match is loose.
+  const toneFor = useMemo(() => subjectTones(subjects), [subjects]);
+  function dotFor(entry: DayEntry): string | null {
+    const id = entry.course ? subjectFor(entry.course, subjects) : null;
+    return id ? toneFor(id).art : null;
+  }
+
+  const todoCard = (
+    <TodoCard
+      title={listTitle}
+      count={listCount}
+      entries={entries.slice(0, todoRows)}
+      more={entries.length > todoRows}
+      isToday={isToday}
+      past={isPast}
+      dotFor={dotFor}
+      emptyTitle={isToday && heroKey ? 'Nothing else due' : 'Nothing due'}
+      emptySub={isToday ? todayStudy : null}
+      onTick={tick}
+      onOpenTask={(id) => setOpenTaskId(id)}
+      onAdd={openAddDeadline}
+      onOpenDay={() => openCalendar('day')}
+      style={hero ? styles.fill : agentNotice ? styles.afterAgent : undefined}
+    />
+  );
 
   return (
     <GlassScene style={styles.screen}>
@@ -337,49 +375,60 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             onWeek={() => openCalendar('day')}
             headline={headline}
             headlineTail={headlineTail}
+            onHeadline={hero ? () => setShowTodo((n) => n + 1) : undefined}
             week={week}
             tones={tones}
             selected={selected}
             todayIndex={todayIndex}
             onSelect={(i) => {
-              setPickedOnce(true);
               setSelected(i);
+              setShowTodo((n) => n + 1);
             }}
           />
 
           <View style={[styles.sheet, { paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 }]}>
             {hero ? (
-              <Rise style={styles.heroRise}>
-                <UpNextHero
-                  pill={hero.pill}
-                  title={hero.title}
-                  sub={hero.sub}
-                  art={hero.art}
-                  action={hero.action}
-                  countdown={hero.countdown}
-                  note={
-                    agentNotice ? (
-                      <AgentCard
-                        variant="band"
-                        heroAt={hero.at}
-                        change={agentNotice}
-                        onGone={() => setAgentNotice(null)}
-                        onOpen={(c) => openAgent({ name: 'change', change: c })}
-                      />
-                    ) : null
-                  }
-                />
-              </Rise>
-            ) : agentNotice ? (
-              <Rise>
-                <AgentCard
-                  variant="card"
-                  change={agentNotice}
-                  onGone={() => setAgentNotice(null)}
-                  onOpen={(c) => openAgent({ name: 'change', change: c })}
-                />
-              </Rise>
-            ) : null}
+              <HeroSwipe
+                showTodo={showTodo}
+                hero={
+                  <UpNextHero
+                    pill={hero.pill}
+                    title={hero.title}
+                    sub={hero.sub}
+                    art={hero.art}
+                    action={hero.action}
+                    countdown={hero.countdown}
+                    style={styles.fill}
+                    note={
+                      agentNotice ? (
+                        <AgentCard
+                          variant="band"
+                          heroAt={hero.at}
+                          change={agentNotice}
+                          onGone={() => setAgentNotice(null)}
+                          onOpen={(c) => openAgent({ name: 'change', change: c })}
+                        />
+                      ) : null
+                    }
+                  />
+                }
+                todo={todoCard}
+              />
+            ) : (
+              <>
+                {agentNotice ? (
+                  <Rise>
+                    <AgentCard
+                      variant="card"
+                      change={agentNotice}
+                      onGone={() => setAgentNotice(null)}
+                      onOpen={(c) => openAgent({ name: 'change', change: c })}
+                    />
+                  </Rise>
+                ) : null}
+                <Rise>{todoCard}</Rise>
+              </>
+            )}
 
             <Rise delay={40}>
               <StatTiles
@@ -402,21 +451,6 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
                     ? openPack({ name: 'pack', packId: todayPack.id, step: todayPack.done ? 'done' : undefined })
                     : setActiveTab('study')
                 }
-              />
-            </Rise>
-
-            <Rise delay={pickedOnce ? 0 : 120} replayKey={selected}>
-              <DueSoonList
-                title={listTitle}
-                count={listCount}
-                entries={entries}
-                past={isPast}
-                today={today}
-                emptyTitle={isToday && heroKey ? 'Nothing else due' : 'Nothing due'}
-                emptySub={isToday ? todayStudy : null}
-                onTick={tick}
-                onOpenTask={(id) => setOpenTaskId(id)}
-                onAdd={openAddDeadline}
               />
             </Rise>
           </View>
@@ -469,6 +503,18 @@ function span(mins: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** The subject a course names: the same name or code, else one name starting with the other ("Maths", "Math"). */
+function subjectFor(course: string, subjects: SubjectRow[]): string | null {
+  const c = course.trim().toLowerCase();
+  const exact = subjects.find((s) => s.name.trim().toLowerCase() === c || (s.code ?? '').trim().toLowerCase() === c);
+  if (exact) return exact.id;
+  const near = subjects.find((s) => {
+    const n = s.name.trim().toLowerCase();
+    return n.length >= 4 && c.length >= 4 && (c.startsWith(n) || n.startsWith(c));
+  });
+  return near?.id ?? null;
+}
+
 /** "7 classes · study at 8:00 PM", or null on a day with neither. */
 function todayStudyLine(classCount: number, sessions: CalItem[]): string | null {
   const parts: string[] = [];
@@ -509,8 +555,12 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingHorizontal: 20,
   },
-  heroRise: {
-    zIndex: 1,
+  // The yellow card and To do fill their page of the swipe row (one height).
+  fill: {
+    flex: 1,
+  },
+  afterAgent: {
+    marginTop: 16,
   },
   fadeB: {
     position: 'absolute',
