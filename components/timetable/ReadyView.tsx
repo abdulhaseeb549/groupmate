@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CornerHalo, ErrorLine, font, Glyph, GlyphName, MainButton, Sparkle, Switch } from '../calendar/parts';
 import { DEFAULT_PREFS, loadStudyPrefs, saveStudyPrefs, StudyPrefs, TtSummary } from '../../state/timetable';
 import { colors, look } from '../../theme';
+import { useScrollScrim } from '../StatusScrim';
 
 type Props = {
   summary: TtSummary;
@@ -25,6 +26,7 @@ const ROWS: { key: ToggleKey; label: string; glyph: GlyphName; tile: string; str
  */
 export function ReadyView({ summary, onOpenDay }: Props) {
   const insets = useSafeAreaInsets();
+  const scrim = useScrollScrim();
   const [prefs, setPrefs] = useState<StudyPrefs>(DEFAULT_PREFS);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +55,7 @@ export function ReadyView({ summary, onOpenDay }: Props) {
   return (
     <View style={styles.screen}>
       <CornerHalo size={260} color={look.periwinkle} opacity={[0.1, 0.1]} style={{ right: -90, top: -80 }} />
-      <ScrollView contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 }]}>
+      <ScrollView {...scrim.scroll} contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 }]}>
         <View style={styles.badge}>
           <Sparkle size={28} />
         </View>
@@ -84,6 +86,7 @@ export function ReadyView({ summary, onOpenDay }: Props) {
         </View>
         {error ? <ErrorLine text={error} style={styles.error} /> : null}
       </ScrollView>
+      {scrim.node}
       <View style={[styles.bottom, { bottom: insets.bottom + 26 }]}>
         <MainButton label="Open my day" onPress={onOpenDay} />
       </View>

@@ -14,7 +14,7 @@ import { useNavigation } from '../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
 import { booksApi } from '../state/books';
 import { aboutChip, loadAboutYou, trackLabel } from '../state/aboutYou';
-import { loadLearnReminder, reminderLabel } from '../state/learnReminder';
+import { loadClasses, loadLearnReminder, reminderLabel } from '../state/learnReminder';
 import { SetupFlow } from '../components/setup/SetupScreens';
 import { ClassScreen } from './ClassScreen';
 import { StudyTimeGroup } from '../components/focus/StudyTimeGroup';
@@ -127,7 +127,7 @@ function SettingsList({
       setChip(aboutChip(a));
       setTrack(trackLabel(a));
     });
-    void loadLearnReminder(id).then((r) => setReminder(reminderLabel(r)));
+    void Promise.all([loadLearnReminder(id), loadClasses()]).then(([r, classes]) => setReminder(reminderLabel(r, !!classes?.length)));
   }, [session?.user.id, refreshKey]);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const notifications = useNotificationStatus();

@@ -5,10 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon, IconName } from './Icon';
 import { TaskFormModal } from './TaskFormModal';
-import { PressScale, useReduceMotion } from './home/homeMotion';
+import { useHeaderScrim } from './StatusScrim';
+import { mix } from './books/KeyPoints';
+import { Rise, useReduceMotion } from './home/homeMotion';
 import { LookButton, LookButton2, Sparkle } from './projects/LookButton';
 import { LookSheet } from './projects/LookSheet';
-import { card, ErrorNote, Face, font, ink, Label, NobodyFace, toneFor, whiteCircle } from './projects/look';
+import { card, ErrorNote, Face, font, Label, NobodyFace } from './projects/look';
+import { CircleButton } from './study/ui';
 import { Task, Priority, TaskStatus } from '../data/tasks';
 import { useAuth } from '../state/AuthProvider';
 import { shareTask } from '../state/messages';
@@ -26,28 +29,44 @@ type Props = {
   onClaimed?: (task: Task) => void;
 };
 
-const PRIORITY: Record<Priority, { label: string; bg: string; fg: string }> = {
-  high: { label: 'High', bg: colors.red, fg: '#FFFFFF' },
-  medium: { label: 'Medium', bg: look.sun, fg: look.butterInk },
-  low: { label: 'Low', bg: 'rgba(255,255,255,0.75)', fg: colors.muted },
+const PRIORITY: Record<Priority, { label: string; dot: string }> = {
+  high: { label: 'High', dot: colors.red },
+  medium: { label: 'Medium', dot: look.sun },
+  low: { label: 'Low', dot: 'rgba(255,255,255,0.55)' },
 };
 
-const STATUS: Record<TaskStatus, { label: string; fg: string }> = {
-  not_started: { label: 'Not started', fg: colors.muted },
-  in_progress: { label: 'In progress', fg: colors.purple },
-  completed: { label: 'Done', fg: colors.mintText },
+const STATUS: Record<TaskStatus, { label: string; dot: string }> = {
+  not_started: { label: 'Not started', dot: 'rgba(255,255,255,0.7)' },
+  in_progress: { label: 'In progress', dot: look.sun },
+  completed: { label: 'Done', dot: '#5FD3A0' },
 };
+
+/** The chapter page's header (components/books/ChapterPage.tsx). */
+const HEAD_GRADIENT = ['#6C80F6', '#7479EE', '#7A70E9'] as const;
+
+type TileHue = { top: string; bottom: string; ink: string };
+/** The project page's number tiles (ProjectStats): butter, lavender; mint for done, coral for behind. */
+const HUE: Record<'butter' | 'lavender' | 'mint' | 'coral', TileHue> = {
+  butter: { top: '#FFF6DA', bottom: look.butter, ink: '#9A6400' },
+  lavender: { top: '#F3F2FF', bottom: look.lavender, ink: look.lavenderInk },
+  mint: { top: '#EEFAF4', bottom: look.mintPale, ink: look.mintInk },
+  coral: { top: '#FFF7F6', bottom: colors.redSoft, ink: colors.redText },
+};
+
+/** What to write: the lavender tile with a lip, as the MCQs tab's set (SetHero). */
+const WRITE_LIP = mix(look.periwinkle, look.lavender, 0.25);
 
 // Waits out the More sheet's exit before opening what it asked for, so two
 // modals are never presenting at once.
 const AFTER_SHEET_MS = 260;
 
 /**
- * The task page (board NTask): a coloured header with the task's status,
- * priority, title and plan facts, then who has it, the AI help (what to
- * write and an outline), who to give it to, and where it sits in the plan.
- * Share and the main status action are pinned to the thumb zone; edit,
- * move back and delete live behind More.
+ * The task page, in the look of the chapter and project pages (his ask,
+ * 7 Dec: "make it as other screens"): the periwinkle header with the
+ * project, the title and glass chips (status, priority, hours, section),
+ * then the start-by / done-by tiles, who's on it, what to write with its
+ * outline, and where it sits in the plan. Share and the main status action
+ * are pinned to the thumb zone; edit, move back and delete live behind More.
  */
 export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const insets = useSafeAreaInsets();
@@ -79,6 +98,8 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const today = useMemo(() => new Date(), []);
+  // Behind the clock: the header's white icons, then a band once the sheet reaches the clock.
+  const scrim = useHeaderScrim();
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -158,13 +179,14 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
 
   if (!task) return null;
 
-  const tone = toneFor(task);
   const priority = PRIORITY[task.priority];
   const status = STATUS[task.status];
   const done = task.status === 'completed';
-  const completedDate = task.completedAt ? formatShortDate(new Date(task.completedAt), today) : null;
-  const when = done && completedDate ? `Done ${completedDate}` : task.dueLabel ? task.dueLabel : null;
   const urgent = task.dueUrgent && !done;
+  const taskSchedule = schedule.byTaskId[task.id];
+  const tiles = factTiles(task, taskSchedule, today);
+  const canClaim = task.assigneeId === null && !!currentUserId;
+  const hours = task.effortHours ? Number(task.effortHours.toFixed(1)) : null;
 
   const primary =
     task.status === 'not_started'
@@ -183,167 +205,151 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
       >
         <View style={styles.screen}>
           {/* Behind the scroll: what an iOS pull-down bounce shows above the header. */}
-          <View style={[styles.backdrop, { backgroundColor: tone.bg }]} pointerEvents="none" />
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={[styles.hero, { backgroundColor: tone.bg, paddingTop: insets.top + 20 }]}>
+          <View style={styles.backdrop} pointerEvents="none" />
+          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} {...scrim.scroll}>
+            <LinearGradient
+              colors={[...HEAD_GRADIENT]}
+              locations={[0, 0.62, 1]}
+              style={[styles.hero, { paddingTop: insets.top + 16 }]}
+              onLayout={scrim.onHeaderLayout}
+            >
+              <View style={styles.headDeco} pointerEvents="none">
+                <View style={styles.headDecoInner} />
+              </View>
               <View style={styles.topBar}>
-                <PressScale onPress={close} accessibilityRole="button" accessibilityLabel="Back" style={whiteCircle}>
-                  <Icon name="chevronLeft" size={20} color={colors.ink} strokeWidth={2.2} />
-                </PressScale>
-                <Text style={[styles.projectName, { color: tone.ink }]} numberOfLines={1}>
+                <CircleButton onPress={close} label="Back" glyph="back" tone="onColor" />
+                <CircleButton onPress={() => setMoreOpen(true)} label="More" glyph="more" tone="onColor" />
+              </View>
+              <Rise>
+                <Text style={styles.eyebrow} numberOfLines={1}>
                   {project.name}
                 </Text>
-                <PressScale
-                  onPress={() => setMoreOpen(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="More"
-                  style={whiteCircle}
-                >
-                  <View style={styles.dots}>
-                    <View style={styles.dot} />
-                    <View style={styles.dot} />
-                    <View style={styles.dot} />
-                  </View>
-                </PressScale>
-              </View>
-
-              <View style={styles.chips}>
-                <View style={[styles.chip, styles.statusChip]}>
-                  <Text style={[styles.chipText, { color: status.fg }]}>{status.label}</Text>
+                <Text style={styles.h1} accessibilityRole="header" numberOfLines={3}>
+                  {task.title}
+                </Text>
+                <View style={styles.chips}>
+                  <HeadChip dot={status.dot} text={status.label} />
+                  <HeadChip dot={priority.dot} text={priority.label} a11y={`${priority.label} priority`} />
+                  {hours ? <HeadChip icon="clock" text={`${hours}h`} a11y={`About ${hours} ${hours === 1 ? 'hour' : 'hours'} of work`} /> : null}
+                  {task.dueLabel && !done ? <HeadChip icon="calendar" text={task.dueLabel} urgent={urgent} /> : null}
+                  {task.sectionRef ? <HeadChip text={task.sectionRef} a11y={`Section ${task.sectionRef}`} /> : null}
                 </View>
-                <View style={[styles.chip, { backgroundColor: priority.bg }]}>
-                  <Text style={[styles.chipText, { color: priority.fg }]}>{priority.label}</Text>
-                </View>
-              </View>
-
-              <Text style={[styles.h1, { color: tone.title }]} accessibilityRole="header">
-                {task.title}
-              </Text>
-
-              {task.effortHours || when || task.sectionRef ? (
-                <View style={styles.facts}>
-                  {task.effortHours ? (
-                    <Fact icon="clock" color={tone.ink} text={`${Number(task.effortHours.toFixed(1))}h`} />
-                  ) : null}
-                  {when ? <Fact icon="calendar" color={urgent ? colors.redText : tone.ink} text={when} /> : null}
-                  {task.sectionRef ? <Text style={[styles.factText, { color: tone.ink }]}>{task.sectionRef}</Text> : null}
-                </View>
-              ) : null}
-            </View>
+              </Rise>
+            </LinearGradient>
 
             <View style={[styles.body, { paddingBottom: 56 + 26 + 40 + Math.max(insets.bottom, 0) }]}>
-              {task.assigneeId === null && currentUserId ? (
-                <View style={[card, styles.claim]}>
-                  <NobodyFace size={44} />
-                  <Text style={styles.claimText}>Nobody yet</Text>
-                  <Pressable
-                    onPress={handleClaim}
-                    disabled={claiming}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Claim ${task.title}`}
-                    style={({ pressed }) => [styles.claimButton, (pressed || claiming) && styles.pressedScale]}
-                  >
-                    <Text style={styles.claimButtonText}>{claiming ? 'Claiming…' : 'Claim it'}</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              {claimError ? <ErrorNote text={claimError} style={styles.gap12} /> : null}
-
-              {hasGuidance || !hasHelp ? (
-                <View style={[styles.write, task.assigneeId === null && currentUserId ? styles.gap12 : null]}>
-                  <View style={styles.writeHead}>
-                    <View style={styles.writeTile}>
-                      <Sparkle size={14} />
-                    </View>
-                    <Text style={styles.writeLabel}>What to write</Text>
-                    {!hasHelp ? (
-                      <Pressable
-                        onPress={handleHelpPress}
-                        disabled={helpLoading}
-                        accessibilityRole="button"
-                        accessibilityState={{ busy: helpLoading }}
-                        accessibilityLabel={helpLoading ? 'Writing help' : 'Get help'}
-                        hitSlop={4}
-                        style={({ pressed }) => [styles.helpButton, pressed && styles.pressedScale]}
-                      >
-                        {helpLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
-                        <Text style={styles.helpButtonText}>{helpLoading ? 'Writing…' : 'Get help'}</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  {hasGuidance ? <Text style={styles.writeText}>{task.guidance}</Text> : null}
-                </View>
-              ) : null}
-              {helpError ? <ErrorNote text={helpError} style={styles.gap12} /> : null}
-
-              {hasOutline ? (
-                <>
-                  <Label style={styles.labTight}>Outline</Label>
-                  <View style={[card, styles.outline]}>
-                    {task.outline!.map((point, i) => (
-                      <View key={i} style={styles.outlineRow}>
-                        {i > 0 ? <View style={styles.outlineDivider} /> : null}
-                        <Text style={[styles.outlineNum, { color: tone.accent }]}>{String(i + 1).padStart(2, '0')}</Text>
-                        <Text style={styles.outlineText}>{point}</Text>
-                      </View>
+              {tiles.length > 0 ? (
+                <Rise delay={60}>
+                  <View style={styles.tiles}>
+                    {tiles.map((t) => (
+                      <FactTile key={t.key} tile={t} />
                     ))}
                   </View>
-                </>
+                </Rise>
               ) : null}
 
-              <Label style={styles.labGive}>Give it to</Label>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.picksScroll}
-                contentContainerStyle={styles.picks}
-                accessibilityRole="radiogroup"
-                accessibilityLabel="Assigned to"
-              >
-                <Pick
-                  label="Nobody"
-                  selected={task.assigneeId === null}
-                  onPress={() => reassignTask(task.id, null)}
-                  face={<NobodyFace size={40} selected={task.assigneeId === null} />}
-                />
-                {members.map((member) => {
-                  const on = member.id === task.assigneeId;
-                  return (
+              <Rise delay={100}>
+                <Label style={tiles.length > 0 ? styles.labGap : styles.labFirst}>Who's on it</Label>
+                <View style={[card, styles.who]}>
+                  {canClaim ? (
+                    <View style={styles.claimRow}>
+                      <Text style={styles.claimText}>Nobody has it yet</Text>
+                      <Pressable
+                        onPress={handleClaim}
+                        disabled={claiming}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Claim ${task.title}`}
+                        style={({ pressed }) => [styles.claimButton, (pressed || claiming) && styles.pressedScale]}
+                      >
+                        <Text style={styles.claimButtonText}>{claiming ? 'Claiming…' : 'Claim it'}</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.picksScroll}
+                    contentContainerStyle={styles.picks}
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel="Assigned to"
+                  >
                     <Pick
-                      key={member.id}
-                      label={member.name.split(' ')[0]}
-                      selected={on}
-                      onPress={() => reassignTask(task.id, member.id)}
-                      face={
-                        <Face
-                          initials={member.initials}
-                          bg={member.bg}
-                          fg={member.fg}
-                          size={40}
-                          style={on ? styles.faceOn : undefined}
-                        />
-                      }
+                      label="Nobody"
+                      selected={task.assigneeId === null}
+                      onPress={() => reassignTask(task.id, null)}
+                      face={<NobodyFace size={46} />}
                     />
-                  );
-                })}
-              </ScrollView>
+                    {members.map((member) => (
+                      <Pick
+                        key={member.id}
+                        label={member.id === currentUserId ? 'You' : member.name.split(' ')[0]}
+                        selected={member.id === task.assigneeId}
+                        onPress={() => reassignTask(task.id, member.id)}
+                        face={<Face initials={member.initials} bg={member.bg} fg={member.fg} size={46} />}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+                {claimError ? <ErrorNote text={claimError} style={styles.gap12} /> : null}
+              </Rise>
+
+              <Rise delay={140}>
+                <View style={[styles.write, { boxShadow: `0 3px 0 ${WRITE_LIP}, 0 10px 22px rgba(28,22,51,0.07)` }]}>
+                  <LinearGradient colors={['#F3F2FF', look.lavender]} style={styles.writeFill}>
+                    <View style={styles.writeHead}>
+                      <View style={styles.writeTile}>
+                        <Sparkle size={15} />
+                      </View>
+                      <Text style={styles.writeLabel} accessibilityRole="header">
+                        What to write
+                      </Text>
+                      {!hasHelp ? (
+                        <Pressable
+                          onPress={handleHelpPress}
+                          disabled={helpLoading}
+                          accessibilityRole="button"
+                          accessibilityState={{ busy: helpLoading }}
+                          accessibilityLabel={helpLoading ? 'Writing help' : 'Get help'}
+                          hitSlop={4}
+                          style={({ pressed }) => [styles.helpButton, pressed && styles.pressedScale]}
+                        >
+                          {helpLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
+                          <Text style={styles.helpButtonText}>{helpLoading ? 'Writing…' : 'Get help'}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {hasGuidance ? <Text style={styles.writeText}>{task.guidance}</Text> : null}
+                    {hasOutline ? (
+                      <View style={styles.outline} accessibilityLabel="Outline">
+                        {task.outline!.map((point, i) => (
+                          <View key={i} style={styles.outlineRow}>
+                            {i > 0 ? <View style={styles.outlineDivider} /> : null}
+                            <View style={styles.outlineMark}>
+                              <View style={styles.outlineDot} />
+                            </View>
+                            <Text style={styles.outlineText}>{point}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </LinearGradient>
+                </View>
+                {helpError ? <ErrorNote text={helpError} style={styles.gap12} /> : null}
+              </Rise>
 
               <PlanCard
                 task={task}
-                today={today}
                 tasks={tasks}
                 requirements={requirements}
                 taskRequirements={taskRequirements}
                 taskDependencies={taskDependencies}
-                schedule={schedule.byTaskId[task.id]}
+                schedule={taskSchedule}
               />
 
               {shareError ? <ErrorNote text={shareError} style={styles.gap12} /> : null}
             </View>
           </ScrollView>
+          {scrim.node}
 
           <LinearGradient
             pointerEvents="none"
@@ -411,12 +417,101 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
   );
 }
 
-function Fact({ icon, color, text }: { icon: IconName; color: string; text: string }) {
+/** A see-through white chip on the header: a coloured dot or a small icon, then its word. */
+function HeadChip({ text, dot, icon, urgent, a11y }: { text: string; dot?: string; icon?: IconName; urgent?: boolean; a11y?: string }) {
   return (
-    <View style={styles.fact}>
-      <Icon name={icon} size={15} color={color} strokeWidth={2.2} />
-      <Text style={[styles.factText, { color }]}>{text}</Text>
+    <View style={[styles.chip, urgent && styles.chipUrgent]} accessible accessibilityLabel={a11y ?? text}>
+      {dot ? <View style={[styles.chipDot, { backgroundColor: dot }]} /> : null}
+      {icon ? <Icon name={icon} size={13} color="#FFFFFF" strokeWidth={2.2} /> : null}
+      <Text style={styles.chipText} numberOfLines={1}>
+        {text}
+      </Text>
     </View>
+  );
+}
+
+type Tile = { key: string; hue: TileHue; icon: IconName; value: string; suffix?: string; label: string; urgent?: boolean; a11y: string };
+
+/** "15 Dec" as the tile's big 15 and its small " Dec" (or " Dec 2027"). */
+function dayParts(date: Date, today: Date): { value: string; suffix: string } {
+  const words = formatShortDate(date, today).split(' ');
+  return { value: words[0], suffix: ` ${words.slice(1).join(' ')}` };
+}
+
+/**
+ * The two number tiles under the header: start by and done by from the
+ * plan's backward schedule; the day it was done once it is; the hours of
+ * work when there is room. A tile with nothing true to say drops out.
+ */
+function factTiles(task: Task, schedule: TaskSchedule | undefined, today: Date): Tile[] {
+  const tiles: Tile[] = [];
+  const hours = task.effortHours ? Number(task.effortHours.toFixed(1)) : null;
+  if (task.status === 'completed') {
+    if (task.completedAt) {
+      const on = new Date(task.completedAt);
+      tiles.push({ key: 'done', hue: HUE.mint, icon: 'tick', ...dayParts(on, today), label: 'Done', a11y: `Done ${formatShortDate(on, today)}` });
+    }
+  } else if (schedule) {
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const now = schedule.atRisk || schedule.latestStart.getTime() < startOfToday;
+    tiles.push(
+      now
+        ? {
+            key: 'start',
+            hue: schedule.atRisk ? HUE.coral : HUE.butter,
+            icon: 'calendar',
+            value: 'Now',
+            label: schedule.atRisk ? 'Behind plan' : 'Start by',
+            urgent: schedule.atRisk,
+            a11y: schedule.atRisk ? 'Behind plan, start now' : 'Start now',
+          }
+        : {
+            key: 'start',
+            hue: HUE.butter,
+            icon: 'calendar',
+            ...dayParts(schedule.latestStart, today),
+            label: 'Start by',
+            a11y: `Start by ${formatShortDate(schedule.latestStart, today)}`,
+          }
+    );
+    tiles.push({
+      key: 'finish',
+      hue: HUE.lavender,
+      icon: 'flag',
+      ...dayParts(schedule.latestFinish, today),
+      label: 'Done by',
+      a11y: `Done by ${formatShortDate(schedule.latestFinish, today)}`,
+    });
+  }
+  if (tiles.length < 2 && hours) {
+    tiles.push({
+      key: 'work',
+      hue: tiles.length > 0 ? HUE.lavender : HUE.butter,
+      icon: 'clock',
+      value: String(hours),
+      suffix: ' h',
+      label: 'Of work',
+      a11y: `About ${hours} ${hours === 1 ? 'hour' : 'hours'} of work`,
+    });
+  }
+  return tiles;
+}
+
+/** The project page's count tile (ProjectStats): the number and its word on the left, the icon top right. */
+function FactTile({ tile }: { tile: Tile }) {
+  return (
+    <LinearGradient colors={[tile.hue.top, tile.hue.bottom]} style={styles.tile} accessible accessibilityLabel={tile.a11y}>
+      <View style={styles.tileIcon}>
+        <Icon name={tile.icon} size={22} color={tile.hue.ink} strokeWidth={2} />
+      </View>
+      <Text style={[styles.tileNum, tile.urgent && { color: colors.redText }]} numberOfLines={1}>
+        {tile.value}
+        {tile.suffix ? <Text style={styles.tileOf}>{tile.suffix}</Text> : null}
+      </Text>
+      <Text style={[styles.tileLabel, tile.urgent && { color: colors.redText }]} numberOfLines={1}>
+        {tile.label}
+      </Text>
+    </LinearGradient>
   );
 }
 
@@ -453,13 +548,13 @@ function MoreRow({
 }
 
 /**
- * What the app already knows about this task's place in the plan: the dates
- * the backward schedule gives it, what it waits on, what it unblocks and
- * which part of the brief it counts toward. Rows with nothing to say drop out.
+ * Where the task sits in the plan: what it waits on, what it unblocks and
+ * which part of the brief it counts toward, one row each with a colour
+ * square (butter waiting, mint once that is done, sky unblocks, lavender
+ * the brief). Nothing to say, no card.
  */
 function PlanCard({
   task,
-  today,
   tasks,
   requirements,
   taskRequirements,
@@ -467,14 +562,12 @@ function PlanCard({
   schedule,
 }: {
   task: Task;
-  today: Date;
   tasks: Task[];
   requirements: { id: string; label: string }[];
   taskRequirements: { taskId: string; requirementId: string }[];
   taskDependencies: { taskId: string; dependsOnTaskId: string }[];
   schedule?: TaskSchedule;
 }) {
-  const done = task.status === 'completed';
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const waitingOn = taskDependencies
     .filter((d) => d.taskId === task.id)
@@ -485,96 +578,49 @@ function PlanCard({
   const reqIds = new Set(taskRequirements.filter((r) => r.taskId === task.id).map((r) => r.requirementId));
   const countsToward = requirements.filter((r) => reqIds.has(r.id));
 
-  const rows: { label: string; node: ReactNode }[] = [];
-  if (schedule && !done) {
-    const startPast = schedule.latestStart.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const rows: { key: string; icon: IconName; bg: string; fg: string; title: string; meta: string; done?: boolean }[] = [];
+  for (const t of waitingOn) {
+    const ready = t.status === 'completed';
     rows.push({
-      label: 'Start by',
-      node: (
-        <View style={styles.planValueRow}>
-          <Text style={[styles.planValue, schedule.atRisk && styles.urgent]}>
-            {startPast ? 'Now' : formatShortDate(schedule.latestStart, today)}
-          </Text>
-          {schedule.atRisk ? (
-            <View style={styles.behind}>
-              <Text style={styles.behindText}>Behind</Text>
-            </View>
-          ) : null}
-        </View>
-      ),
-    });
-    rows.push({ label: 'Done by', node: <Text style={styles.planValue}>{formatShortDate(schedule.latestFinish, today)}</Text> });
-  }
-  if (waitingOn.length > 0) {
-    rows.push({
-      label: 'Waiting on',
-      node: (
-        <View style={styles.planList}>
-          {waitingOn.map((t) => (
-            <View key={t.id} style={styles.planItem}>
-              <Icon
-                name={t.status === 'completed' ? 'tick' : 'clock'}
-                size={14}
-                color={t.status === 'completed' ? colors.mintText : colors.yellowText}
-                strokeWidth={2.2}
-              />
-              <Text style={[styles.planValue, styles.flex, t.status === 'completed' && styles.planDone]} numberOfLines={2}>
-                {t.title}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ),
+      key: `w-${t.id}`,
+      icon: ready ? 'tick' : 'clock',
+      bg: ready ? look.mintPale : look.butter,
+      fg: ready ? look.mintInk : look.butterInk,
+      title: t.title,
+      meta: ready ? 'Waited on · done' : 'Waiting on',
+      done: ready,
     });
   }
-  if (unblocks.length > 0) {
-    rows.push({
-      label: 'Unblocks',
-      node: (
-        <View style={styles.planList}>
-          {unblocks.map((title, i) => (
-            <Text key={`${i}-${title}`} style={styles.planValue} numberOfLines={2}>
-              {title}
-            </Text>
-          ))}
-        </View>
-      ),
-    });
-  }
-  if (countsToward.length > 0) {
-    rows.push({
-      label: 'Counts toward',
-      node: (
-        <View style={styles.reqChips}>
-          {countsToward.map((r) => (
-            <View key={r.id} style={styles.reqChip}>
-              <Text style={styles.reqChipText} numberOfLines={3}>
-                {r.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ),
-    });
+  unblocks.forEach((title, i) => rows.push({ key: `u-${i}`, icon: 'arrowRight', bg: look.sky, fg: look.skyInk, title, meta: 'Unblocks' }));
+  for (const r of countsToward) {
+    rows.push({ key: `r-${r.id}`, icon: 'documentLines', bg: look.lavender, fg: look.lavenderInk, title: r.label, meta: 'Counts toward' });
   }
   if (rows.length === 0) return null;
 
   return (
-    <>
-      <Label style={styles.labPlan}>Plan</Label>
+    <Rise delay={180}>
+      <Label style={styles.labGap}>Plan</Label>
       <View style={[card, styles.plan]}>
         {rows.map((row, i) => (
-          <View key={row.label} style={styles.planRow}>
+          <View key={row.key} style={styles.planRow} accessible accessibilityLabel={`${row.meta}: ${row.title}`}>
             {i > 0 ? <View style={styles.planDivider} /> : null}
-            <Text style={styles.planLabel}>{row.label}</Text>
-            <View style={styles.flex}>{row.node}</View>
+            <View style={[styles.planIcon, { backgroundColor: row.bg }]}>
+              <Icon name={row.icon} size={18} color={row.fg} strokeWidth={2} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={[styles.planTitle, row.done && styles.planDone]} numberOfLines={3}>
+                {row.title}
+              </Text>
+              <Text style={styles.planMeta}>{row.meta}</Text>
+            </View>
           </View>
         ))}
       </View>
-    </>
+    </Rise>
   );
 }
 
+/** A face to give the task to: a purple ring and a tick on the one who has it. */
 function Pick({ label, selected, onPress, face }: { label: string; selected: boolean; onPress: () => void; face: ReactNode }) {
   return (
     <Pressable
@@ -584,7 +630,14 @@ function Pick({ label, selected, onPress, face }: { label: string; selected: boo
       accessibilityLabel={label}
       style={({ pressed }) => [styles.pick, pressed && styles.pickPressed]}
     >
-      {face}
+      <View style={[styles.pickRing, selected && styles.pickRingOn]}>
+        {face}
+        {selected ? (
+          <View style={styles.pickTick}>
+            <Icon name="check" size={10} color="#FFFFFF" strokeWidth={3.4} />
+          </View>
+        ) : null}
+      </View>
       <Text style={[styles.pickLabel, selected && styles.pickLabelOn]} numberOfLines={1}>
         {label}
       </Text>
@@ -606,6 +659,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 320,
+    backgroundColor: HEAD_GRADIENT[0],
   },
   scroll: {
     flexGrow: 1,
@@ -619,138 +673,238 @@ const styles = StyleSheet.create({
   gap12: {
     marginTop: 12,
   },
-  // Header: padding 20 20 50, under the body's 34px overlap.
+  // The chapter page's header (ChapterPage s.head and its rings).
   hero: {
     paddingHorizontal: 20,
-    paddingBottom: 50,
+    paddingBottom: 48,
     overflow: 'hidden',
   },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    minHeight: 44,
-  },
-  projectName: {
-    flexShrink: 1,
-    fontFamily: font.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  dots: {
-    flexDirection: 'row',
-    gap: 3,
-  },
-  dot: {
-    width: 3.4,
-    height: 3.4,
-    borderRadius: 1.7,
-    backgroundColor: colors.ink,
-  },
-  chips: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 16,
-  },
-  // .a-chip at 26
-  chip: {
-    height: 26,
-    paddingHorizontal: 10,
-    borderRadius: 13,
+  headDeco: {
+    position: 'absolute',
+    right: -158,
+    top: -188,
+    width: 396,
+    height: 396,
+    borderRadius: 198,
+    backgroundColor: 'rgba(255,255,255,0.035)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statusChip: {
-    backgroundColor: 'rgba(255,255,255,0.75)',
+  headDecoInner: { width: 300, height: 300, borderRadius: 150, backgroundColor: 'rgba(255,255,255,0.07)' },
+  topBar: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  eyebrow: {
+    marginTop: 12,
+    fontFamily: font.regular,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  h1: {
+    marginTop: 2,
+    fontFamily: font.display,
+    fontSize: 24,
+    lineHeight: 28,
+    letterSpacing: -0.4,
+    color: '#FFFFFF',
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 14,
+  },
+  // The chapter tabs' glass: white at 18% with a hairline rim.
+  chip: {
+    height: 28,
+    paddingHorizontal: 11,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    boxShadow: 'inset 0 0 0 0.5px rgba(255,255,255,0.35)',
+  },
+  chipUrgent: {
+    backgroundColor: colors.red,
+    boxShadow: 'none',
+  },
+  chipDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   chipText: {
     fontFamily: font.medium,
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 16,
+    color: '#FFFFFF',
   },
-  // .a-h
-  h1: {
-    marginTop: 10,
-    fontFamily: font.display,
-    fontSize: 26,
-    lineHeight: 30,
-    letterSpacing: -0.6,
-  },
-  facts: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 14,
-    rowGap: 4,
-    marginTop: 10,
-  },
-  fact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  factText: {
-    fontFamily: font.medium,
-    fontSize: 13.5,
-    lineHeight: 18,
-  },
-  // .n-body
   body: {
     flexGrow: 1,
-    marginTop: -34,
+    marginTop: -30,
     backgroundColor: colors.bg,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingTop: 20,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingTop: 22,
     paddingHorizontal: 20,
   },
-  claim: {
+  // ProjectStats' tiles: 112 high, the number and word on the left, the icon top right.
+  tiles: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tile: {
+    flex: 1,
+    height: 112,
+    borderRadius: 24,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
+  tileIcon: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileNum: {
+    fontFamily: font.semiBold,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  tileOf: {
+    fontFamily: font.medium,
+    fontSize: 18,
+    letterSpacing: 0,
+    color: colors.muted,
+  },
+  tileLabel: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#3C3A47',
+  },
+  labFirst: {
+    marginTop: 0,
+    marginBottom: 10,
+  },
+  labGap: {
+    marginTop: 22,
+    marginBottom: 10,
+  },
+  who: {
+    paddingVertical: 14,
+  },
+  claimRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 68,
-    paddingLeft: 12,
-    paddingRight: 10,
-    borderRadius: 22,
+    marginHorizontal: 16,
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: look.hairline,
   },
   claimText: {
     flex: 1,
     fontFamily: font.medium,
-    fontSize: 15.5,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.ink,
   },
   claimButton: {
-    height: 46,
+    height: 38,
     paddingHorizontal: 18,
-    borderRadius: 23,
-    backgroundColor: look.navy,
+    borderRadius: 19,
+    backgroundColor: colors.purple,
     alignItems: 'center',
     justifyContent: 'center',
   },
   claimButtonText: {
     fontFamily: font.semiBold,
-    fontSize: 14.5,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 18,
     color: '#FFFFFF',
   },
-  // "What to write": butter card.
+  picksScroll: { flexGrow: 0 },
+  picks: {
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  pick: {
+    width: 64,
+    alignItems: 'center',
+    gap: 6,
+  },
+  pickPressed: {
+    opacity: 0.7,
+  },
+  pickRing: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickRingOn: {
+    borderColor: colors.purple,
+  },
+  pickTick: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    backgroundColor: colors.purple,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickLabel: {
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: colors.muted,
+  },
+  pickLabelOn: {
+    color: colors.ink,
+  },
+  // What to write: SetHero's lavender tile with its lip.
   write: {
-    borderRadius: 22,
-    backgroundColor: look.butter,
-    padding: 14,
+    marginTop: 22,
+    borderRadius: 24,
+  },
+  writeFill: {
+    borderRadius: 24,
+    padding: 16,
   },
   writeHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    minHeight: 36,
   },
   writeTile: {
-    width: 26,
-    height: 26,
-    borderRadius: 9,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: look.navy,
     alignItems: 'center',
     justifyContent: 'center',
@@ -758,62 +912,63 @@ const styles = StyleSheet.create({
   writeLabel: {
     flex: 1,
     fontFamily: font.medium,
-    fontSize: 13,
-    lineHeight: 17,
-    color: look.butterInk,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink,
   },
   writeText: {
-    marginTop: 8,
-    fontFamily: font.medium,
+    marginTop: 10,
+    fontFamily: font.regular,
     fontSize: 15,
     lineHeight: 22,
-    color: ink.butterBody,
+    color: colors.ink,
   },
   helpButton: {
     height: 36,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: 18,
-    backgroundColor: look.navy,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: colors.purple,
   },
   helpButtonText: {
-    fontFamily: font.medium,
+    fontFamily: font.semiBold,
     fontSize: 13.5,
     lineHeight: 18,
     color: '#FFFFFF',
   },
-  labTight: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
   outline: {
-    overflow: 'hidden',
-    paddingHorizontal: 2,
+    marginTop: 8,
   },
   outlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     minHeight: 46,
-    paddingVertical: 10,
-    paddingLeft: 12,
-    paddingRight: 14,
+    paddingVertical: 8,
   },
   outlineDivider: {
     position: 'absolute',
-    left: 54,
-    right: 14,
+    left: 36,
+    right: 0,
     top: 0,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: look.hairline,
+    backgroundColor: 'rgba(63,68,184,0.16)',
   },
-  outlineNum: {
-    width: 30,
-    fontFamily: font.medium,
-    fontSize: 16,
-    lineHeight: 20,
+  outlineMark: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outlineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: look.periwinkle,
   },
   outlineText: {
     flex: 1,
@@ -822,124 +977,48 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.ink,
   },
-  picksScroll: { flexGrow: 0 },
-  labGive: {
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  picks: {
-    gap: 18,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-  },
-  pick: {
-    alignItems: 'center',
-    gap: 3,
-    minWidth: 44,
-  },
-  pickPressed: {
-    opacity: 0.6,
-  },
-  faceOn: {
-    boxShadow: `0 0 0 2.5px ${look.navy}`,
-  },
-  pickLabel: {
-    fontFamily: font.medium,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: colors.muted,
-  },
-  pickLabelOn: {
-    fontFamily: font.medium,
-    color: colors.ink,
-  },
-  labPlan: {
-    marginTop: 18,
-    marginBottom: 8,
-  },
   plan: {
     overflow: 'hidden',
   },
   planRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
+    minHeight: 64,
+    paddingVertical: 11,
+    paddingLeft: 12,
+    paddingRight: 14,
   },
   planDivider: {
     position: 'absolute',
-    left: 16,
+    left: 64,
     right: 14,
     top: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: look.hairline,
   },
-  planLabel: {
-    width: 104,
-    paddingTop: 1,
-    fontFamily: font.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
+  planIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  planValue: {
+  planTitle: {
     fontFamily: font.medium,
     fontSize: 15,
     lineHeight: 20,
     color: colors.ink,
   },
-  planValueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  planList: {
-    gap: 6,
-  },
-  planItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
   planDone: {
     color: colors.muted,
   },
-  urgent: {
-    color: colors.redText,
-  },
-  behind: {
-    height: 24,
-    paddingHorizontal: 9,
-    borderRadius: 12,
-    backgroundColor: colors.redSoft,
-    justifyContent: 'center',
-  },
-  behindText: {
-    fontFamily: font.medium,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: colors.redText,
-  },
-  reqChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  reqChip: {
-    minHeight: 28,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: look.lavender,
-    justifyContent: 'center',
-    maxWidth: '100%',
-  },
-  reqChipText: {
-    fontFamily: font.medium,
+  planMeta: {
+    marginTop: 2,
+    fontFamily: font.regular,
     fontSize: 12.5,
-    lineHeight: 17,
-    color: look.lavenderInk,
+    lineHeight: 16,
+    color: colors.muted,
   },
   // .a-fade + .a-bottom
   fade: {

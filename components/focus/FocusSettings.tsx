@@ -18,6 +18,7 @@ import { card, ErrorNote, PrimaryButton, Seg } from '../study/ui';
 import { PressScale } from '../home/homeMotion';
 import { colors, look } from '../../theme';
 import { font, Icon, IconName, night } from './parts';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * Board FFocusSet in Settings (rows "Study time" and "Focus"): the alarm's
@@ -254,6 +255,7 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
 
         {error ? <ErrorNote text={error} style={{ marginTop: 16 }} /> : null}
       </ScrollView>
+      <StatusScrim />
 
       <View style={[s.bottom, { bottom: insets.bottom + 26 }]}>
         <PrimaryButton label="Save" onPress={() => void save()} loading={saving} disabled={!loaded} />

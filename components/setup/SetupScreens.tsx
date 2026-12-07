@@ -13,6 +13,7 @@ import { registerForPushNotificationsAsync, savePushToken } from '../../state/pu
 import { useHardwareBackHandler } from '../../utils/hardwareBack';
 import { colors, look } from '../../theme';
 import { AboutStep, BooksStep, ReminderStep, SyllabusStep, YearStep } from './MbbsSetup';
+import { StatusScrim } from '../StatusScrim';
 
 /**
  * The setup (boards MAbout, then EAllow for most, or MYear, MSyllabus,
@@ -295,6 +296,7 @@ export function AllowScreen({ onBack, onTimetable, onNotNow }: { onBack: () => v
           ))}
         </View>
       </ScrollView>
+      <StatusScrim />
 
       <View style={[styles.bottomCol, { bottom: insets.bottom + 26 }]}>
         <ActionButton

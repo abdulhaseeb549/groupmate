@@ -13,6 +13,7 @@ import { blankDraft, DeadlineSource, DraftDeadline, parseDeadlines } from '../..
 import { useNavigation } from '../../state/NavigationProvider';
 import { getDeadlinePhoto } from '../../utils/deadlinePhoto';
 import { colors, look } from '../../theme';
+import { StatusScrim } from '../StatusScrim';
 
 type Step = 'menu' | 'paste' | 'type' | 'reading' | 'review' | 'closed';
 
@@ -181,50 +182,53 @@ function Menu({
   ];
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <TopBar glyph="close" label="Close" onBack={onClose} />
-      <Rise>
-        <PageTitle style={styles.titleGap}>Add a deadline</PageTitle>
-        <Text style={styles.sub}>Any message or photo. The dates get picked out.</Text>
+    <>
+      <ScrollView
+        contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <TopBar glyph="close" label="Close" onBack={onClose} />
+        <Rise>
+          <PageTitle style={styles.titleGap}>Add a deadline</PageTitle>
+          <Text style={styles.sub}>Any message or photo. The dates get picked out.</Text>
 
-        <View style={styles.grid}>
-          {tiles.map((t) => (
-            <PressScale
-              key={t.title}
-              onPress={t.onPress}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.title}. ${t.sub}`}
-              containerStyle={styles.tileCell}
-              style={[styles.tile, { backgroundColor: t.bg }, t.plain && styles.tilePlain]}
-            >
-              <View style={[styles.tileIcon, t.plain && styles.tileIconPlain]}>
-                <Glyph name={t.glyph} size={21.12} color={t.ink} />
-              </View>
-              <View style={styles.tileWords}>
-                <Text style={[styles.tileTitle, { color: t.ink }]}>{t.title}</Text>
-                <Text style={[styles.tileSub, { color: t.ink }]}>{t.sub}</Text>
-              </View>
-            </PressScale>
-          ))}
-        </View>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <View style={styles.tip} accessible accessibilityLabel="Faster, from WhatsApp: hold the message, Share, GroupMate">
-          <Text style={styles.tipEyebrow}>FASTER, FROM WHATSAPP</Text>
-          <View style={styles.tipRow}>
-            <TipChip label="Hold the message" />
-            <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
-            <TipChip label="Share" />
-            <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
-            <TipChip label="GroupMate" />
+          <View style={styles.grid}>
+            {tiles.map((t) => (
+              <PressScale
+                key={t.title}
+                onPress={t.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={`${t.title}. ${t.sub}`}
+                containerStyle={styles.tileCell}
+                style={[styles.tile, { backgroundColor: t.bg }, t.plain && styles.tilePlain]}
+              >
+                <View style={[styles.tileIcon, t.plain && styles.tileIconPlain]}>
+                  <Glyph name={t.glyph} size={21.12} color={t.ink} />
+                </View>
+                <View style={styles.tileWords}>
+                  <Text style={[styles.tileTitle, { color: t.ink }]}>{t.title}</Text>
+                  <Text style={[styles.tileSub, { color: t.ink }]}>{t.sub}</Text>
+                </View>
+              </PressScale>
+            ))}
           </View>
-        </View>
-      </Rise>
-    </ScrollView>
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <View style={styles.tip} accessible accessibilityLabel="Faster, from WhatsApp: hold the message, Share, GroupMate">
+            <Text style={styles.tipEyebrow}>FASTER, FROM WHATSAPP</Text>
+            <View style={styles.tipRow}>
+              <TipChip label="Hold the message" />
+              <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
+              <TipChip label="Share" />
+              <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
+              <TipChip label="GroupMate" />
+            </View>
+          </View>
+        </Rise>
+      </ScrollView>
+      <StatusScrim />
+    </>
   );
 }
 
@@ -283,6 +287,7 @@ function TextStep({
           <GradientButton label="Find the dates" onPress={onSubmit} disabled={!ready} style={styles.find} />
         </Rise>
       </ScrollView>
+      <StatusScrim />
     </KeyboardAvoider>
   );
 }

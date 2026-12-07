@@ -9,6 +9,7 @@ import { ClassForm, ClassValues } from './ClassForm';
 import { clock, WEEKDAY_SHORT } from '../../state/calendar';
 import { addSlot, patchSlot, subjectFor, summarise, toMinutes, TtCheck, TtSlot, Week } from '../../state/timetable';
 import { colors, look } from '../../theme';
+import { StatusScrim } from '../StatusScrim';
 
 type Props = {
   week: Week;
@@ -291,6 +292,7 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
 
         {error ? <ErrorLine text={error} style={styles.error} /> : null}
       </ScrollView>
+      <StatusScrim />
 
       <LinearGradient
         pointerEvents="none"

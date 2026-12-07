@@ -7,6 +7,7 @@ import { boardShown, useFocusBoard, weekStartIst } from '../../../state/focusBoa
 import { colors } from '../../../theme';
 import { BoardRows, BoardSkeleton } from './BoardRows';
 import { Appear, font, GlassCircle, Segmented } from './parts';
+import { StatusScrim } from '../../StatusScrim';
 
 /**
  * Board QBoard: the class's focus minutes this week or last week, ranked.
@@ -74,6 +75,7 @@ export function FocusBoardScreen({ spaceId, spaceName, onClose }: { spaceId: str
         )}
         <Text style={b.foot}>New week on Monday</Text>
       </ScrollView>
+      <StatusScrim />
     </View>
   );
 }

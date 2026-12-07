@@ -9,6 +9,7 @@ import { ScreenTime } from '../../../modules/screen-time';
 import { PulledApp, ScreenDay, ScreenTimeData, spanText, useScreenTime } from '../../../state/screenTime';
 import { colors, look } from '../../../theme';
 import { Appear, EASE, font, GlassCircle, Glyph, Segmented } from './parts';
+import { StatusScrim } from '../../StatusScrim';
 
 /**
  * Boards SToday and SWeek (screen time), and SUsage (usage access) when the
@@ -95,6 +96,7 @@ export function ScreenTimeScreen({ tab: firstTab = 'today', onClose }: { tab?: S
           )
         ) : null}
       </ScrollView>
+      <StatusScrim />
     </View>
   );
 }
@@ -441,6 +443,7 @@ function UsageAccess({ onClose }: { onClose: () => void }) {
           </View>
         </Appear>
       </ScrollView>
+      <StatusScrim />
 
       <View style={[s.bottom, { bottom: insets.bottom + 24 }]}>
         <ActionButton label="Allow usage access" onPress={() => void allow()} loading={opening} style={s.stretch} />

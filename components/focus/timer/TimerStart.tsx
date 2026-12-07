@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../../theme';
 import { FocusSetup } from './FocusSetup';
+import { StatusScrim } from '../../StatusScrim';
 
 /**
  * The focus set-up over the whole app (route 'start', `openFocusStart()`),
@@ -16,6 +17,7 @@ export function TimerStart({ onClose }: { onClose: () => void }) {
     <View style={[StyleSheet.absoluteFill, s.page]} accessibilityViewIsModal>
       <StatusBar style="dark" />
       <FocusSetup topInset={insets.top} bottomPad={insets.bottom + 32} onClose={onClose} />
+      <StatusScrim />
     </View>
   );
 }

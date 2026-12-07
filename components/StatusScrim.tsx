@@ -86,6 +86,41 @@ export function useHeaderScrim(color: string = colors.bg) {
   };
 }
 
+/**
+ * A plain page with a glow drawn under the clock (the timetable's reading
+ * and ready pages): a band there would cut a straight edge through it, so
+ * it stays away until the page scrolls, then fades in. The clock's colour
+ * is the page's own <StatusBar />. Spread `scroll` on the ScrollView and
+ * render `node` right after it.
+ */
+export function useScrollScrim(color: string = colors.bg) {
+  const { top } = useSafeAreaInsets();
+  const reduce = useReduceMotion();
+  const [covered, setCovered] = useState(false);
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduce) {
+      opacity.setValue(covered ? 1 : 0);
+      return;
+    }
+    const a = Animated.timing(opacity, { toValue: covered ? 1 : 0, duration: 140, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [covered, reduce, opacity]);
+
+  return {
+    scroll: {
+      onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => setCovered(e.nativeEvent.contentOffset.y > 0),
+      scrollEventThrottle: 16,
+    },
+    node:
+      top > 0 ? (
+        <Animated.View pointerEvents="none" style={[styles.band, { height: top, backgroundColor: color, opacity }]} />
+      ) : null,
+  };
+}
+
 const styles = StyleSheet.create({
   band: {
     position: 'absolute',

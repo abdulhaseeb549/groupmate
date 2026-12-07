@@ -396,8 +396,12 @@ export function reminderDays(days: number[]): string {
     .join(', ');
 }
 
-/** Settings' row value: "5:00 PM · Mon–Sat" or "Off". */
-export function reminderLabel(prefs: LearnReminder | null): string {
+/**
+ * Settings' row value: "After class · Mon–Sat" with a timetable (the chosen
+ * time is then only for days without classes), "5:00 PM · Mon–Sat" without
+ * one, or "Off".
+ */
+export function reminderLabel(prefs: LearnReminder | null, hasClasses = false): string {
   if (!prefs || !prefs.on || prefs.days.length === 0) return 'Off';
-  return `${reminderTime(prefs.hour, prefs.minute)} · ${reminderDays(prefs.days)}`;
+  return `${hasClasses ? 'After class' : reminderTime(prefs.hour, prefs.minute)} · ${reminderDays(prefs.days)}`;
 }

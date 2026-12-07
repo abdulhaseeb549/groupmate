@@ -7,6 +7,7 @@ import { LookButton } from '../projects/LookButton';
 import { TimetableArt } from './TimetableArt';
 import { Week } from '../../state/timetable';
 import { colors, look } from '../../theme';
+import { useScrollScrim } from '../StatusScrim';
 
 export type ReadState = { phase: 'reading' } | { phase: 'done'; week: Week } | { phase: 'error'; message: string };
 
@@ -29,6 +30,7 @@ const STEP_MS = 380;
  */
 export function ReadingView({ imageUri, state, onClose, onRetry, onDone }: Props) {
   const insets = useSafeAreaInsets();
+  const scrim = useScrollScrim(ink.reading);
   const reduce = useReduceMotion();
   // How many rows have their tick. The function answers in one go, so the
   // rows tick one after another once it has.
@@ -60,7 +62,7 @@ export function ReadingView({ imageUri, state, onClose, onRetry, onDone }: Props
   return (
     <View style={styles.screen}>
       <CornerHalo size={300} color="#fff" opacity={[0.07, 0.06]} style={{ right: -110, top: -90 }} />
-      <ScrollView contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}>
+      <ScrollView {...scrim.scroll} contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 30 }]}>
         <View style={styles.top}>
           <RoundButton glyph="close" label="Close" tone="glass" onPress={onClose} />
         </View>
@@ -112,6 +114,7 @@ export function ReadingView({ imageUri, state, onClose, onRetry, onDone }: Props
           </View>
         )}
       </ScrollView>
+      {scrim.node}
     </View>
   );
 }

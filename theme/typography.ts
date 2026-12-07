@@ -61,12 +61,15 @@ export const type = {
   navigationActive: { fontFamily: family.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0 },
 } satisfies Record<string, Role>;
 
-export {
-  InclusiveSans_400Regular,
-  InclusiveSans_500Medium,
-  InclusiveSans_600SemiBold,
-  InclusiveSans_700Bold,
-} from '@expo-google-fonts/inclusive-sans';
+// Inclusive Sans with a plain zero (7 Dec 2026): the font's only 0 is
+// slashed, which read as "Ø" in scores and counts. assets/fonts/GroupMateSans-*
+// are the same files with just that glyph redrawn (the slash's two counters
+// made one), renamed as the OFL asks of a changed font; licence alongside.
+// The keys stay InclusiveSans_* so every fontFamily string keeps working.
+export const InclusiveSans_400Regular = require('../assets/fonts/GroupMateSans-Regular.ttf');
+export const InclusiveSans_500Medium = require('../assets/fonts/GroupMateSans-Medium.ttf');
+export const InclusiveSans_600SemiBold = require('../assets/fonts/GroupMateSans-SemiBold.ttf');
+export const InclusiveSans_700Bold = require('../assets/fonts/GroupMateSans-Bold.ttf');
 
 /** Local display faces, loaded alongside Inclusive Sans in App.tsx. Keys must match the fontFamily strings above. */
 export const displayFonts = {

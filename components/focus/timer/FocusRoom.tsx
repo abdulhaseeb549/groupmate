@@ -17,6 +17,7 @@ import {
 } from '../../../state/focusTimer';
 import { look } from '../../../theme';
 import { Appear, DarkChip, Face, font, fx, GlassCircle, LiveDot, PulseRing, Ring, SunAction, useLoop } from './parts';
+import { StatusScrim } from '../../StatusScrim';
 
 /**
  * Board QRoom: the class's focus room. Everyone with a timer running in this
@@ -136,6 +137,7 @@ export function FocusRoom({ spaceId, spaceName, onClose }: { spaceId: string; sp
           </>
         )}
       </ScrollView>
+      <StatusScrim color={look.navy} />
 
       <View style={[r.bottom, { paddingBottom: insets.bottom + 16 }]}>
         <SunAction label={joinLabel} onPress={join} arrow={!here} />

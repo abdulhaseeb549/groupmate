@@ -36,6 +36,7 @@ import {
 import { spanText } from '../../../state/screenTime';
 import { colors, look } from '../../../theme';
 import { Appear, DarkChip, font, fx, GlassCircle, Glyph, QuietText, Ring, SunAction } from './parts';
+import { StatusScrim } from '../../StatusScrim';
 
 /**
  * App pausing (part 3), boards XApps (pick apps), XAccess (the disclosure
@@ -270,6 +271,7 @@ export function AppsScreen({ onClose }: { onClose: () => void }) {
           </>
         )}
       </ScrollView>
+      <StatusScrim />
 
       <View style={[a.bottom, { bottom: insets.bottom + 24 }]}>
         <ActionButton label={count > 0 ? `Save · ${count} ${count === 1 ? 'app' : 'apps'}` : 'Save'} onPress={save} style={a.stretch} />
@@ -396,6 +398,7 @@ export function AccessScreen({ onBack }: { onBack: () => void }) {
           <Promise ok={false} delay={410} text="Sends any of it off this phone" />
         </View>
       </ScrollView>
+      <StatusScrim />
 
       <View style={[a.bottom, a.bottomGap, { bottom: insets.bottom + 24 }]}>
         <ActionButton

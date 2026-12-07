@@ -19,6 +19,7 @@ import {
   useDeadlines,
 } from '../../state/deadlines';
 import { colors, look } from '../../theme';
+import { StatusScrim } from '../StatusScrim';
 
 type Props = {
   drafts: DraftDeadline[];
@@ -146,6 +147,7 @@ export function DeadlineReview({ drafts, onChange, source, sourceText, onBack, o
           {error ? <Text style={styles.error}>{error}</Text> : null}
         </Rise>
       </ScrollView>
+      <StatusScrim />
 
       {/* .a-fade under .a-bottom: the list fades out behind the button. */}
       <LinearGradient
