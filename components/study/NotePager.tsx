@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { NotePage } from '../../state/studyQuiz';
 import { look } from '../../theme';
-import { DeckSide, FaceChip, NoteDeck, NoteFace } from './NoteDeck';
+import { DeckSide, FaceChip, NoteDeck } from './NoteDeck';
+import { hidesAnswer, NoteCardFace, noteSpeech } from './NoteCards';
 import { Glyph, PrimaryButton, SoftButton } from './ui';
 
 type Props = {
@@ -17,17 +18,23 @@ type Props = {
  * Points to remember (board FNotes): the chapter's cards as a real deck.
  * Next (or a swipe left) throws the top card off and the stack rises;
  * Previous (or a swipe right) brings the last card back in from the left.
- * "Done" on the last card finishes. See NoteDeck for the motion.
+ * "Done" on the last card finishes. See NoteDeck for the motion, NoteCards
+ * for the four kinds of card (a quick question keeps its answer shown when
+ * you come back to it).
  */
 export function NotePager({ pages, onIndexChange, onDone }: Props) {
   const [index, setIndex] = useState(0);
   const indexRef = useRef(0);
   indexRef.current = index;
+  // Quick questions whose answer is showing.
+  const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
 
   if (pages.length === 0) return null;
   const total = pages.length;
   const hasMore = index < total - 1;
-  const page = pages[Math.min(index, total - 1)];
+  const at = Math.min(index, total - 1);
+  const page = pages[at];
+  const hidden = hidesAnswer(page, revealed.has(at));
 
   function go(delta: number) {
     const next = indexRef.current + delta;
@@ -36,6 +43,8 @@ export function NotePager({ pages, onIndexChange, onDone }: Props) {
     setIndex(next);
     onIndexChange?.(next);
   }
+
+  const reveal = (i: number) => setRevealed((r) => new Set(r).add(i));
 
   const canSwipe = (side: DeckSide) => (side === 'left' ? indexRef.current < total - 1 : indexRef.current > 0);
 
@@ -49,16 +58,19 @@ export function NotePager({ pages, onIndexChange, onDone }: Props) {
           onSwipe={(side) => go(side === 'left' ? 1 : -1)}
           onIncrement={() => go(1)}
           onDecrement={() => go(-1)}
-          accessibilityLabel={`${page.heading}. ${page.points.join('. ')}`}
+          onActivate={hidden ? () => reveal(at) : undefined}
+          accessibilityHint={hidden ? 'Double tap to show the answer' : undefined}
+          accessibilityLabel={noteSpeech(page, revealed.has(at))}
           accessibilityValue={`Card ${index + 1} of ${total}`}
           renderCard={(i, enter, isTop) => {
             const p = pages[i];
             return (
-              <NoteFace
+              <NoteCardFace
+                card={p}
                 enter={enter}
                 isTop={isTop}
-                heading={p.heading}
-                points={p.points}
+                revealed={revealed.has(i)}
+                onReveal={() => reveal(i)}
                 chip={
                   p.eyebrow ? (
                     <FaceChip

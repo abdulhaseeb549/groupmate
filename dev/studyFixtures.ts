@@ -90,11 +90,80 @@ const ENZ_QUESTIONS: ExtractedQuestion[] = [
 ];
 
 const NOTES: Record<string, NotePage[]> = {
+  // The 7 Dec note cards (canvas boards NotesShort…NotesAnswer): 1 In short,
+  // Remember cards with one memory trick, and a quick question after every two.
   'sq-bp-easy': [
-    { eyebrow: 'Brachial plexus', heading: 'Roots, trunks,\ndivisions, cords', points: ['C5 to T1 ventral rami.', 'Read That Damn Cadaver Book.'] },
-    { eyebrow: 'Brachial plexus', heading: 'Erb’s palsy', points: ['Upper trunk, C5–C6.', 'Waiter’s tip position.'] },
-    { eyebrow: 'Brachial plexus', heading: 'Klumpke’s palsy', points: ['Lower trunk, C8–T1.', 'Claw hand; may show Horner’s.'] },
-    { eyebrow: 'Brachial plexus', heading: 'Posterior cord', points: ['Axillary and radial nerves.', 'Upper and lower subscapular, thoracodorsal.'] },
+    {
+      kind: 'short',
+      eyebrow: 'Brachial plexus',
+      heading: 'From the neck to the arm',
+      text:
+        'The brachial plexus is the nerve network that supplies the upper limb. It starts as the ventral rami of C5 to T1 in the neck, runs down into the axilla, and is built in five parts: roots, trunks, divisions, cords and branches.',
+      marks: ['upper limb', 'C5 to T1', 'axilla', 'roots, trunks, divisions, cords and branches'],
+      points: ['The nerve network that supplies the upper limb', 'Ventral rami of C5 to T1, down into the axilla', 'Roots, trunks, divisions, cords and branches'],
+    },
+    {
+      kind: 'remember',
+      eyebrow: 'Trunks',
+      heading: 'The three trunks',
+      points: ['Upper trunk: C5 and C6', 'Middle trunk: C7 on its own', 'Lower trunk: C8 and T1', 'They lie in the posterior triangle of the neck'],
+    },
+    {
+      kind: 'trick',
+      eyebrow: 'Brachial plexus',
+      heading: 'Five parts, and how many',
+      phrase: 'Read That Damn Cadaver Book',
+      letters: [
+        { letter: 'R', word: 'Roots', detail: '5' },
+        { letter: 'T', word: 'Trunks', detail: '3' },
+        { letter: 'D', word: 'Divisions', detail: '6' },
+        { letter: 'C', word: 'Cords', detail: '3' },
+        { letter: 'B', word: 'Branches', detail: '5' },
+      ],
+      points: ['Read That Damn Cadaver Book', 'R: Roots, 5', 'T: Trunks, 3', 'D: Divisions, 6', 'C: Cords, 3', 'B: Branches, 5'],
+    },
+    {
+      kind: 'question',
+      eyebrow: 'Brachial plexus',
+      heading: 'An injury to the upper trunk (C5, C6) at birth gives which palsy?',
+      answer: 'Erb’s palsy',
+      explain: 'The arm hangs by the side, turned in, with the palm facing back: the “waiter’s tip”.',
+      points: ['Answer: Erb’s palsy', 'The arm hangs by the side, turned in, with the palm facing back: the “waiter’s tip”.'],
+    },
+    {
+      kind: 'remember',
+      eyebrow: 'Cords',
+      heading: 'Three cords, named around the axillary artery',
+      points: ['Lateral cord: upper and middle trunks', 'Medial cord: the lower trunk', 'Posterior cord: all three trunks'],
+    },
+    {
+      kind: 'remember',
+      eyebrow: 'Posterior cord',
+      heading: 'The posterior cord ends in two big nerves',
+      points: ['Axillary nerve: deltoid and teres minor', 'Radial nerve: the extensors of the arm and forearm'],
+    },
+    {
+      kind: 'question',
+      eyebrow: 'Brachial plexus',
+      heading: 'Which nerve is hurt in a fracture of the surgical neck of the humerus?',
+      answer: 'Axillary nerve',
+      explain: 'It winds round the surgical neck, so the deltoid weakens and the shoulder loses its round shape.',
+      points: ['Answer: Axillary nerve', 'It winds round the surgical neck, so the deltoid weakens and the shoulder loses its round shape.'],
+    },
+    {
+      kind: 'remember',
+      eyebrow: 'Lower trunk',
+      heading: 'Klumpke’s palsy is a lower trunk injury',
+      points: ['Roots: C8 and T1', 'Claw hand from weak small muscles of the hand', 'May come with Horner’s syndrome'],
+    },
+    {
+      kind: 'question',
+      eyebrow: 'Brachial plexus',
+      heading: 'Which cord gives the ulnar nerve?',
+      answer: 'Medial cord',
+      explain: 'The medial cord ends as the ulnar nerve and the medial root of the median nerve.',
+      points: ['Answer: Medial cord', 'The medial cord ends as the ulnar nerve and the medial root of the median nerve.'],
+    },
   ],
   'sq-cc': [
     { eyebrow: 'Cardiac cycle', heading: 'Isovolumetric\ncontraction', points: ['All valves closed.', 'Steepest rise in pressure.'] },

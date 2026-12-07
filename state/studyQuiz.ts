@@ -60,12 +60,33 @@ export type ExtractedQuiz = {
   questions: ExtractedQuestion[];
 };
 
+/** What a note card is (7 Dec): the chapter in short, a point to remember, a memory trick, or a quick question. */
+export type NoteKind = 'short' | 'remember' | 'trick' | 'question';
+
+/**
+ * The parts only the newer cards have. A card without `kind` (every card made
+ * before 7 Dec) is a Remember card. The newer cards still fill eyebrow,
+ * heading and points, so an older app shows them as plain points.
+ */
+export type NoteCardParts = {
+  kind?: NoteKind;
+  /** In short: the summary, and the words in it to highlight. */
+  text?: string;
+  marks?: string[];
+  /** Memory trick: the sentence, and what each word's first letter stands for. */
+  phrase?: string;
+  letters?: { letter: string; word: string; detail: string }[];
+  /** Quick question: the answer, and one line on why. */
+  answer?: string;
+  explain?: string;
+};
+
 /** One swipeable revision card — the short pointers drawn from the same upload as the quiz. */
 export type NotePage = {
   eyebrow: string;
   heading: string;
   points: string[];
-};
+} & NoteCardParts;
 
 export type QuizSummary = {
   id: string;

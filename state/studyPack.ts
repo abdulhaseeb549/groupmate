@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { Difficulty, ExtractedQuestion, QuestionDetail, QuestionKind, QuestionLevel } from './studyQuiz';
+import { Difficulty, ExtractedQuestion, NoteCardParts, QuestionDetail, QuestionKind, QuestionLevel } from './studyQuiz';
 import { WrittenQuiz } from './writtenQuiz';
 import { callFn, callRpc, fail, localIso, query, Result } from './studyCall';
 
@@ -28,13 +28,14 @@ export type NoteSource = {
   label?: string | null;
 };
 
+/** A pack card: the same kinds as the Study notes (In short, Remember, Memory trick, Quick question). */
 export type PackNote = {
   eyebrow: string;
   heading: string;
   formula: string | null;
   points: string[];
   source: NoteSource | null;
-};
+} & NoteCardParts;
 
 export type PackSource =
   | { kind: 'notebook'; pages: number }

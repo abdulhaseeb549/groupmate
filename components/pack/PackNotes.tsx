@@ -4,7 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { PackNote } from '../../state/studyPack';
 import { colors } from '../../theme';
 import { BottomBar, CircleButton, font, Glyph, PrimaryButton, SoftButton } from '../study/ui';
-import { CHIP_INK, DeckProgress, DeckSide, FaceChip, NoteDeck, NoteFace, SegState } from '../study/NoteDeck';
+import { CHIP_INK, DeckProgress, DeckSide, FaceChip, NoteDeck, SegState } from '../study/NoteDeck';
+import { hidesAnswer, NoteCardFace, noteSpeech } from '../study/NoteCards';
 import { Art, NotebookPage } from '../books/bookArt';
 
 /**
@@ -33,6 +34,9 @@ export function PackNotes({ topInset, bottomInset, notes, onClose, onDone }: Pro
   const [known, setKnown] = useState<Set<number>>(new Set());
   // Deal positions that were sent back: those cards leave to the right.
   const sentBack = useRef(new Set<number>()).current;
+  // Deal positions whose quick question shows its answer (a card sent back asks again).
+  const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
+  const reveal = (i: number) => setRevealed((r) => new Set(r).add(i));
   const live = useRef({ deal, at });
   live.current = { deal, at };
 
@@ -92,18 +96,20 @@ export function PackNotes({ topInset, bottomInset, notes, onClose, onDone }: Pro
             onSwipe={(side) => (side === 'left' ? gotIt() : againLater())}
             onIncrement={gotIt}
             onDecrement={left > 1 ? againLater : undefined}
-            accessibilityLabel={`${note.heading}. ${note.formula ? `${note.formula}. ` : ''}${note.points.join('. ')}`}
+            onActivate={hidesAnswer(note, revealed.has(at)) ? () => reveal(at) : undefined}
+            accessibilityHint={hidesAnswer(note, revealed.has(at)) ? 'Double tap to show the answer' : undefined}
+            accessibilityLabel={noteSpeech(note, revealed.has(at))}
             accessibilityValue={`${left} ${left === 1 ? 'card' : 'cards'} left`}
             renderCard={(i, enter, isTop) => {
               const n = deal[i];
               const c = notes[n];
               return (
-                <NoteFace
+                <NoteCardFace
+                  card={c}
                   enter={enter}
                   isTop={isTop}
-                  heading={c.heading}
-                  formula={c.formula}
-                  points={c.points}
+                  revealed={revealed.has(i)}
+                  onReveal={() => reveal(i)}
                   chip={<SourceChip note={c} />}
                   footer={<NotebookFooter note={c} />}
                 />

@@ -13,8 +13,6 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useReduceMotion } from '../home/homeMotion';
-import { Art } from '../books/bookArt';
-import { KIND_LOOK } from './kindLook';
 import { font } from './ui';
 
 /**
@@ -65,6 +63,9 @@ type Props = {
   accessibilityValue?: string;
   onIncrement?: () => void;
   onDecrement?: () => void;
+  /** Screen reader double tap (a quick question's Show answer), and what it does. */
+  onActivate?: () => void;
+  accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -108,6 +109,8 @@ export function NoteDeck({
   accessibilityValue,
   onIncrement,
   onDecrement,
+  onActivate,
+  accessibilityHint,
   style,
 }: Props) {
   const reduce = useReduceMotion();
@@ -317,6 +320,7 @@ export function NoteDeck({
   const onAction = (e: AccessibilityActionEvent) => {
     if (e.nativeEvent.actionName === 'increment') onIncrement?.();
     else if (e.nativeEvent.actionName === 'decrement') onDecrement?.();
+    else if (e.nativeEvent.actionName === 'activate') onActivate?.();
   };
 
   // The top card, the two beneath it, the back card fading in, and the cards
@@ -376,7 +380,8 @@ export function NoteDeck({
       accessibilityRole="adjustable"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={accessibilityValue ? { text: accessibilityValue } : undefined}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      accessibilityHint={accessibilityHint}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(onActivate ? [{ name: 'activate' }] : [])]}
       onAccessibilityAction={onAction}
     >
       {cards}
@@ -498,66 +503,12 @@ export function Arrive({
 }
 
 /* ------------------------------------------------------------------ */
-/* The card face both pagers share                                      */
+/* The faces' inks and chip (the faces themselves: NoteCards.tsx)      */
 /* ------------------------------------------------------------------ */
 
-const INK = '#3A2C00';
+export const INK = '#3A2C00';
 export const GOLD = '#E0A400';
 export const CHIP_INK = '#6B5000';
-
-export function NoteFace({
-  chip,
-  heading,
-  formula,
-  points,
-  footer,
-  enter,
-  isTop,
-}: {
-  chip?: ReactNode;
-  heading: string;
-  formula?: string | null;
-  points: string[];
-  footer?: ReactNode;
-  enter: Animated.Value;
-  isTop: boolean;
-}) {
-  return (
-    <CardScroll isTop={isTop}>
-      <View style={face.headRow}>
-        <Arrive enter={enter} order={0}>
-          <View style={face.kind}>
-            <Art name={KIND_LOOK.notes.art} size={21} color={KIND_LOOK.notes.icon} />
-          </View>
-        </Arrive>
-        {chip ? (
-          <Arrive enter={enter} order={1} style={face.chipWrap}>
-            {chip}
-          </Arrive>
-        ) : null}
-      </View>
-      <Arrive enter={enter} order={2}>
-        <Text style={face.heading} accessibilityRole="header">
-          {heading}
-        </Text>
-      </Arrive>
-      {formula ? (
-        <View style={face.formula}>
-          <Text style={face.formulaText}>{formula}</Text>
-        </View>
-      ) : null}
-      <View style={face.points}>
-        {points.map((p, i) => (
-          <View key={i} style={face.point}>
-            <View style={face.dot} />
-            <Text style={face.pointText}>{p}</Text>
-          </View>
-        ))}
-      </View>
-      {footer ? <View style={face.footer}>{footer}</View> : null}
-    </CardScroll>
-  );
-}
 
 /** The pale chip at the card's top right. */
 export function FaceChip({ icon, label }: { icon?: ReactNode; label: string }) {
@@ -660,24 +611,6 @@ const styles = StyleSheet.create({
 });
 
 const face = StyleSheet.create({
-  headRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  // No 01, 02 (his 7 Dec ask): the Notes mark on a pale tile.
-  kind: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.78)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipWrap: {
-    flexShrink: 1,
-  },
   chip: {
     height: 28,
     paddingHorizontal: 10,
@@ -694,57 +627,6 @@ const face = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: CHIP_INK,
-  },
-  heading: {
-    marginTop: 14,
-    fontFamily: font.semiBold,
-    fontSize: 18,
-    lineHeight: 24,
-    letterSpacing: -0.2,
-    color: INK,
-  },
-  formula: {
-    marginTop: 16,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    alignItems: 'center',
-  },
-  formulaText: {
-    fontFamily: 'serif',
-    fontStyle: 'italic',
-    fontSize: 18,
-    lineHeight: 25,
-    color: '#1E2257',
-    textAlign: 'center',
-  },
-  points: {
-    marginTop: 16,
-    gap: 12,
-  },
-  point: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: GOLD,
-    marginTop: 8,
-  },
-  footer: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    paddingTop: 18,
-  },
-  pointText: {
-    flex: 1,
-    fontFamily: font.medium,
-    fontSize: 15,
-    lineHeight: 22,
-    color: INK,
   },
 });
 

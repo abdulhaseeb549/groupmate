@@ -3,6 +3,7 @@ import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, 
 import { LinearGradient } from 'expo-linear-gradient';
 import { PackNote } from '../../state/studyPack';
 import { colors } from '../../theme';
+import { kindOf } from '../study/NoteCards';
 import { font, Glyph } from '../study/ui';
 import { Art } from './bookArt';
 
@@ -28,8 +29,10 @@ export function noteMeta(n: PackNote): { heading: string; source: string | null;
   return { heading, source, notebook };
 }
 
+/** Only the Remember cards' points: a quick question's points hold its answer, a trick's its letters. */
 export function keyPointsOf(notes: PackNote[]): KeyPoint[] {
   return notes.flatMap((n) => {
+    if (kindOf(n) !== 'remember') return [];
     const meta = noteMeta(n);
     return n.points
       .map((p) => p.trim())
