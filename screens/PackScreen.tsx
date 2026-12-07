@@ -6,16 +6,24 @@ import { LearnedView, MAX_NOTEBOOK_PAGES, PagesRead } from '../components/pack/L
 import { DoneSlip, PackDone } from '../components/pack/PackDone';
 import { PackNotes } from '../components/pack/PackNotes';
 import { PackView, PartKey, PartState } from '../components/pack/PackView';
+import { TrickDeck } from '../components/pack/TrickDeck';
+import { ReviewItem, TestReview } from '../components/books/TestReview';
 import { MakingView } from '../components/study/MakingView';
 import { QuizPlayer } from '../components/study/QuizPlayer';
+import { QuizResult } from '../components/study/QuizResult';
+import { ReportQuestionSheet } from '../components/study/ReportQuestionSheet';
 import { quizTimeMs, useQuizClock } from '../components/study/quizClock';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
 import { supabase } from '../lib/supabase';
 import { useNavigation } from '../state/NavigationProvider';
+import { mistakesFor } from '../state/mistakes';
 import { PackRoute } from '../state/packRoutes';
+import { markTricksDone, prepShape, tricksDoneFor } from '../state/prep';
+import { withoutReported } from '../state/reports';
 import { query, Result } from '../state/studyCall';
 import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../state/studyPack';
+import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, syllabusApi, TodaysClass } from '../state/syllabus';
 import { MarkedAnswer } from '../state/writtenQuiz';
 import { colors } from '../theme';
@@ -23,11 +31,12 @@ import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { pickStudyPhotos, StudyPhoto, takeStudyPhoto } from '../utils/studyPhotos';
 
 /**
- * Today's pack, start to end (boards BLearned → BPack → FNotes → BQuestion
- * → FWritten → FDone), drawn over the tabs while `packRoute` is `learned`
- * or `pack`. The MCQs and written questions are written in the background
- * while the notes are read; each part's result is saved on the pack as it
- * ends.
+ * Today's prep, start to end (boards BLearned → PrepParts → FNotes (Recap)
+ * → PrepTrick (Remember it) → BQuestion → result → FWritten → FDone), drawn
+ * over the tabs while `packRoute` is `learned` or `pack`. The MCQs (with up
+ * to 4 old mistakes mixed in) and written questions are written in the
+ * background while the notes are read; each part's result is saved on the
+ * pack as it ends.
  */
 
 type Stage =
@@ -37,8 +46,10 @@ type Stage =
   | 'making'
   | 'pack'
   | 'notes'
+  | 'tricks'
   | 'waitMcq'
   | 'mcq'
+  | 'mcqResult'
   | 'waitWritten'
   | 'written'
   | 'done'
@@ -46,16 +57,42 @@ type Stage =
 
 type Build = 'idle' | 'building' | 'ready' | 'failed';
 
-/** One run through a set of MCQs: the pack's, or a slip's practice set. */
+/** One run through a set of MCQs: the pack's, the ones just missed again (fix), or a slip's practice set. */
 type Run = {
   quiz: PackQuiz;
+  kind: 'pack' | 'fix' | 'practice';
   index: number;
   selected: number | null;
   slip: string | null;
   /** The choice made on every question so far. */
   answers: (number | null)[];
   shownAt: number;
+  startedAt: number;
 };
+
+/** The page after the MCQs (QuizResult with TestReview). */
+type Sheet = {
+  title: string;
+  score: number;
+  total: number;
+  bestStreak: number;
+  durationMs: number;
+  timedOut: boolean;
+  review: ReviewItem[];
+  /** Answered wrong: they are in Mistakes now. */
+  saved: number;
+  /** Only the ones missed, for Redo the wrong ones; null when none were. */
+  fix: PackQuiz | null;
+};
+
+/** The old mistakes spread evenly through the set (12 new and 4 old: one after every three). */
+function mixIn(own: ExtractedQuestion[], extra: ExtractedQuestion[]): ExtractedQuestion[] {
+  const out = [...own];
+  extra.forEach((q, j) => {
+    out.splice(Math.round(((j + 1) * own.length) / (extra.length + 1)) + j, 0, q);
+  });
+  return out;
+}
 
 const DEFAULT_MCQS = 12;
 const DEFAULT_WRITTEN = 2;
@@ -141,8 +178,9 @@ export const learnedLookup = {
   },
 };
 
-function newRun(quiz: PackQuiz): Run {
-  return { quiz, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: Date.now() };
+function newRun(quiz: PackQuiz, kind: Run['kind']): Run {
+  const now = Date.now();
+  return { quiz, kind, index: 0, selected: null, slip: null, answers: quiz.questions.map(() => null), shownAt: now, startedAt: now };
 }
 
 export function PackScreen({ route }: { route: PackRoute }) {
@@ -178,23 +216,29 @@ export function PackScreen({ route }: { route: PackRoute }) {
   const [written, setWritten] = useState<PackWritten | null | undefined>(undefined);
   const [writtenBuild, setWrittenBuild] = useState<Build>('idle');
   const [notesDone, setNotesDone] = useState(false);
+  const [tricksDone, setTricksDone] = useState(false);
+  const [mistakeCount, setMistakeCount] = useState(0);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const [mcqResult, setMcqResult] = useState<{ score: number; total: number } | null>(null);
   const [mcqWrong, setMcqWrong] = useState<{ question: PackQuiz['questions'][number]; chosen: number }[]>([]);
   const [writtenResult, setWrittenResult] = useState<{ marks: number; total: number } | null>(null);
   const [writtenMissed, setWrittenMissed] = useState<string[]>([]);
 
   const [run, setRun] = useState<Run | null>(null);
+  // Report this question (the flag on the question): the clock waits while the sheet is open.
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reported, setReported] = useState<Set<string>>(() => new Set());
 
   // Study's clock on the MCQs; at zero the set ends (unanswered count as wrong).
   const runRef = useRef<Run | null>(null);
   runRef.current = run;
-  const clock = useQuizClock((stage === 'mcq' || stage === 'practice') && !!run, () => {
+  const clock = useQuizClock((stage === 'mcq' || stage === 'practice') && !!run && !reportOpen, () => {
     const r = runRef.current;
-    if (r) finishSet(r);
+    if (r) finishSet(r, true);
   });
-  function begin(quiz: PackQuiz) {
+  function begin(quiz: PackQuiz, kind: Run['kind']) {
     clock.start(quizTimeMs(quiz.questions.length));
-    setRun(newRun(quiz));
+    setRun(newRun(quiz, kind));
   }
   const [practising, setPractising] = useState<number | null>(null);
   const [weekDone, setWeekDone] = useState<string[] | null>(null);
@@ -231,12 +275,15 @@ export function PackScreen({ route }: { route: PackRoute }) {
   function showPack(p: Pack, step?: 'notes' | 'mcq' | 'written' | 'done') {
     setPack(p);
     setNotesDone(!!p.notesDoneAt);
+    void tricksDoneFor(p.id).then((d) => {
+      if (alive.current && d) setTricksDone(true);
+    });
     if (p.mcqTotal != null && p.mcqScore != null) setMcqResult({ score: p.mcqScore, total: p.mcqTotal });
     if (p.writtenTotal != null && p.writtenMarks != null) setWrittenResult({ marks: p.writtenMarks, total: p.writtenTotal });
     if (p.minutesSpent) startedAt.current = Date.now() - p.minutesSpent * 60_000;
     const finished = step === 'done' || !!p.doneAt;
     // A finished pack opens on FDone; its parts aren't needed again.
-    if (!finished) void buildMcq(p.id);
+    if (!finished) void buildMcq(p);
     if (p.writtenCount === 0) {
       setWritten(null);
       setWrittenBuild('ready');
@@ -474,17 +521,28 @@ export function PackScreen({ route }: { route: PackRoute }) {
 
   /* ---------------------------- building ---------------------------- */
 
-  async function buildMcq(packId: string) {
+  async function buildMcq(p: Pack) {
     setQuizBuild('building');
-    const out = await packApi.mcq(packId);
+    const out = await packApi.mcq(p.id);
     if (!alive.current) return;
-    if (out.ok && out.data.questions.length > 0) {
-      setQuiz(out.data);
-      setQuizBuild('ready');
-    } else {
+    if (!out.ok) {
       setQuizBuild('failed');
-      setError(out.ok ? "Couldn't write the questions. Tap MCQs to try again." : out.error);
+      setError(out.error);
+      return;
     }
+    // A question the student reported stays out; up to 4 old mistakes go in, today's topics first.
+    const own = await withoutReported(out.data.questions);
+    const topicIds = p.topics.map((t) => t.topicId).filter((x): x is string => !!x);
+    const extra = own.length > 0 ? await mistakesFor(topicIds, new Set(own.map((q) => q.id ?? '').filter(Boolean))) : [];
+    if (!alive.current) return;
+    if (own.length === 0) {
+      setQuizBuild('failed');
+      setError("Couldn't write the questions. Tap MCQs to try again.");
+      return;
+    }
+    setQuiz({ ...out.data, questions: mixIn(own, extra) });
+    setMistakeCount(extra.length);
+    setQuizBuild('ready');
   }
 
   async function buildWritten(packId: string) {
@@ -503,7 +561,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
   // A part being waited on opens as soon as it's written.
   useEffect(() => {
     if (stage === 'waitMcq' && quizBuild === 'ready' && quiz) {
-      begin(quiz);
+      begin(quiz, 'pack');
       setStage('mcq');
     } else if (stage === 'waitMcq' && quizBuild === 'failed') setStage('pack');
   }, [stage, quizBuild, quiz]);
@@ -518,8 +576,12 @@ export function PackScreen({ route }: { route: PackRoute }) {
 
   /* ---------------------------- the parts ---------------------------- */
 
+  const hasWritten = !(writtenBuild === 'ready' && written === null) && pack?.writtenCount !== 0;
+  const shape = useMemo(() => (pack ? prepShape(pack, hasWritten) : null), [pack, hasWritten]);
+
   const parts: Record<PartKey, PartState> = {
     notes: notesDone ? 'done' : 'ready',
+    tricks: !shape || shape.tricks.length === 0 ? 'none' : tricksDone ? 'done' : 'ready',
     mcq: mcqResult ? 'done' : quizBuild === 'failed' ? 'failed' : quizBuild === 'ready' ? 'ready' : 'building',
     written:
       writtenResult
@@ -537,10 +599,11 @@ export function PackScreen({ route }: { route: PackRoute }) {
     if (!pack) return;
     setError(null);
     if (part === 'notes') return setStage('notes');
+    if (part === 'tricks') return setStage('tricks');
     if (part === 'mcq') {
-      if (quizBuild === 'failed') void buildMcq(pack.id);
+      if (quizBuild === 'failed') void buildMcq(pack);
       if (quizBuild === 'ready' && quiz) {
-        begin(quiz);
+        begin(quiz, 'pack');
         setStage('mcq');
       } else setStage('waitMcq');
       return;
@@ -558,7 +621,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
   /** After a part: the next one not done yet, or FDone. */
   function next(after: PartKey, doneNow: Partial<Record<PartKey, boolean>>) {
     const isDone = (k: PartKey) => doneNow[k] || parts[k] === 'done' || parts[k] === 'none';
-    const order: PartKey[] = ['notes', 'mcq', 'written'];
+    const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written'];
     const rest = order.slice(order.indexOf(after) + 1).concat(order.slice(0, order.indexOf(after)));
     const k = rest.find((x) => !isDone(x));
     if (k) open(k);
@@ -570,6 +633,13 @@ export function PackScreen({ route }: { route: PackRoute }) {
     setNotesDone(true);
     void packApi.saveResults(pack.id, { notes_done_at: new Date().toISOString() });
     next('notes', { notes: true });
+  }
+
+  function tricksFinished() {
+    if (!pack) return;
+    setTricksDone(true);
+    void markTricksDone(pack.id);
+    next('tricks', { tricks: true });
   }
 
   function answer(choice: number) {
@@ -596,21 +666,68 @@ export function PackScreen({ route }: { route: PackRoute }) {
   }
 
   /** The end of the set: after its last answer, or when the clock runs out (unanswered count as wrong). */
-  function finishSet(done: Run) {
-    if (stage === 'practice') {
+  function finishSet(done: Run, timedOut = false) {
+    if (done.kind === 'practice') {
       setRun(null);
       setStage('done');
       return;
     }
     const qs = done.quiz.questions;
-    const score = qs.filter((q, i) => done.answers[i] === q.correctIndex).length;
-    setMcqResult({ score, total: qs.length });
-    setMcqWrong(
-      qs.flatMap((q, i) => (done.answers[i] !== null && done.answers[i] !== q.correctIndex ? [{ question: q, chosen: done.answers[i]! }] : []))
-    );
+    const right = qs.map((q, i) => done.answers[i] === q.correctIndex);
+    let best = 0;
+    let streak = 0;
+    for (const ok of right) {
+      streak = ok ? streak + 1 : 0;
+      best = Math.max(best, streak);
+    }
+    const score = right.filter(Boolean).length;
+    if (done.kind === 'pack') {
+      setMcqResult({ score, total: qs.length });
+      setMcqWrong(
+        qs.flatMap((q, i) => (done.answers[i] !== null && !right[i] ? [{ question: q, chosen: done.answers[i]! }] : []))
+      );
+      if (pack) void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
+    }
+    const missed = qs.filter((_, i) => !right[i]);
+    setSheet({
+      title: done.kind === 'fix' ? "Today's prep · Missed ones" : "Today's prep",
+      score,
+      total: qs.length,
+      bestStreak: best,
+      durationMs: Date.now() - done.startedAt,
+      timedOut,
+      review: qs.map((q, i) => ({
+        prompt: q.prompt,
+        choices: q.choices,
+        correctIndex: q.correctIndex,
+        picked: done.answers[i],
+        explanation: q.explanation ?? '',
+        source: q.sourceLabel ?? null,
+        slips: q.detail?.slips ?? null,
+        bookId: q.sourceBookId ?? null,
+        page: q.sourcePage ?? null,
+      })),
+      // Only answers that were sent are kept (an unanswered one isn't saved).
+      saved: qs.filter((q, i) => !!q.id && done.answers[i] !== null && !right[i]).length,
+      fix: missed.length > 0 ? { ...done.quiz, questions: missed } : null,
+    });
     setRun(null);
-    if (pack) void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
+    setStage('mcqResult');
+  }
+
+  /** Done on the result page: on to the next part. */
+  function resultDone() {
+    setSheet(null);
     next('mcq', { mcq: true });
+  }
+
+  /** Redo the wrong ones: those questions again, straight away. Only the first go is saved on the pack. */
+  function fixMissed() {
+    if (!sheet?.fix) return;
+    const fix = sheet.fix;
+    setSheet(null);
+    begin(fix, 'fix');
+    setStage('mcq');
   }
 
   function writtenFinished(results: (MarkedAnswer | null)[]) {
@@ -688,16 +805,18 @@ export function PackScreen({ route }: { route: PackRoute }) {
     setPractising(null);
     if (!out.ok) return setError(out.error);
     if (out.data.questions.length === 0) return setError("Couldn't write those questions. Try again.");
-    begin(out.data);
+    begin(out.data, 'practice');
     setStage('practice');
   }
 
   /* ---------------------------- back ---------------------------- */
 
   function back() {
-    if (stage === 'notes' || stage === 'mcq' || stage === 'waitMcq' || stage === 'written' || stage === 'waitWritten') {
+    if (stage === 'notes' || stage === 'tricks' || stage === 'mcq' || stage === 'waitMcq' || stage === 'written' || stage === 'waitWritten') {
       setRun(null);
       setStage('pack');
+    } else if (stage === 'mcqResult') {
+      resultDone();
     } else if (stage === 'practice') {
       setRun(null);
       setStage('done');
@@ -728,7 +847,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
           <CircleButton onPress={close} label="Close" glyph="close" />
         </View>
         <Text style={s.failedTitle} accessibilityRole="header">
-          Today's pack
+          Today's prep
         </Text>
         <ErrorNote text={error ?? 'Something went wrong.'} style={{ marginTop: 16 }} />
         <View style={s.flex} />
@@ -764,7 +883,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
         count={DEFAULT_MCQS}
         reading={null}
         pages={null}
-        sourceLabel={route.name === 'pack' && route.topics?.[0]?.title ? route.topics[0].title : "Today's pack"}
+        sourceLabel={route.name === 'pack' && route.topics?.[0]?.title ? route.topics[0].title : "Today's prep"}
       />
     );
   } else if (stage === 'waitMcq' || stage === 'waitWritten') {
@@ -774,11 +893,36 @@ export function PackScreen({ route }: { route: PackRoute }) {
         count={stage === 'waitMcq' ? mcqCount : writtenCount}
         reading={null}
         pages={null}
-        sourceLabel={pack?.topics[0]?.title ?? "Today's pack"}
+        sourceLabel={pack?.topics[0]?.title ?? "Today's prep"}
       />
     );
   } else if (stage === 'notes' && pack) {
-    body = <PackNotes topInset={top} bottomInset={bottom} notes={pack.notes} onClose={back} onDone={notesFinished} />;
+    body = <PackNotes topInset={top} bottomInset={bottom} notes={shape?.recap ?? pack.notes} onClose={back} onDone={notesFinished} />;
+  } else if (stage === 'tricks' && shape) {
+    body = <TrickDeck tricks={shape.tricks} topInset={top} bottomInset={bottom} onClose={back} onDone={tricksFinished} />;
+  } else if (stage === 'mcqResult' && sheet) {
+    body = (
+      <QuizResult
+        topInset={top}
+        bottomInset={bottom}
+        title={sheet.title}
+        total={sheet.total}
+        score={sheet.score}
+        bestStreak={sheet.bestStreak}
+        timedOut={sheet.timedOut}
+        durationMs={sheet.durationMs}
+        quizId={null}
+        onDone={resultDone}
+        onFix={sheet.fix ? fixMissed : undefined}
+      >
+        <TestReview
+          items={sheet.review}
+          revision={null}
+          revisedDay={null}
+          missedNote={sheet.saved > 0 ? `${sheet.saved} saved to Mistakes` : undefined}
+        />
+      </QuizResult>
+    );
   } else if ((stage === 'mcq' || stage === 'practice') && run) {
     body = (
       <QuizPlayer
@@ -796,6 +940,8 @@ export function PackScreen({ route }: { route: PackRoute }) {
         timeTotalMs={quizTimeMs(run.quiz.questions.length)}
         answers={run.answers}
         slip={run.slip}
+        onReport={() => setReportOpen(true)}
+        reported={reported.has(run.quiz.questions[run.index]?.id ?? '')}
       />
     );
   } else if (stage === 'written' && written) {
@@ -833,7 +979,11 @@ export function PackScreen({ route }: { route: PackRoute }) {
         bottomInset={bottom}
         pack={pack}
         parts={parts}
+        recap={shape?.recap ?? pack.notes}
+        trickCount={shape?.tricks.length ?? 0}
+        minutes={shape?.minutes ?? pack.minutes}
         mcqCount={mcqCount}
+        mistakeCount={mistakeCount}
         mcqLevels={levels}
         writtenCount={writtenCount}
         writtenMarksEach={marksEach}
@@ -848,6 +998,13 @@ export function PackScreen({ route }: { route: PackRoute }) {
     <View style={s.screen}>
       {stage === 'loading' || stage === 'failed' ? <StatusBar style="dark" /> : null}
       {body}
+      <ReportQuestionSheet
+        visible={reportOpen && !!run && (stage === 'mcq' || stage === 'practice')}
+        questionId={run?.quiz.questions[run.index]?.id ?? null}
+        meta={run ? `${run.quiz.title} · Question ${run.index + 1}` : ''}
+        onClose={() => setReportOpen(false)}
+        onSent={(id) => setReported((s) => new Set(s).add(id))}
+      />
     </View>
   );
 }

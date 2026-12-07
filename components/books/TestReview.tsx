@@ -37,6 +37,7 @@ export function TestReview({
   onOpenPage,
   canOpen,
   explain = true,
+  missedNote,
 }: {
   items: ReviewItem[];
   /** Shown when this test was the revision due. */
@@ -48,6 +49,8 @@ export function TestReview({
   canOpen?: (bookId: string) => boolean;
   /** Explain under a missed question. */
   explain?: boolean;
+  /** Beside "What you missed" (today's prep: "4 saved to Mistakes"). */
+  missedNote?: string;
 }) {
   const right = items.filter((r) => r.picked === r.correctIndex).length;
   const missed = items.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => r.picked !== r.correctIndex);
@@ -109,6 +112,7 @@ export function TestReview({
             <Text style={t.h2} accessibilityRole="header">
               What you missed
             </Text>
+            {missedNote ? <Text style={t.cnt}>{missedNote}</Text> : null}
           </View>
           <View style={t.list}>
             {missed.map((m) => (

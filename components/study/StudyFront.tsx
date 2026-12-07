@@ -5,8 +5,10 @@ import { NAV_HEIGHT, navBottom } from '../BottomNav';
 import { useHeaderScrim } from '../StatusScrim';
 import { PressScale, Rise } from '../home/homeMotion';
 import { Book } from '../../state/books';
+import { countMistakes } from '../../state/mistakes';
 import { useNavigation } from '../../state/NavigationProvider';
 import { Pack, packApi } from '../../state/studyPack';
+import { loadTricks } from '../../state/tricks';
 import { useSyllabusPercent } from '../../state/weekStats';
 import { daysUntil, ymd } from '../../state/deadlines';
 import { colors, look } from '../../theme';
@@ -24,7 +26,8 @@ import { card, ErrorNote, font } from './ui';
  * Board TStudy2, the Study tab's first screen: the periwinkle header with
  * "Join a quiz" and the two action cards (Snap your notes, Practise MCQs),
  * then on the sheet: the chapter you were on (Continue), My subjects (from
- * the syllabus), Books / Notes / Syllabus / Exams, and Group work.
+ * the syllabus), Books / Notes / Syllabus / Exams / Mistakes / Tricks
+ * (board PrepStudy, 8 Dec), and Group work.
  */
 
 type Props = {
@@ -37,6 +40,8 @@ type Props = {
   onJoin: () => void;
   onPractise: () => void;
   onNotes: () => void;
+  /** The Mistakes notebook (MistakesView). */
+  onMistakes: () => void;
   onOpenChapter: (chapter: Chapter) => void;
 };
 
@@ -49,6 +54,7 @@ export function StudyFront({
   onJoin,
   onPractise,
   onNotes,
+  onMistakes,
   onOpenChapter,
 }: Props) {
   const { openPack, openAgent, packRoute, agentRoutes } = useNavigation();
@@ -64,6 +70,19 @@ export function StudyFront({
     if (packOpen) return;
     let alive = true;
     void packApi.today().then((out) => alive && setPack(out.ok ? out.data : null));
+    return () => {
+      alive = false;
+    };
+  }, [packOpen]);
+
+  // The Mistakes and Tricks tiles' counts: read again whenever the pack screens close.
+  const [mistakes, setMistakes] = useState<number | null>(null);
+  const [tricks, setTricks] = useState<number | null>(null);
+  useEffect(() => {
+    if (packOpen) return;
+    let alive = true;
+    void countMistakes().then((n) => alive && setMistakes(n));
+    void loadTricks().then((out) => alive && setTricks(out.ok ? out.data.length : null));
     return () => {
       alive = false;
     };
@@ -191,9 +210,25 @@ export function StudyFront({
             delay={230}
             onPress={() => openAgent(exams?.nextId ? { name: 'exam', examId: exams.nextId } : { name: 'examAdd' })}
           />
+          <Tile
+            label="Mistakes"
+            value={mistakes === null ? '–' : String(mistakes)}
+            icon="retry"
+            hue={LAV}
+            delay={260}
+            onPress={onMistakes}
+          />
+          <Tile
+            label="Tricks"
+            value={tricks === null ? '–' : String(tricks)}
+            icon="bulb"
+            hue={PEACH}
+            delay={290}
+            onPress={() => openPack({ name: 'tricks' })}
+          />
         </View>
 
-        <Rise delay={260}>
+        <Rise delay={320}>
           <View style={styles.lab}>
             <Text style={styles.h2} accessibilityRole="header">
               Group work
@@ -436,6 +471,9 @@ const SKY: Hue = { top: '#E8F2FF', bottom: '#E1EEFF', ink: '#2B5FB0' };
 const BUTTER: Hue = { top: '#FFF6DA', bottom: '#FFF1CC', ink: '#9A6400' };
 const MINT: Hue = { top: '#E6F8EF', bottom: '#DDF3E8', ink: '#147A52' };
 const CORAL: Hue = { top: '#FFEFEC', bottom: '#FFE9E7', ink: '#C4403B' };
+// Board PrepStudy: Mistakes in the test lavender, Tricks in the trick card's peach.
+const LAV: Hue = { top: '#F3F2FF', bottom: '#ECEBFF', ink: '#3F44B8' };
+const PEACH: Hue = { top: '#FFF3EA', bottom: '#FFE8D9', ink: '#A8501A' };
 
 /** `.v-tile`: a soft colour tile, the count and its word under it, its icon top right. */
 function Tile({

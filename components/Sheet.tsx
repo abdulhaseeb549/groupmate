@@ -12,6 +12,8 @@ type Props = {
   footer?: ReactNode;
   /** Full-height sheet starting just under the status bar (task detail, forms). Otherwise it hugs its content. */
   full?: boolean;
+  /** The sheet's colour when it isn't white (Report this question: the page's warm white, under white cards). */
+  background?: string;
 };
 
 /**
@@ -23,7 +25,7 @@ type Props = {
  * close. It stays mounted through its exit, so the parent can just flip
  * `visible` off.
  */
-export function Sheet({ visible, onClose, children, footer, full = false }: Props) {
+export function Sheet({ visible, onClose, children, footer, full = false, background }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -71,7 +73,12 @@ export function Sheet({ visible, onClose, children, footer, full = false }: Prop
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal
-        style={[styles.sheet, full ? { top } : { maxHeight: height - top }, { transform: [{ translateY }] }]}
+        style={[
+          styles.sheet,
+          full ? { top } : { maxHeight: height - top },
+          background ? { backgroundColor: background } : null,
+          { transform: [{ translateY }] },
+        ]}
       >
         <View {...pan.panHandlers} style={styles.grabZone}>
           <View style={styles.grab} />

@@ -28,6 +28,7 @@ import { FocusPreviewStart, installFocusFixtures } from './focusFixtures';
 import { FocusTimerLayer } from '../components/focus/timer/FocusTimerLayer';
 import { FocusTimerPreviewStart, installFocusTimerFixtures } from './focusTimerFixtures';
 import { installWeekStatsFixtures } from './weekStatsFixtures';
+import { installPrepFixtures } from './prepFixtures';
 import { installStudyFixtures } from './studyFixtures';
 import { ResultPreview, resultFromQuery } from './resultPreview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -82,6 +83,8 @@ export function PreviewGate() {
   installWeekStatsFixtures();
   // Chapters, notes and exams on the Study tab.
   installStudyFixtures();
+  // Today's prep: Mistakes, tricks, reports; ?study=mistakes opens the notebook, ?mistakes=none / ?tricks=none empty.
+  installPrepFixtures();
   // Sets shared with the class (Batch B); ?shared=pectoral|blood opens one, ?shared=none hides them, ?classes=none = no class.
   installShareFixtures();
   // Study groups (0043); ?group=list|chat|empty|join|none opens one.

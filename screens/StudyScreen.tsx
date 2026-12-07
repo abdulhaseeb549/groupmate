@@ -12,6 +12,7 @@ import {
   commitQuiz,
   deleteQuiz,
   Difficulty,
+  ExtractedQuestion,
   ExtractedQuiz,
   fetchQuizNotes,
   fetchQuizQuestions,
@@ -55,6 +56,8 @@ import { LeaderboardSheet } from '../components/study/LeaderboardSheet';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { StudyHome } from '../components/study/StudyHome';
 import { StudyFront } from '../components/study/StudyFront';
+import { MistakesView } from '../components/study/MistakesView';
+import { ReportQuestionSheet } from '../components/study/ReportQuestionSheet';
 import { LastOpened, loadLastOpened, saveLastOpened } from '../components/study/lastOpened';
 import { ChapterView } from '../components/study/ChapterView';
 import { NotesReader } from '../components/study/NotesReader';
@@ -69,12 +72,13 @@ import { buildChapters, Chapter, ChapterFilter, ChapterPart, chapterKey as keyOf
 const MIN_LENGTH = 40;
 
 /**
- * home: the Study tab's first screen (TStudy2) · list: Your chapters (RStudy), a page under it · chapter: one chapter (RChapter) ·
+ * home: the Study tab's first screen (TStudy2) · list: Your chapters (RStudy), a page under it · mistakes: the Mistakes notebook
+ * (PrepMistakes), a page under it · chapter: one chapter (RChapter) ·
  * notes: points to remember (FNotes) · setup: Make a quiz (NQuiz), and
  * NMaking while it writes · quiz / results: MCQ player and NQuizResult ·
  * written: written answers (FWritten, NMarked).
  */
-type Phase = 'home' | 'list' | 'chapter' | 'notes' | 'setup' | 'quiz' | 'results' | 'written';
+type Phase = 'home' | 'list' | 'mistakes' | 'chapter' | 'notes' | 'setup' | 'quiz' | 'results' | 'written';
 
 type Props = {
   activeTab: NavTab;
@@ -101,6 +105,12 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   // (or a quiz started from the list) goes back to. Its chip on opening.
   const [listOpen, setListOpen] = useState(false);
   const [listFilter, setListFilter] = useState<ChapterFilter>('all');
+  // Whether the Mistakes notebook is open: where its Re-test comes back to.
+  const [mistakesOpen, setMistakesOpen] = useState(false);
+  const [retesting, setRetesting] = useState(false);
+  // Report this question (the flag on the question): the clock waits while the sheet is open.
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reported, setReported] = useState<Set<string>>(() => new Set());
   // The Continue card: the chapter opened, made or played last, and when (this phone).
   const [lastOpened, setLastOpened] = useState<LastOpened | null>(null);
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
@@ -198,7 +208,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   }
 
   /** Where leaving a chapter (or a quiz with no chapter to go back to) lands. */
-  const listOrHome: Phase = listOpen ? 'list' : 'home';
+  const listOrHome: Phase = mistakesOpen ? 'mistakes' : listOpen ? 'list' : 'home';
 
   function openList(filter: ChapterFilter) {
     setListError(null);
@@ -210,6 +220,27 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function closeList() {
     setListOpen(false);
     setPhase('home');
+  }
+
+  function openMistakes() {
+    setMistakesOpen(true);
+    setPhase('mistakes');
+  }
+
+  function closeMistakes() {
+    setMistakesOpen(false);
+    setPhase('home');
+  }
+
+  /** The Mistakes notebook's Re-test: those questions as a set. Each answer is saved, so two rights take a mistake out. */
+  function retest(questions: ExtractedQuestion[]) {
+    if (questions.length === 0) return;
+    setOpenChapter(null);
+    setMoreComing(false);
+    setExpectedTotal(questions.length);
+    startQuiz({ title: 'Re-test', questions }, null);
+    fixingSlips.current = true;
+    setRetesting(true);
   }
 
   async function refreshList() {
@@ -275,7 +306,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     }
   }
 
-  // Preview only (DEV_PREVIEW on web): ?study=chapters|mcq|notes|chapter opens that page once the chapters load.
+  // Preview only (DEV_PREVIEW on web): ?study=chapters|mcq|notes|chapter|mistakes opens that page once the chapters load.
   const previewOpened = useRef(false);
   useEffect(() => {
     if (!__DEV__ || previewOpened.current || chapters === null) return;
@@ -283,6 +314,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     const page = previewStudyPage();
     if (page === 'chapters') openList('all');
     else if (page === 'mcq' || page === 'notes') openList(page);
+    else if (page === 'mistakes') openMistakes();
     else if (page === 'chapter' && chapters[0]) showChapter(chapters.find((c) => c.key === 'brachial plexus') ?? chapters[0]);
   }, [chapters]);
 
@@ -694,6 +726,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   /** `plannedTotal`: how many questions the quiz will have once every part lands. */
   function startQuiz(quiz: ExtractedQuiz, quizId: string | null, plannedTotal = quiz.questions.length) {
     setReviewing(false);
+    setRetesting(false);
     fixingSlips.current = false;
     setFixRound(false);
     setAnswers([]);
@@ -804,7 +837,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   // (that wait is ours, not theirs) and ends the quiz at zero.
   const waitingForQuestions =
     phase === 'quiz' && !!activeQuiz && moreComing && selected !== null && index + 1 >= activeQuiz.questions.length;
-  const clockRunning = phase === 'quiz' && !!activeQuiz && !waitingForQuestions;
+  const clockRunning = phase === 'quiz' && !!activeQuiz && !waitingForQuestions && !reportOpen;
   const finishRef = useRef(finishQuiz);
   finishRef.current = finishQuiz;
   useEffect(() => {
@@ -831,6 +864,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function leave() {
     backOut();
     setReviewing(false);
+    setRetesting(false);
     fixingSlips.current = false;
     setFixRound(false);
     void refreshList();
@@ -854,6 +888,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
 
   useHardwareBackHandler(() => {
     if (phase === 'list') closeList();
+    else if (phase === 'mistakes') closeMistakes();
     else if (phase === 'chapter') setPhase(listOrHome);
     else if (phase === 'setup' || phase === 'notes') backOut();
     else if (phase === 'quiz' || phase === 'results' || phase === 'written') leave();
@@ -875,8 +910,11 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             onJoin={() => setJoinOpen(true)}
             onPractise={() => openList('mcq')}
             onNotes={() => openList('notes')}
+            onMistakes={openMistakes}
             onOpenChapter={showChapter}
           />
+        ) : phase === 'mistakes' ? (
+          <MistakesView topInset={top} bottomInset={bottom} onBack={closeMistakes} onRetest={retest} />
         ) : phase === 'list' || (phase === 'chapter' && !chapter) ? (
           <StudyHome
             key={listFilter}
@@ -974,6 +1012,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             clock
             timeTotalMs={timeTotalMs}
             answers={answers}
+            onReport={() => setReportOpen(true)}
+            reported={reported.has(activeQuiz.questions[index]?.id ?? '')}
           />
         ) : phase === 'results' && activeQuiz ? (
           <QuizResult
@@ -996,7 +1036,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
                     })
                 : undefined
             }
-            onAgain={reviewing || fixRound ? undefined : openSetup}
+            onAgain={reviewing || fixRound || retesting ? undefined : openSetup}
             onDone={leave}
             // Not while parts are still being written: the round would miss them.
             onFix={!moreComing && activeQuiz.questions.some((q, i) => answers[i] !== q.correctIndex) ? fixMissed : undefined}
@@ -1018,11 +1058,18 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
         ) : null}
       </GlassTarget>
 
-      {phase === 'home' || phase === 'list' ? <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} /> : null}
+      {phase === 'home' || phase === 'list' || phase === 'mistakes' ? <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} /> : null}
       {/* The on-phone PDF reader, loaded as soon as the quiz setup opens. */}
       {phase === 'setup' ? <PdfReaderHost /> : null}
 
       <LeaderboardSheet quiz={board} onClose={() => setBoard(null)} />
+      <ReportQuestionSheet
+        visible={reportOpen && phase === 'quiz' && !!activeQuiz}
+        questionId={activeQuiz?.questions[index]?.id ?? null}
+        meta={activeQuiz ? `${activeQuiz.title} · Question ${index + 1}` : ''}
+        onClose={() => setReportOpen(false)}
+        onSent={(id) => setReported((s) => new Set(s).add(id))}
+      />
       <JoinQuizSheet
         visible={joinOpen}
         onClose={() => setJoinOpen(false)}

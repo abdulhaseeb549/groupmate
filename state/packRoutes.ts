@@ -38,7 +38,9 @@ export type PackRoute =
   /** Study groups (migration 0043). `join`: a code from an invite link, to show before joining. */
   | { name: 'groups'; join?: string }
   /** One study group's chat. */
-  | { name: 'group'; groupId: string };
+  | { name: 'group'; groupId: string }
+  /** The Study tab's Tricks tile: every memory trick, one card at a time (board PrepTrick). */
+  | { name: 'tricks' };
 
 export function isBooksRoute(r: PackRoute): boolean {
   return (

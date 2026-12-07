@@ -4,6 +4,7 @@ import { PackScreen } from '../../screens/PackScreen';
 import { SharedSetScreen } from '../../screens/SharedSetScreen';
 import { GroupsScreen } from '../../screens/GroupsScreen';
 import { GroupChatScreen } from '../../screens/GroupChatScreen';
+import { TricksScreen } from '../../screens/TricksScreen';
 import { useNavigation } from '../../state/NavigationProvider';
 import { isBooksRoute } from '../../state/packRoutes';
 import { colors } from '../../theme';
@@ -25,6 +26,8 @@ export function PackScreens() {
         <GroupsScreen key={key} join={packRoute.join ?? null} />
       ) : packRoute.name === 'group' ? (
         <GroupChatScreen key={key} groupId={packRoute.groupId} />
+      ) : packRoute.name === 'tricks' ? (
+        <TricksScreen key={key} />
       ) : isBooksRoute(packRoute) ? (
         <BooksScreen key={key} route={packRoute} />
       ) : (

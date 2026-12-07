@@ -53,6 +53,10 @@ type Props = {
   answers?: (number | null)[];
   /** Why the chosen wrong option was tempting, from record_answer. Falls back to the question's own slips. */
   slip?: string | null;
+  /** The flag on the question (board PrepReport): opens Report this question. Only on a saved question (it has an id). */
+  onReport?: () => void;
+  /** This question was reported: the flag stays, filled in. */
+  reported?: boolean;
 };
 
 export function QuizPlayer({
@@ -74,6 +78,8 @@ export function QuizPlayer({
   timeTotalMs = 0,
   answers,
   slip: slipFromServer,
+  onReport,
+  reported = false,
 }: Props) {
   const pack = variant === 'pack';
   const reduce = useReduceMotion();
@@ -134,10 +140,23 @@ export function QuizPlayer({
             <Text style={styles.pEyebrow} numberOfLines={1}>
               {quiz.title}
             </Text>
-            <Text style={styles.pTitle} accessibilityLabel={`Question ${index + 1} of ${total}`}>
-              Question {index + 1}
-              <Text style={styles.pOf}> of {total}</Text>
-            </Text>
+            <View>
+              <Text style={styles.pTitle} accessibilityLabel={`Question ${index + 1} of ${total}`}>
+                Question {index + 1}
+                <Text style={styles.pOf}> of {total}</Text>
+              </Text>
+              {onReport && question.id ? (
+                <View style={styles.pFlag}>
+                  <CircleButton
+                    onPress={onReport}
+                    label={reported ? 'Reported' : 'Report this question'}
+                    glyph="flag"
+                    tone={reported ? 'white' : 'onColor'}
+                    disabled={reported}
+                  />
+                </View>
+              ) : null}
+            </View>
           </LinearGradient>
 
           <View style={styles.pSheet}>
@@ -508,6 +527,8 @@ const styles = StyleSheet.create({
   ringText: { fontFamily: font.semiBold, fontSize: 11.5, lineHeight: 15, fontVariant: ['tabular-nums'] },
   pEyebrow: { marginTop: 18, fontFamily: font.regular, fontSize: 12.5, lineHeight: 16, color: 'rgba(255,255,255,0.85)' },
   pTitle: { marginTop: 2, fontFamily: font.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: '#FFFFFF' },
+  // Level with "Question 3 of 5", at the head's right edge (board PrepReport).
+  pFlag: { position: 'absolute', right: 0, top: -6 },
   pOf: { fontFamily: font.medium, fontSize: 15, letterSpacing: 0, color: 'rgba(255,255,255,0.78)' },
   // The card is as tall as its question; the answers follow it, as on the
   // board. Room under the last tile for its shadow: the scroll view clips.

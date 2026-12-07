@@ -4,14 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { PressScale } from './homeMotion';
 import { Flame, LineIcon, MiniRoad, NotePage, TimetableArt } from './homeArt';
 import { useNavigation } from '../../state/NavigationProvider';
+import { prepShape } from '../../state/prep';
 import { Pack, packApi } from '../../state/studyPack';
 import type { StudyPath } from '../../state/studyStreak';
 import { colors, look } from '../../theme';
 
 /**
- * Board TToday3's two tall tiles: Today's pack (butter, the notebook page
- * with a camera) and Study path (lavender, the short road). Before there is
- * a timetable, the pack's place offers the timetable photo instead.
+ * Board TToday3's two tall tiles: Today's prep (butter, the notebook page
+ * with a camera; board PrepToday: its minutes and parts) and Study path
+ * (lavender, the short road). Before there is a timetable, the prep's place
+ * offers the timetable photo instead.
  */
 
 const MANROPE = {
@@ -41,7 +43,7 @@ export function DuoTiles({ noTimetable, onTimetable, studyPath, onStudyPath }: P
   );
 }
 
-/** Today's pack: opens it (or "What did you learn today?" before there is one), as the old pack card did. */
+/** Today's prep: opens it (or "What did you learn today?" before there is one), as the old pack card did. */
 function PackTile() {
   const { openPack, packRoute } = useNavigation();
   const [pack, setPack] = useState<Pack | null | undefined>(undefined);
@@ -55,24 +57,19 @@ function PackTile() {
   }, [packRoute, load]);
 
   const done = !!pack?.doneAt;
-  // The pack's parts (PackView): short notes, MCQs, and written answers when it has them.
+  // The prep's parts (PackView): Recap, Remember it when it has tricks, MCQs, and short answers when it has them.
   const hasWritten = !!pack && (!!pack.writtenQuizId || (pack.writtenCount ?? 0) > 0);
-  const steps = pack ? 2 + (hasWritten ? 1 : 0) : 0;
-  const stepsDone = pack
-    ? (pack.notesDoneAt ? 1 : 0) + (pack.mcqScore !== null ? 1 : 0) + (hasWritten && pack.writtenMarks !== null ? 1 : 0)
-    : 0;
-  const left = Math.max(0, steps - stepsDone);
-  const sub = pack ? (done ? 'Done for today' : pack.topics.map((t) => t.title).join(' · ') || pack.title) : 'What did you learn?';
-  const big = pack ? (done ? { n: steps, word: 'done' } : { n: left, word: left === 1 ? 'step' : 'steps' }) : null;
+  const shape = pack ? prepShape(pack, hasWritten) : null;
+  const sub = pack && shape ? (done ? 'Done for today' : `${shape.minutes} min · ${shape.parts} parts`) : 'What did you learn?';
 
   return (
     <Tall
       tone={BUTTER}
       onPress={() => openPack(pack ? { name: 'pack', packId: pack.id, step: done ? 'done' : undefined } : { name: 'learned' })}
       accessibilityLabel={
-        pack ? `Today's pack. ${sub}. ${done ? 'Done' : `${left} ${left === 1 ? 'step' : 'steps'} to go`}` : "Today's pack. What did you learn today?"
+        pack ? `Today's prep. ${sub}` : "Today's prep. What did you learn today?"
       }
-      accessibilityHint={pack ? "Opens today's pack" : 'Snap your notebook or pick the topics'}
+      accessibilityHint={pack ? "Opens today's prep" : 'Snap your notebook or pick the topics'}
       art={
         <View style={styles.pageWrap} pointerEvents="none">
           <View style={styles.page}>
@@ -83,9 +80,9 @@ function PackTile() {
           </View>
         </View>
       }
-      title="Today's pack"
+      title="Today's prep"
       sub={pack === undefined ? ' ' : sub}
-      big={big}
+      big={null}
     />
   );
 }
@@ -126,7 +123,7 @@ function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () 
       tone={LAV}
       onPress={onPress}
       accessibilityLabel={['Study path', sub.trim(), spokenStreak].filter(Boolean).join('. ')}
-      accessibilityHint={path?.todayPack ? "Opens today's pack" : 'Opens Study'}
+      accessibilityHint={path?.todayPack ? "Opens today's prep" : 'Opens Study'}
       art={
         <View style={styles.road} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))} pointerEvents="none">
           {width > 0 ? <MiniRoad width={width} past={path ? path.past.map((d) => d.done) : [false, false, false]} todayDone={todayDone} /> : null}

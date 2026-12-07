@@ -23,7 +23,9 @@ export type FrontIconName =
   | 'back'
   | 'plus'
   | 'userPlus'
-  | 'key';
+  | 'key'
+  | 'retry'
+  | 'bulb';
 
 export function FrontIcon({
   name,
@@ -158,6 +160,15 @@ function shape(name: FrontIconName, c: Common) {
           <Circle {...c} cx={8.5} cy={15.5} r={4} />
           <Path {...c} d="m11.4 12.6 8.1-8.1M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
         </>
+      );
+    case 'retry':
+      return <Path {...c} d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />;
+    case 'bulb':
+      return (
+        <Path
+          {...c}
+          d="M9.5 18h5M10.5 21h3M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.6.5 1 1.2 1 2V16h4.6v-.6c0-.8.4-1.5 1-2A5.5 5.5 0 0 0 12 3.5z"
+        />
       );
   }
 }

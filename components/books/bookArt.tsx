@@ -54,7 +54,9 @@ export type ArtName =
   | 'type'
   | 'flask'
   | 'atom'
-  | 'leaf';
+  | 'leaf'
+  | 'bulb'
+  | 'retry';
 
 export function Art({
   name,
@@ -126,6 +128,8 @@ export function Art({
         </>
       ) : null}
       {name === 'leaf' ? <Path d="M5 19.5C5 11 10 5 19.5 4.5 19 14 13 19 5 19.5zM5 19.5 13 11.5" {...p} /> : null}
+      {name === 'bulb' ? <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" {...p} /> : null}
+      {name === 'retry' ? <Path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 4.5v4.2h-4.2" {...p} /> : null}
     </Svg>
   );
 }

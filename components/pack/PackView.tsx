@@ -8,15 +8,18 @@ import { card, CircleButton, ErrorNote, font, PlayMark, Sparkle, tint } from '..
 import { Art, ArtName, DoneTick, RowLine, TintSpinner, toneAt } from '../books/bookArt';
 import { PackAlarmRow } from '../focus/PackAlarmRow';
 import { focusIsLive, startFocus } from '../../state/focus';
+import { recapMinutes, trickMinutes } from '../../state/prep';
+import { PackNote } from '../../state/studyPack';
 
 /**
- * Board BPack: today's pack. A periwinkle hero with the minutes, the sun
- * "start with" card for the next part, the parts in a card (no row numbers,
- * his 7 Dec ask), the books and notebook pages it was made from, and the
- * study alarm's switch. Start also opens focus mode (components/focus).
+ * Board PrepParts (was BPack): today's prep. A periwinkle hero with the
+ * minutes, the sun "start with" card for the next part, the parts in a card
+ * (Recap, Remember it, MCQs with old mistakes mixed in, Short answers; no row
+ * numbers, his 7 Dec ask), what it was made from, and the study alarm's
+ * switch. Start also opens focus mode (components/focus).
  */
 
-export type PartKey = 'notes' | 'mcq' | 'written';
+export type PartKey = 'notes' | 'tricks' | 'mcq' | 'written';
 export type PartState = 'ready' | 'building' | 'done' | 'failed' | 'none';
 
 type Props = {
@@ -24,7 +27,14 @@ type Props = {
   bottomInset: number;
   pack: Pack;
   parts: Record<PartKey, PartState>;
+  /** Recap's cards and Remember it's tricks (state/prep). */
+  recap: PackNote[];
+  trickCount: number;
+  /** The prep's minutes: the pack's plus the tricks'. */
+  minutes: number;
   mcqCount: number;
+  /** Old mistakes mixed into the MCQs. */
+  mistakeCount: number;
   /** How many levels the MCQs cover, once they're written. */
   mcqLevels: number | null;
   writtenCount: number;
@@ -39,7 +49,11 @@ export function PackView({
   bottomInset,
   pack,
   parts,
+  recap,
+  trickCount,
+  minutes,
   mcqCount,
+  mistakeCount,
   mcqLevels,
   writtenCount,
   writtenMarksEach,
@@ -47,21 +61,33 @@ export function PackView({
   onClose,
   onOpen,
 }: Props) {
-  const noteCount = pack.notes.length;
+  const noteCount = recap.length;
+  const topicCount = pack.topics.length;
   const writtenMinutes = writtenCount * 4;
-  const order: PartKey[] = ['notes', 'mcq', 'written'];
+  const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written'];
   const next = order.find((k) => parts[k] !== 'done' && parts[k] !== 'none') ?? null;
   const anyDone = order.some((k) => parts[k] === 'done');
 
   const startTitle =
     next === 'notes'
       ? `${noteCount} points to remember`
-      : next === 'mcq'
-        ? `${mcqCount} questions`
-        : next === 'written'
-          ? `${writtenCount} written ${writtenCount === 1 ? 'answer' : 'answers'}`
-          : 'Done for today';
-  const startMinutes = next === 'notes' ? 5 : next === 'mcq' ? mcqCount : next === 'written' ? writtenMinutes : null;
+      : next === 'tricks'
+        ? `${trickCount} ${trickCount === 1 ? 'trick' : 'tricks'} to remember`
+        : next === 'mcq'
+          ? `${mcqCount} questions`
+          : next === 'written'
+            ? `${writtenCount} short ${writtenCount === 1 ? 'answer' : 'answers'}`
+            : 'Done for today';
+  const startMinutes =
+    next === 'notes'
+      ? recapMinutes(noteCount)
+      : next === 'tricks'
+        ? trickMinutes(trickCount)
+        : next === 'mcq'
+          ? mcqCount
+          : next === 'written'
+            ? writtenMinutes
+            : null;
 
   const rows: { key: PartKey; art: ArtName; bg: string; ink: string; title: string; sub: string; minutes: number }[] = [
     {
@@ -69,27 +95,44 @@ export function PackView({
       art: 'notes',
       bg: look.butter,
       ink: colors.yellowText,
-      title: 'Short notes',
-      sub: `${noteCount} ${noteCount === 1 ? 'point' : 'points'}`,
-      minutes: 5,
-    },
-    {
-      key: 'mcq',
-      art: 'list',
-      bg: look.lavender,
-      ink: tint.iconInk,
-      title: 'MCQs',
-      sub: `${mcqCount} questions${mcqLevels ? ` · ${mcqLevels} ${mcqLevels === 1 ? 'level' : 'levels'}` : ''}`,
-      minutes: mcqCount,
+      title: 'Recap',
+      sub: `${noteCount} ${noteCount === 1 ? 'point' : 'points'}${topicCount > 1 ? ` · ${topicCount} topics` : ''}`,
+      minutes: recapMinutes(noteCount),
     },
   ];
+  if (parts.tricks !== 'none') {
+    rows.push({
+      key: 'tricks',
+      art: 'bulb',
+      bg: look.peach,
+      ink: look.peachInk,
+      title: 'Remember it',
+      sub: `${trickCount} ${trickCount === 1 ? 'trick' : 'tricks'}`,
+      minutes: trickMinutes(trickCount),
+    });
+  }
+  rows.push({
+    key: 'mcq',
+    art: 'list',
+    bg: look.lavender,
+    ink: tint.iconInk,
+    title: 'MCQs',
+    sub: `${mcqCount} questions${
+      mistakeCount > 0
+        ? ` · ${mistakeCount} ${mistakeCount === 1 ? 'mistake' : 'mistakes'}`
+        : mcqLevels
+          ? ` · ${mcqLevels} ${mcqLevels === 1 ? 'level' : 'levels'}`
+          : ''
+    }`,
+    minutes: mcqCount,
+  });
   if (parts.written !== 'none') {
     rows.push({
       key: 'written',
       art: 'pen',
       bg: look.blush,
       ink: look.blushInk,
-      title: 'Written',
+      title: 'Short answers',
       sub: `${writtenCount} ${writtenCount === 1 ? 'question' : 'questions'}${writtenMarksEach ? ` · ${writtenMarksEach} marks each` : ''}`,
       minutes: writtenMinutes,
     });
@@ -111,10 +154,10 @@ export function PackView({
           </View>
           <View style={s.eyebrowRow}>
             <Sparkle size={18} color={look.sun} />
-            <Text style={s.eyebrow}>TODAY'S PACK</Text>
+            <Text style={s.eyebrow}>TODAY'S PREP</Text>
           </View>
           <Text style={s.big} accessibilityRole="header">
-            {pack.minutes} min
+            {minutes} min
           </Text>
           <Text style={s.topics} numberOfLines={2}>
             {pack.topics.map((t) => t.title).join(' · ') || pack.title}
@@ -130,7 +173,7 @@ export function PackView({
                 onOpen(next ?? 'done');
                 // Start opens focus mode (board BFocus) over the part.
                 if (next && !focusIsLive()) {
-                  startFocus({ title: pack.topics.map((t) => t.title).join(', ') || pack.title, minutes: pack.minutes, packId: pack.id });
+                  startFocus({ title: pack.topics.map((t) => t.title).join(', ') || pack.title, minutes, packId: pack.id });
                 }
               }}
               accessibilityRole="button"
@@ -138,7 +181,7 @@ export function PackView({
               style={s.start}
             >
               <View style={s.startIcon}>
-                <Art name={next === 'mcq' ? 'list' : next === 'written' ? 'pen' : 'notes'} size={34} color={look.navy} strokeWidth={1.8} />
+                <Art name={next === 'mcq' ? 'list' : next === 'written' ? 'pen' : next === 'tricks' ? 'bulb' : 'notes'} size={34} color={look.navy} strokeWidth={1.8} />
               </View>
               <View style={s.startText}>
                 <Text style={s.startEyebrow}>{anyDone ? 'NEXT' : 'START WITH'}</Text>
@@ -173,13 +216,18 @@ export function PackView({
             </View>
           </Rise>
 
-          {pack.sources.length > 0 ? (
+          {pack.sources.length > 0 || mistakeCount > 0 ? (
             <Rise delay={120}>
               <Text style={s.lab}>Made from</Text>
               <View style={s.sources}>
                 {pack.sources.map((src, i) => (
                   <SourceTag key={i} source={src} index={i} />
                 ))}
+                {mistakeCount > 0 ? (
+                  <View style={[s.tag, { backgroundColor: look.lavender }]}>
+                    <Text style={[s.tagText, { color: look.lavenderInk }]}>Your mistakes · {mistakeCount}</Text>
+                  </View>
+                ) : null}
               </View>
             </Rise>
           ) : null}
