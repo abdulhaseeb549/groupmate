@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { PressScale, useReduceMotion } from '../home/homeMotion';
+import { fade, FadeUp, PopIn, thoughtLabel, useClock, wordsIn, wordsMs } from './askMotion';
 import { Explain, ExplainBlock } from '../../state/studyAgent';
 import { colors, look } from '../../theme';
 import { F, Glyph, Sparkle } from './parts';
@@ -15,7 +16,8 @@ import { F, Glyph, Sparkle } from './parts';
  *   definition  the exam wording in its own card
  *   tip / mistake  one amber line
  * Key words are tinted and underlined; a tap shows their meaning under the
- * block. Parts come in one after another (none under reduce motion).
+ * block. Parts come in one after another (askMotion: words come into focus,
+ * panels fade up, the source pops, follow-ups follow; none under reduce motion).
  */
 
 const PANEL = '#F4F2F8';
@@ -61,10 +63,19 @@ function segments(text: string, words: string[]): Seg[] {
   return out;
 }
 
-export function thoughtLabel(ms: number) {
-  const s = Math.max(1, Math.round(ms / 1000));
-  return `Thought for ${s} second${s === 1 ? '' : 's'}`;
+export { thoughtLabel };
+
+/** How long a part takes to come in (ms): words by count, a panel at once, worked steps one by one. */
+function partMs(g: Group) {
+  if (g.kind === 'steps') return g.steps.length * STEP_MS + 120;
+  if (g.block.type === 'text' || g.block.type === 'definition') return wordsMs(g.block.text) + 160;
+  return 320;
 }
+const STEP_MS = 180;
+/** The card shows first; its first part starts this long after. */
+const FIRST_MS = 180;
+/** After the last part: the source chip, then each follow-up this far apart. */
+const CHIP_MS = 90;
 
 /** Follow-ups Ask can't do: it answers in words only. */
 export const NOT_IN_WORDS = /diagram|draw|sketch|picture|image|graph|chart|figure|video|photo/i;
@@ -98,8 +109,37 @@ export function ExplainCard({
     return m;
   }, [groups, words]);
 
-  const rich = (text: string, i: number, style: object) => {
+  // When each part starts, and when the source and follow-ups come.
+  const plan = useMemo(() => {
+    let t = FIRST_MS;
+    const starts = groups.map((g) => {
+      const at = t;
+      t += partMs(g);
+      return at;
+    });
+    return { starts, end: t };
+  }, [groups]);
+  const reduce = useReduceMotion();
+  const moving = animate && !reduce;
+  const total = plan.end + 150 + followUps.length * CHIP_MS + 400;
+  // ms since the card appeared; Infinity once everything is in (or when it doesn't move).
+  const ms = useClock(moving, total);
+  const due = (at: number) => ms >= at;
+
+  const rich = (text: string, i: number, style: object, since = Infinity) => {
     const mine = words.filter((w) => owner.get(w) === i);
+    if (since !== Infinity) {
+      // Coming in: the words so far, the newest still faint; key words marked as they land.
+      return (
+        <Text style={style} accessibilityLabel={text}>
+          {wordsIn(segments(text, mine), since, (s, alpha, key) => (
+            <Text key={key} style={s.kw ? [styles.kw, { color: fade(look.periwinkleInk, alpha) }] : alpha < 1 ? { color: fade(colors.ink, alpha) } : undefined}>
+              {s.text}
+            </Text>
+          ))}
+        </Text>
+      );
+    }
     return (
       <Text style={style}>
         {segments(text, mine).map((s, k) =>
@@ -122,47 +162,57 @@ export function ExplainCard({
     );
   };
 
-  const n = groups.length;
   return (
     <View style={styles.wrap}>
-      <Reveal index={0} animate={animate}>
-        <View style={styles.thought}>
-          <Sparkle size={12} color={look.navy} />
-          <Text style={styles.thoughtText}>{thoughtLabel(thoughtMs)}</Text>
-        </View>
-      </Reveal>
-      <Reveal index={1} animate={animate}>
+      {/* The loader's last line, already on screen when the card takes over. */}
+      <View style={styles.thought}>
+        <Sparkle size={12} color={look.navy} />
+        <Text style={styles.thoughtText}>{thoughtLabel(thoughtMs)}</Text>
+      </View>
+      <FadeUp still={!moving}>
         <View style={styles.card}>
-          {groups.map((g, i) => (
-            <Reveal key={i} index={i + 2} animate={animate}>
-              <View style={i > 0 && styles.gap}>
-                {g.kind === 'steps' ? <Steps steps={g.steps} /> : <One block={g.block} rich={(t, st) => rich(t, i, st)} />}
-                {open && open.at === i && meaning ? (
-                  <View style={styles.meaning} accessibilityLiveRegion="polite">
-                    <Text style={styles.meaningWord}>{open.word}</Text>
-                    <Text style={styles.meaningText}>{meaning}</Text>
-                  </View>
-                ) : null}
-              </View>
-            </Reveal>
-          ))}
-          {explain.source ? (
-            <Reveal index={n + 2} animate={animate}>
+          {groups.map((g, i) => {
+            const at = plan.starts[i];
+            if (!due(at)) return null;
+            const since = ms === Infinity ? Infinity : ms - at;
+            const wordy = g.kind === 'one' && (g.block.type === 'text' || g.block.type === 'definition');
+            return (
+              <FadeUp key={i} still={!moving || wordy} from={6}>
+                <View style={i > 0 && styles.gap}>
+                  {g.kind === 'steps' ? (
+                    <Steps steps={g.steps} count={since === Infinity ? g.steps.length : Math.floor(since / STEP_MS) + 1} moving={moving} />
+                  ) : (
+                    <One block={g.block} rich={(t, st) => rich(t, i, st, since)} />
+                  )}
+                  {open && open.at === i && meaning ? (
+                    <View style={styles.meaning} accessibilityLiveRegion="polite">
+                      <Text style={styles.meaningWord}>{open.word}</Text>
+                      <Text style={styles.meaningText}>{meaning}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </FadeUp>
+            );
+          })}
+          {explain.source && due(plan.end) ? (
+            <PopIn still={!moving}>
               <SourceChips sources={[{ kind: 'book', label: [explain.source.book, explain.source.pages].filter(Boolean).join(' ') }]} />
-            </Reveal>
+            </PopIn>
           ) : null}
         </View>
-      </Reveal>
-      {followUps.length ? (
-        <Reveal index={n + 3} animate={animate}>
-          <View style={styles.follow}>
-            {followUps.map((s) => (
-              <PressScale key={s} onPress={() => onFollowUp(s)} accessibilityRole="button" accessibilityLabel={s} style={styles.chip}>
-                <Text style={styles.chipText}>{s}</Text>
-              </PressScale>
-            ))}
-          </View>
-        </Reveal>
+      </FadeUp>
+      {followUps.length && due(plan.end + 150) ? (
+        <View style={styles.follow}>
+          {followUps.map((s, k) =>
+            due(plan.end + 150 + k * CHIP_MS) ? (
+              <FadeUp key={s} still={!moving}>
+                <PressScale onPress={() => onFollowUp(s)} accessibilityRole="button" accessibilityLabel={s} style={styles.chip}>
+                  <Text style={styles.chipText}>{s}</Text>
+                </PressScale>
+              </FadeUp>
+            ) : null,
+          )}
+        </View>
       ) : null}
     </View>
   );
@@ -253,96 +303,24 @@ function One({ block, rich }: { block: ExplainBlock; rich: (text: string, style:
   }
 }
 
-function Steps({ steps }: { steps: ExplainBlock[] }) {
+/** Worked steps; while coming in, `count` of them show, each fading up. */
+function Steps({ steps, count, moving }: { steps: ExplainBlock[]; count: number; moving: boolean }) {
   return (
     <View>
-      {steps.map((s, i) => (
-        <View key={i} style={[styles.step, i < steps.length - 1 && styles.stepGap]} accessible accessibilityLabel={`Step ${i + 1}. ${s.label}. ${s.text}`}>
-          {i < steps.length - 1 ? <View style={styles.rule} /> : null}
-          <View style={styles.num}>
-            <Text style={styles.numText}>{i + 1}</Text>
+      {steps.slice(0, count).map((s, i) => (
+        <FadeUp key={i} still={!moving} from={6}>
+          <View style={[styles.step, i < steps.length - 1 && styles.stepGap]} accessible accessibilityLabel={`Step ${i + 1}. ${s.label}. ${s.text}`}>
+            {i < steps.length - 1 && i < count - 1 ? <View style={styles.rule} /> : null}
+            <View style={styles.num}>
+              <Text style={styles.numText}>{i + 1}</Text>
+            </View>
+            <View style={styles.flex}>
+              {s.label ? <Text style={styles.stepLabel}>{s.label}</Text> : null}
+              <Text style={styles.stepMath}>{s.text}</Text>
+            </View>
           </View>
-          <View style={styles.flex}>
-            {s.label ? <Text style={styles.stepLabel}>{s.label}</Text> : null}
-            <Text style={styles.stepMath}>{s.text}</Text>
-          </View>
-        </View>
+        </FadeUp>
       ))}
-    </View>
-  );
-}
-
-/** Fades a part up into place, one after another. */
-function Reveal({ index, animate, children }: { index: number; animate: boolean; children: React.ReactNode }) {
-  const reduce = useReduceMotion();
-  const still = !animate || reduce;
-  const v = useRef(new Animated.Value(still ? 1 : 0)).current;
-  useEffect(() => {
-    if (still) return;
-    const a = Animated.timing(v, { toValue: 1, duration: 340, delay: index * 90, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    a.start();
-    return () => a.stop();
-  }, [still, index, v]);
-  if (still) return <>{children}</>;
-  return (
-    <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
-      {children}
-    </Animated.View>
-  );
-}
-
-/**
- * While the agent works: a 3×3 dot wave, "Thinking" breathing, and a live
- * timer, so the wait reads as work (board AAsk, motion preview step 1).
- */
-export function AskLoader() {
-  const reduce = useReduceMotion();
-  const v = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
-  const [ms, setMs] = useState(0);
-  useEffect(() => {
-    const t0 = Date.now();
-    const id = setInterval(() => setMs(Date.now() - t0), 100);
-    return () => clearInterval(id);
-  }, []);
-  useEffect(() => {
-    if (reduce) return;
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1050, easing: Easing.linear, useNativeDriver: true }));
-    const b = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-    a.start();
-    b.start();
-    return () => {
-      a.stop();
-      b.stop();
-    };
-  }, [reduce, v, pulse]);
-  return (
-    <View style={styles.loader} accessible accessibilityRole="progressbar" accessibilityLabel="Thinking">
-      <View style={styles.grid}>
-        {Array.from({ length: 9 }, (_, k) => {
-          const r = Math.floor(k / 3);
-          const c = k % 3;
-          const d = ((c + Math.abs(r - 1)) * 90) / 1050;
-          return (
-            <Animated.View
-              key={k}
-              style={[
-                styles.px,
-                reduce
-                  ? { opacity: 0.5 }
-                  : { opacity: v.interpolate({ inputRange: [0, d, d + 0.28, d + 0.6, 1], outputRange: [0.15, 0.15, 1, 0.15, 0.15], extrapolate: 'clamp' }) },
-              ]}
-            />
-          );
-        })}
-      </View>
-      <Animated.Text style={[styles.loaderText, !reduce && { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }]}>Thinking</Animated.Text>
-      <Text style={styles.timer}>{(ms / 1000).toFixed(1)}s</Text>
     </View>
   );
 }
@@ -413,10 +391,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
-  loader: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 24, paddingLeft: 2 },
-  grid: { width: 15, flexDirection: 'row', flexWrap: 'wrap', gap: 1.5 },
-  px: { width: 4, height: 4, borderRadius: 1, backgroundColor: look.navy },
-  loaderText: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: colors.muted },
-  timer: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 16, color: look.soft, fontVariant: ['tabular-nums'] },
   square: { width: 14, height: 14, borderRadius: 3.5, backgroundColor: '#fff' },
 });

@@ -311,7 +311,8 @@ export function installAgentFixtures() {
   if (installed) return;
   installed = true;
   agentDevOverrides.invoke = async (body) => {
-    await wait(body.action === 'replan' ? 300 : 800);
+    const slow = Number(new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('askms')) || 800;
+    await wait(body.action === 'replan' ? 300 : slow);
     if (body.action === 'replan') return { data: { change: replanChange(), moved: [], missed: [] }, error: null };
     if (body.action === 'plan_exam') return { data: previewPlan(), error: null };
     if (body.action === 'ask' && body.context) return { data: previewBookAnswer(body), error: null };

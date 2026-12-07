@@ -5,7 +5,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { ChangeCard } from '../components/agent/ChangeCard';
-import { AskLoader, ExplainCard, NOT_IN_WORDS, StopMark } from '../components/agent/ExplainCard';
+import { ExplainCard, NOT_IN_WORDS, StopMark } from '../components/agent/ExplainCard';
+import { AskLoader, RiseIn, SendStop, WordsIn } from '../components/agent/askMotion';
 import { AgentMark, CircleButton, ErrorLine, F, Glyph, Sparkle } from '../components/agent/parts';
 import { hasYourDay, YourDay } from '../components/agent/YourDay';
 import { PressScale, useReduceMotion } from '../components/home/homeMotion';
@@ -21,7 +22,11 @@ type Turn =
   | { id: number; who: 'agent'; result: AskResult; ms: number }
   | { id: number; who: 'error'; text: string }
   | { id: number; who: 'stopped' }
-  | { id: number; who: 'typing' };
+  /**
+   * The agent at work (askMotion's loader). Once the answer is in, `done` holds
+   * the time it took and `next` the answer, shown when the steps have folded.
+   */
+  | { id: number; who: 'typing'; asked: string; done: number | null; thought: boolean; next?: Turn };
 
 const SUGGESTIONS = ["What's due?", 'Explain a topic', 'Add a test', 'I missed class', 'Free time today'];
 const MAX_CHARS = 300;
@@ -115,6 +120,9 @@ export function AskScreen() {
   const [sending, setSending] = useState(false);
   // Only the answer that just arrived comes in part by part.
   const [fresh, setFresh] = useState<number | null>(null);
+  // The question just sent rises into place.
+  const [rise, setRise] = useState<number | null>(null);
+  const reduce = useReduceMotion();
   // The empty state's room: the orb goes when the keyboard leaves too little.
   const [heroH, setHeroH] = useState(0);
   const scroll = useRef<ScrollView>(null);
@@ -129,7 +137,8 @@ export function AskScreen() {
   const firstName = (profile?.fullName ?? session?.user.email?.split('@')[0] ?? '').trim().split(' ')[0];
 
   useEffect(() => {
-    saved = turns.filter((t) => t.who !== 'typing');
+    // An answer still waiting for the steps to fold is kept as the answer.
+    saved = turns.flatMap((t) => (t.who === 'typing' ? (t.next ? [t.next] : []) : [t]));
   }, [turns]);
 
   useEffect(() => {
@@ -148,7 +157,10 @@ export function AskScreen() {
     const mine = ++request.current;
     const t0 = Date.now();
     const talk = lastTalk(turns);
-    setTurns((t) => [...t, { id: nextId++, who: 'me', text: said }, { id: nextId++, who: 'typing' }]);
+    const me = nextId++;
+    const typing = nextId++;
+    setRise(me);
+    setTurns((t) => [...t, { id: me, who: 'me', text: said }, { id: typing, who: 'typing', asked: said, done: null, thought: false }]);
     const { result, error } = await askAgent(said, lastExplained?.question, talk);
     if (mine !== request.current) return; // stopped
     setSending(false);
@@ -161,19 +173,30 @@ export function AskScreen() {
       lastExplained = null;
     }
     const id = nextId++;
+    const ms = Date.now() - t0;
+    const answer: Turn =
+      error || !result ? { id, who: 'error', text: error?.message ?? "Couldn't reach GroupMate. Try again." } : { id, who: 'agent', result, ms };
     setFresh(id);
-    setTurns((t) => {
-      const rest = t.filter((x) => x.who !== 'typing');
-      if (error || !result) return [...rest, { id, who: 'error', text: error?.message ?? "Couldn't reach GroupMate. Try again." }];
-      return [...rest, { id, who: 'agent', result, ms: Date.now() - t0 }];
-    });
+    if (answer.who === 'error' || reduce) {
+      setTurns((t) => t.map((x) => (x.id === typing ? answer : x)));
+    } else {
+      // The last steps tick and fold first (folded() swaps the answer in); an explanation keeps the "Thought for" line.
+      const thought = result?.type === 'explain' && !notCovered(result);
+      setTurns((t) => t.map((x) => (x.id === typing && x.who === 'typing' ? { ...x, done: ms, thought, next: answer } : x)));
+    }
     if (result?.type === 'change' && result.change.status === 'applied') showAgentNotice(result.change);
+  }
+
+  /** The loader has folded: its answer takes its place. */
+  function folded(id: number) {
+    setTurns((t) => t.map((x) => (x.id === id && x.who === 'typing' && x.next ? x.next : x)));
   }
 
   function stop() {
     request.current++;
     setSending(false);
-    setTurns((t) => [...t.filter((x) => x.who !== 'typing'), { id: nextId++, who: 'stopped' }]);
+    // An answer that is already in (its steps still folding) stays; the one still being worked on stops.
+    setTurns((t) => [...t.flatMap((x) => (x.who === 'typing' ? (x.next ? [x.next] : []) : [x])), { id: nextId++, who: 'stopped' }]);
   }
 
   function suggestion(s: string) {
@@ -291,12 +314,16 @@ export function AskScreen() {
           {turns.map((t, i) => {
             if (t.who === 'me') {
               return (
-                <View key={t.id} style={[styles.me, i > 0 && styles.meAfter]}>
-                  <Text style={styles.meText}>{t.text}</Text>
-                </View>
+                <RiseIn key={t.id} active={t.id === rise}>
+                  <View style={[styles.me, i > 0 && styles.meAfter]}>
+                    <Text style={styles.meText}>{t.text}</Text>
+                  </View>
+                </RiseIn>
               );
             }
-            if (t.who === 'typing') return <AskLoader key={t.id} />;
+            if (t.who === 'typing') {
+              return <AskLoader key={t.id} asked={t.asked} done={t.done} thought={t.thought} onFolded={() => folded(t.id)} />;
+            }
             if (t.who === 'stopped') {
               return (
                 <Text key={t.id} style={styles.stopped}>
@@ -389,7 +416,7 @@ export function AskScreen() {
               <View key={t.id} style={styles.replyWrap}>
                 {r.reply ? (
                   <View style={styles.it}>
-                    <Text style={styles.replyText}>{r.reply}</Text>
+                    <WordsIn text={r.reply} style={styles.replyText} animate={t.id === fresh} />
                   </View>
                 ) : null}
                 {sugs.length ? (
@@ -446,7 +473,7 @@ export function AskScreen() {
             style={[styles.send, !sending && !canSend && styles.sendOff]}
           >
             <LinearGradient colors={sending || canSend ? gradients.purpleDeep : A.sendOff} style={styles.sendFill}>
-              {sending ? <StopMark /> : <Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />}
+              <SendStop sending={sending} arrow={<Glyph name="up" size={20} color="#fff" strokeWidth={2.4} />} square={<StopMark />} />
             </LinearGradient>
           </PressScale>
         </View>
