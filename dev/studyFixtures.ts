@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { askDayDevOverrides } from '../state/askDay';
 import { reviewDevOverrides } from '../state/dailyReview';
 import { ExtractedQuestion, NotePage, QuizSummary, studyDevOverrides } from '../state/studyQuiz';
 import type { WrittenSummary } from '../state/writtenQuiz';
@@ -189,6 +190,15 @@ function previewParam(): string | null {
   }
 }
 
+function askDayParam(): string | null {
+  try {
+    const search = (globalThis as { location?: { search?: string } }).location?.search;
+    return search ? new URLSearchParams(search).get('askday') : null;
+  } catch {
+    return null;
+  }
+}
+
 let installed = false;
 
 export function installStudyFixtures() {
@@ -222,6 +232,25 @@ export function installStudyFixtures() {
   reviewDevOverrides.dueCount = async () => (empty ? 0 : 6);
   reviewDevOverrides.dueQuestions = async () => BP_QUESTIONS.slice(0, 3);
   reviewDevOverrides.record = async () => {};
+
+  // Ask's "Your day" (board AskA); ?askday=none (orb) | slips (only Quiz me) | notopic | onlytopic | examonly.
+  const askday = askDayParam();
+  askDayDevOverrides.load = async () => {
+    await wait(300);
+    const all = {
+      topic: { title: 'Brachial plexus', subject: 'Anatomy' },
+      exam: { id: 'preview-exam', title: 'Anatomy IA-2', days: 12 },
+      due: { title: 'Lab record', days: 0 },
+      slips: { topic: 'Pectoral region', questionIds: ['bp-0', 'bp-1'] },
+    };
+    if (askday === 'none' || empty) return { topic: null, exam: null, due: null, slips: null };
+    if (askday === 'slips') return { topic: null, exam: null, due: null, slips: all.slips };
+    if (askday === 'notopic') return { ...all, topic: null };
+    if (askday === 'onlytopic') return { topic: all.topic, exam: null, due: null, slips: null };
+    if (askday === 'examonly') return { ...all, due: null };
+    return all;
+  };
+  askDayDevOverrides.questions = async (ids) => ids.map((id, i) => ({ ...BP_QUESTIONS[i % BP_QUESTIONS.length], id }));
 
   // The Continue card's "Opened today, 4:10 PM": Brachial plexus, on each preview load.
   void AsyncStorage.setItem(

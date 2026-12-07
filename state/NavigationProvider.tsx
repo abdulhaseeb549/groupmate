@@ -4,7 +4,7 @@ import { Conversation } from './messages';
 import type { AgentRoute } from './agentRoutes';
 import type { PackRoute } from './packRoutes';
 import type { CalendarPage } from './calendar';
-import type { StudyMaterial } from './studyQuiz';
+import type { ExtractedQuestion, StudyMaterial } from './studyQuiz';
 
 /**
  * The book reader's "Make questions" / "Make 3 MCQs": the page's text,
@@ -18,6 +18,9 @@ export type BookQuestionsRequest = {
   /** The sentence the student selected, as extra focus. */
   focus: string | null;
 };
+
+/** Questions ready to play in Study's quiz player (Ask's "Quiz me": the slips to fix). */
+export type QuizToPlay = { title: string; questions: ExtractedQuestion[] };
 
 type NavigationState = {
   activeTab: NavTab;
@@ -44,6 +47,10 @@ type NavigationState = {
   bookQuestions: BookQuestionsRequest | null;
   makeBookQuestions: (request: BookQuestionsRequest) => void;
   clearBookQuestions: () => void;
+  /** Set by Ask's "Quiz me": StudyScreen plays these, then clears it. Closes the agent and pack layers. */
+  quizToPlay: QuizToPlay | null;
+  playQuiz: (quiz: QuizToPlay) => void;
+  clearQuizToPlay: () => void;
   /** Set by "Share to chat" (TaskDetailModal) and by the joined-toast tap —
    *  ChatTab reads this to land straight in a conversation instead of the
    *  chat list, then clears it. Same one-shot shape as studySetupRequested,
@@ -91,6 +98,7 @@ export function NavigationProvider({ children, initialTab = 'home' }: { children
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [studySetupRequested, setStudySetupRequested] = useState(false);
   const [bookQuestions, setBookQuestions] = useState<BookQuestionsRequest | null>(null);
+  const [quizToPlay, setQuizToPlay] = useState<QuizToPlay | null>(null);
   const [requestedConversation, setRequestedConversation] = useState<Conversation | null>(null);
   const [addDeadlineOpen, setAddDeadlineOpen] = useState(false);
   const [agentRoutes, setAgentRoutes] = useState<AgentRoute[]>([]);
@@ -138,6 +146,14 @@ export function NavigationProvider({ children, initialTab = 'home' }: { children
           setBookQuestions(request);
         },
         clearBookQuestions: () => setBookQuestions(null),
+        quizToPlay,
+        playQuiz: (quiz: QuizToPlay) => {
+          setAgentRoutes([]);
+          setPackRoute(null);
+          setActiveTab('study');
+          setQuizToPlay(quiz);
+        },
+        clearQuizToPlay: () => setQuizToPlay(null),
         requestedConversation,
         goToChat,
         clearChatOpenRequest: () => setRequestedConversation(null),

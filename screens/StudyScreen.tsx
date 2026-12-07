@@ -41,7 +41,8 @@ import {
   WrittenQuiz,
   WrittenSummary,
 } from '../state/writtenQuiz';
-import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
+import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
+import { packApi } from '../state/studyPack';
 import { sharedSetApi } from '../state/sharedSets';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -92,7 +93,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const { session } = useAuth();
   const { hasUnread } = useChatUnread();
   const userId = session?.user.id;
-  const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions, openPack } = useNavigation();
+  const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions, quizToPlay, clearQuizToPlay, openPack } =
+    useNavigation();
 
   const [phase, setPhase] = useState<Phase>('home');
   // Whether "Your chapters" is open under the first screen: where a chapter
@@ -173,6 +175,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   // sent to record_review, and nothing is saved as a quiz attempt).
   const [reviewDue, setReviewDue] = useState(0);
   const [reviewing, setReviewing] = useState(false);
+  // Ask's "Quiz me" sitting: each answer is saved, so a slip fixed here leaves Ask's list.
+  const fixingSlips = useRef(false);
   const [reviewLoading, setReviewLoading] = useState(false);
 
   const chapters = useMemo(
@@ -298,6 +302,19 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     clearBookQuestions();
     void makeFromBook(request);
   }, [bookQuestions]);
+
+  // Ask's "Quiz me": the slips to fix, played straight away.
+  useEffect(() => {
+    if (!quizToPlay) return;
+    const quiz = quizToPlay;
+    clearQuizToPlay();
+    if (quiz.questions.length === 0) return;
+    setOpenChapter(null);
+    setMoreComing(false);
+    setExpectedTotal(quiz.questions.length);
+    startQuiz({ title: quiz.title, questions: quiz.questions }, null);
+    fixingSlips.current = true;
+  }, [quizToPlay]);
 
   // A chapter whose last quiz was deleted (or left) is gone: back to the list.
   useEffect(() => {
@@ -677,6 +694,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   /** `plannedTotal`: how many questions the quiz will have once every part lands. */
   function startQuiz(quiz: ExtractedQuiz, quizId: string | null, plannedTotal = quiz.questions.length) {
     setReviewing(false);
+    fixingSlips.current = false;
     setFixRound(false);
     setAnswers([]);
     setActiveQuiz(quiz);
@@ -707,6 +725,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     const question = activeQuiz.questions[index];
     // A review sitting: the server reschedules this question (right: later, wrong: tomorrow).
     if (reviewing && question.id) void recordReview(question.id, choiceIndex === question.correctIndex);
+    if (fixingSlips.current && question.id) void packApi.recordAnswer(question.id, choiceIndex);
     if (choiceIndex === activeQuiz.questions[index].correctIndex) {
       setScore((s) => s + 1);
       setStreak((s) => {
@@ -812,6 +831,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   function leave() {
     backOut();
     setReviewing(false);
+    fixingSlips.current = false;
     setFixRound(false);
     void refreshList();
     void refreshWritten();

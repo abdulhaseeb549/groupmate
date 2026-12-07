@@ -7,10 +7,12 @@ import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { ChangeCard } from '../components/agent/ChangeCard';
 import { AskLoader, ExplainCard, NOT_IN_WORDS, StopMark } from '../components/agent/ExplainCard';
 import { AgentMark, CircleButton, ErrorLine, F, Glyph, Sparkle } from '../components/agent/parts';
+import { hasYourDay, YourDay } from '../components/agent/YourDay';
 import { PressScale, useReduceMotion } from '../components/home/homeMotion';
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
 import { AgentChange, askAgent, AskResult, clearAgentNotice, showAgentNotice } from '../state/studyAgent';
+import { dayLine, loadSlipQuestions, useYourDay } from '../state/askDay';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, gradients, look } from '../theme';
 
@@ -107,7 +109,7 @@ export function notCoveredLine(r: AskResult): string {
 export function AskScreen() {
   const insets = useSafeAreaInsets();
   const { profile, session } = useAuth();
-  const { closeAgent, openAgent, openPack, setActiveTab } = useNavigation();
+  const { closeAgent, openAgent, openPack, playQuiz, setActiveTab } = useNavigation();
   const [turns, setTurns] = useState<Turn[]>(saved);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -119,6 +121,9 @@ export function AskScreen() {
   const input = useRef<TextInput>(null);
   // Bumped by Stop: an answer for an older request is dropped.
   const request = useRef(0);
+  // Board AskA: today's topic, next exam, what's due, slips; null while it loads.
+  const day = useYourDay(true);
+  const quizBusy = useRef(false);
   useHardwareBackHandler(() => closeAgent());
 
   const firstName = (profile?.fullName ?? session?.user.email?.split('@')[0] ?? '').trim().split(' ')[0];
@@ -194,6 +199,26 @@ export function AskScreen() {
     void send(s);
   }
 
+  /** "Move Lab record to " in the box, for the student to say when. */
+  function move(title: string) {
+    setText(`Move ${title} to `.slice(0, MAX_CHARS));
+    input.current?.focus();
+  }
+
+  async function quizSlips() {
+    const slips = day?.slips;
+    if (!slips || quizBusy.current) return;
+    quizBusy.current = true;
+    try {
+      const questions = await loadSlipQuestions(slips.questionIds);
+      if (questions.length) playQuiz({ title: slips.topic ?? 'Slips to fix', questions });
+    } catch {
+      // Stays on Ask; the bar can be tapped again.
+    } finally {
+      quizBusy.current = false;
+    }
+  }
+
   function changed(c: AgentChange) {
     // Home's card follows the newest change the student made here.
     if (c.status === 'applied') showAgentNotice(c);
@@ -202,10 +227,13 @@ export function AskScreen() {
 
   const empty = turns.length === 0;
   const canSend = !!text.trim();
+  // Your day once it has loaded with something in it; the orb when it has nothing.
+  const showDay = empty && hasYourDay(day);
+  const showOrb = empty && day !== null && !showDay;
 
   return (
     <KeyboardAvoider style={styles.screen}>
-      {empty ? <Glow /> : null}
+      {showOrb ? <Glow /> : null}
       <View style={[styles.topb, { paddingTop: insets.top + 16 }]}>
         <CircleButton label="Back" onPress={() => closeAgent()}>
           <Glyph name="back" size={22} strokeWidth={2.2} />
@@ -220,7 +248,29 @@ export function AskScreen() {
         <View style={styles.spacer} />
       </View>
 
-      {empty ? (
+      {showDay && day ? (
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.day}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.date}>{dayLine()}</Text>
+          <Text style={styles.hi}>{firstName ? `Hi ${firstName}` : 'Hi there'}</Text>
+          <View style={styles.dayCards}>
+            <YourDay
+              day={day}
+              onExplain={(topic) => void send(`Explain ${topic}`)}
+              onPlan={(examId) => openAgent({ name: 'exam', examId })}
+              onMove={move}
+              onQuiz={() => void quizSlips()}
+            />
+          </View>
+        </ScrollView>
+      ) : empty && !showOrb ? (
+        // Your day is still loading.
+        <View style={styles.flex} />
+      ) : empty ? (
         <View style={styles.hero} onLayout={(e: LayoutChangeEvent) => setHeroH(e.nativeEvent.layout.height)}>
           {heroH === 0 || heroH >= 350 ? <Orb /> : null}
           {heroH === 0 || heroH >= 72 ? (
@@ -541,6 +591,28 @@ const styles = StyleSheet.create({
   },
   spacer: {
     width: 44,
+  },
+  day: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  date: {
+    fontFamily: F.regular,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.muted,
+    marginTop: 18,
+  },
+  hi: {
+    fontFamily: F.display,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.5,
+    color: colors.ink,
+    marginTop: 2,
+  },
+  dayCards: {
+    marginTop: 16,
   },
   hero: {
     flex: 1,
