@@ -1017,7 +1017,8 @@ export function ReminderStep({
         {settings && wasOn ? (
           <LaterLink label="Turn off" accessibilityLabel="Turn the reminder off" onPress={turnOff} />
         ) : (
-          <LaterLink label="Not now" onPress={onDone} />
+          // The reminder starts on, so "Not now" during setup saves it off.
+          <LaterLink label="Not now" onPress={settings ? onDone : turnOff} />
         )}
       </BottomZone>
     </View>

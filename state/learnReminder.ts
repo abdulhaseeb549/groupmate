@@ -35,8 +35,11 @@ const ID_PREFIX = 'learn-reminder:';
 export const LEARN_REMINDER_TITLE = 'What did you learn today?';
 export const LEARN_REMINDER_BODY = 'Snap your notebook pages';
 
-/** 5:00 PM, Monday to Saturday (Sunday a holiday). */
-export const DEFAULT_LEARN_REMINDER: LearnReminder = { on: false, hour: 17, minute: 0, days: [1, 2, 3, 4, 5, 6] };
+/**
+ * 5:00 PM, Monday to Saturday (Sunday a holiday). ON until the student
+ * turns it off (his call, 8 Dec 2026): it's what fills in notes and attendance.
+ */
+export const DEFAULT_LEARN_REMINDER: LearnReminder = { on: true, hour: 17, minute: 0, days: [1, 2, 3, 4, 5, 6] };
 
 const key = (userId: string) => `groupmate:learnReminder:${userId}`;
 
@@ -73,7 +76,7 @@ export async function saveLearnReminder(userId: string, prefs: LearnReminder): P
 
 /**
  * On app open: this account's choice again, with this week's classes
- * (idempotent). No choice saved = none of ours scheduled. Offline, what the
+ * (idempotent). No choice saved = the default (on). Offline, what the
  * phone already has stays as it is.
  */
 export async function reapplyLearnReminder(userId: string): Promise<void> {

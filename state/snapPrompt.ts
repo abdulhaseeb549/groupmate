@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchCalendar, ymd } from './calendar';
-import { clockMinutes, isoDay, loadLearnReminder } from './learnReminder';
+import { clockMinutes, DEFAULT_LEARN_REMINDER, isoDay, loadLearnReminder } from './learnReminder';
 import { packApi } from './studyPack';
 
 /**
@@ -40,8 +40,8 @@ export async function snapPromptDue(userId: string, now = snapPromptDevOverrides
     if (over.length === 0) return null;
     names = [...new Set(over.map((c) => c.title.trim()).filter(Boolean))];
   } else {
-    const prefs = await loadLearnReminder(userId);
-    if (!prefs?.on || !prefs.days.includes(isoDay(today)) || mins < prefs.hour * 60 + prefs.minute) return null;
+    const prefs = (await loadLearnReminder(userId)) ?? DEFAULT_LEARN_REMINDER;
+    if (!prefs.on || !prefs.days.includes(isoDay(today)) || mins < prefs.hour * 60 + prefs.minute) return null;
   }
 
   const pack = await packApi.today();
