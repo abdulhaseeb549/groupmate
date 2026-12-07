@@ -6,7 +6,11 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { ActionButton, ErrorNote, SoftButton } from '../../start/parts';
 import { PressScale, useReduceMotion } from '../../home/homeMotion';
 import { ScreenTime } from '../../../modules/screen-time';
-import { PulledApp, ScreenDay, ScreenTimeData, spanText, useScreenTime } from '../../../state/screenTime';
+import { percentChange, PulledApp, ScreenDay, ScreenTimeData, spanText, useScreenTime } from '../../../state/screenTime';
+import { DEFAULT_RING_GOALS, loadRingGoals, RingGoals } from '../../../state/ringGoals';
+import { packApi } from '../../../state/studyPack';
+import { useStudyPath } from '../../../state/studyStreak';
+import { RingsCard } from './RingsCard';
 import { colors, look } from '../../../theme';
 import { Appear, EASE, font, GlassCircle, Glyph, Segmented } from './parts';
 import { StatusScrim } from '../../StatusScrim';
@@ -105,23 +109,36 @@ export function ScreenTimeScreen({ tab: firstTab = 'today', onClose }: { tab?: S
 // Today (SToday)
 // ---------------------------------------------------------------------------
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 function TodayView({ data }: { data: ScreenTimeData }) {
   const t = data.today;
   const focusMs = t.focusedMin * 60_000;
-  const top = Math.max(focusMs, t.phoneMs, 1);
-  const h = (ms: number) => (ms <= 0 ? 6 : Math.max(10, Math.round((ms / top) * 130)));
   const topApp = t.apps[0]?.ms ?? 1;
+  const goals = useRingGoalsNow();
+  const path = useTodayPath();
+  const now = new Date();
+  // Focus is only compared once today has already beaten all of yesterday, so a
+  // morning never reads as "down" against a finished day.
+  const days = data.week.days;
+  const at = days.findIndex((d) => d.today);
+  const yesterdayMin = at > 0 ? days[at - 1].focusedMin : 0;
+  const focusUp = t.focusedMin > yesterdayMin ? percentChange(focusMs, yesterdayMin * 60_000) : null;
   return (
     <>
       <Appear>
-        <View
-          style={[s.card, s.duo]}
-          accessible
-          accessibilityLabel={`Today: focused ${spanText(focusMs)}, on the phone ${spanText(t.phoneMs)}`}
-        >
-          <DuoBar label="Focused" value={spanText(focusMs)} height={h(focusMs)} color={C.focus} delay={200} faded={focusMs <= 0} />
-          <DuoBar label="On the phone" value={spanText(t.phoneMs)} height={h(t.phoneMs)} color={C.phone} delay={350} faded={t.phoneMs <= 0} />
-        </View>
+        <RingsCard
+          title={`Today · ${now.getDate()} ${MONTHS[now.getMonth()]}`}
+          focusMs={focusMs}
+          phoneMs={t.phoneMs}
+          focusGoalMin={goals.focusMin}
+          phoneLimitMin={goals.phoneMin}
+          path={path.share}
+          pathBadge={path.badge}
+          focusUp={focusUp}
+          phoneChange={t.change}
+          span={spanText}
+        />
       </Appear>
 
       <View style={s.lab}>
@@ -143,16 +160,44 @@ function TodayView({ data }: { data: ScreenTimeData }) {
   );
 }
 
-function DuoBar({ label, value, height, color, delay, faded }: { label: string; value: string; height: number; color: string; delay: number; faded: boolean }) {
-  return (
-    <View style={s.duoCol}>
-      <Text style={s.duoValue}>{value}</Text>
-      <View style={s.duoTrack}>
-        <Grow axis="y" delay={delay} style={{ width: '100%', height, borderRadius: 16, backgroundColor: color, opacity: faded ? 0.35 : 1 }} />
-      </View>
-      <Text style={s.duoLabel}>{label}</Text>
-    </View>
-  );
+/** The rings card's goals, read once when Today opens. */
+function useRingGoalsNow(): RingGoals {
+  const [goals, setGoals] = useState<RingGoals>(DEFAULT_RING_GOALS);
+  useEffect(() => {
+    let alive = true;
+    void loadRingGoals().then((g) => alive && setGoals(g));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return goals;
+}
+
+/**
+ * Today's study path for the blue ring: done (a finished pack, or a long
+ * enough focus) is a full ring and a tick; otherwise today's pack steps, the
+ * same count as Home's pack tile.
+ */
+function useTodayPath(): { share: number; badge: string } {
+  const studyPath = useStudyPath(true);
+  const [steps, setSteps] = useState<{ done: number; all: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void packApi.today().then((out) => {
+      if (!alive || !out.ok || !out.data) return;
+      const pack = out.data;
+      const hasWritten = !!pack.writtenQuizId || (pack.writtenCount ?? 0) > 0;
+      const all = 2 + (hasWritten ? 1 : 0);
+      const done = (pack.notesDoneAt ? 1 : 0) + (pack.mcqScore !== null ? 1 : 0) + (hasWritten && pack.writtenMarks !== null ? 1 : 0);
+      setSteps({ done: pack.doneAt ? all : done, all });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (studyPath?.todayDone || (steps && steps.done >= steps.all)) return { share: 1, badge: '✓' };
+  if (steps) return { share: steps.done / steps.all, badge: `${steps.done}/${steps.all}` };
+  return { share: 0, badge: '0' };
 }
 
 function AppRow({ app, share, first, delay }: { app: PulledApp; share: number; first: boolean; delay: number }) {
@@ -497,11 +542,6 @@ const s = StyleSheet.create({
   retry: { alignSelf: 'flex-start' },
 
   // Today
-  duo: { marginTop: 14, paddingTop: 18, paddingBottom: 16, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'flex-end' },
-  duoCol: { flex: 1, alignItems: 'center', gap: 8 },
-  duoValue: { fontFamily: font.semiBold, fontSize: 18, lineHeight: 24, color: colors.ink, fontVariant: ['tabular-nums'] },
-  duoTrack: { width: 52, height: 150, justifyContent: 'flex-end' },
-  duoLabel: { fontFamily: font.regular, fontSize: 13, lineHeight: 16, color: colors.muted },
   lab: { marginTop: 20, marginBottom: 8, marginHorizontal: 2, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   labText: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: colors.muted },
   list: { overflow: 'hidden' },

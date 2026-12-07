@@ -11,6 +11,7 @@ import {
   saveStudyTime,
   setAlarmOn,
 } from '../../state/studyAlarm';
+import { DEFAULT_RING_GOALS, GOAL_CHOICES, goalLabel, loadRingGoals, saveRingGoals } from '../../state/ringGoals';
 import { PageModal } from '../settings/PageModal';
 import { CircleButton } from '../settings/parts';
 import { Switch } from '../calendar/parts';
@@ -54,6 +55,8 @@ const LENGTHS = [
   { value: 60, label: '1 hour' },
 ];
 
+const GOALS = GOAL_CHOICES.map((value) => ({ value: value as number, label: goalLabel(value) }));
+
 const BELL_TILE = look.navy;
 const PIN_INK = '#5A5FD6';
 
@@ -76,6 +79,8 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
   const [alarm, setAlarm] = useState(true);
   const [pin, setPin] = useState(true);
   const [dnd, setDnd] = useState(false);
+  const [focusGoal, setFocusGoal] = useState(DEFAULT_RING_GOALS.focusMin);
+  const [phoneLimit, setPhoneLimit] = useState(DEFAULT_RING_GOALS.phoneMin);
   const [dndAccess, setDndAccess] = useState(() => FocusLock.hasDndAccess());
   const [exactOk, setExactOk] = useState(() => FocusLock.canScheduleExactAlarms());
   const [editing, setEditing] = useState(false);
@@ -86,7 +91,7 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
     let alive = true;
     void (async () => {
       const prefs = await loadStudyTime();
-      const [on, focus] = await Promise.all([loadAlarmOn(prefs), loadFocusPrefs()]);
+      const [on, focus, goals] = await Promise.all([loadAlarmOn(prefs), loadFocusPrefs(), loadRingGoals()]);
       if (!alive) return;
       setTime(prefs.studyTime);
       setDays(prefs.studyDays);
@@ -95,6 +100,8 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
       setAlarm(prefs.saved ? on : true);
       setPin(focus.pin);
       setDnd(focus.dnd);
+      setFocusGoal(goals.focusMin);
+      setPhoneLimit(goals.phoneMin);
       setLoaded(true);
     })();
     return () => {
@@ -140,6 +147,7 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
       return;
     }
     await saveFocusPrefs({ pin, dnd });
+    await saveRingGoals({ focusMin: focusGoal, phoneMin: phoneLimit });
     await setAlarmOn(alarm);
     setSaving(false);
     onClose();
@@ -250,6 +258,12 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
           <Icon name="phone" size={15} color={look.mintInk} />
           <Text style={s.callsText}>Calls always come through</Text>
         </View>
+
+        {/* The Screen time rings card's two goals (his pick, 8 Dec). */}
+        <Text style={s.lab}>Focus goal a day</Text>
+        <Seg value={focusGoal} options={GOALS} onChange={setFocusGoal} label="Focus goal a day" />
+        <Text style={s.lab}>Phone limit a day</Text>
+        <Seg value={phoneLimit} options={GOALS} onChange={setPhoneLimit} label="Phone limit a day" />
         </>
         )}
 
