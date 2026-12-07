@@ -41,7 +41,7 @@ import {
   WrittenQuiz,
   WrittenSummary,
 } from '../state/writtenQuiz';
-import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
+import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
 import { packApi } from '../state/studyPack';
 import { sharedSetApi } from '../state/sharedSets';
 import { colors } from '../theme';
