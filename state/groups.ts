@@ -71,6 +71,9 @@ export type GroupMessage = {
 
 export type GroupPreview = { groupId: string; name: string; members: number; isMember: boolean };
 
+/** Someone you blocked (Settings › Blocked people). */
+export type BlockedPerson = { userId: string; name: string; initials: string; bg: string | null; fg: string | null; blockedAt: string };
+
 export type ReportReason = 'spam' | 'abuse' | 'sexual' | 'other';
 export type ReportKind = 'group_message' | 'shared_set' | 'user';
 
@@ -89,6 +92,7 @@ export const groupDevOverrides: {
   send?: (groupId: string, body: string) => Promise<Result<GroupMessage>>;
   create?: (name: string) => Promise<Result<{ groupId: string; inviteCode: string }>>;
   lookup?: (code: string) => Promise<Result<GroupPreview>>;
+  blocks?: () => Promise<Result<BlockedPerson[]>>;
   /** Anything else: succeed and do nothing (the preview reaches no server). */
   quiet?: boolean;
 } = {};
@@ -314,6 +318,24 @@ export const groupApi = {
     if (groupDevOverrides.quiet) return done;
     const out = friendly(await callRpc('block_user', { p_user_id: userId }));
     return out.ok ? done : out;
+  },
+
+  /** Everyone you blocked, newest first. */
+  async blocks(): Promise<Result<BlockedPerson[]>> {
+    if (groupDevOverrides.blocks) return groupDevOverrides.blocks();
+    const out = friendly(await callRpc<any[]>('my_blocks'));
+    if (!out.ok) return out;
+    return {
+      ok: true,
+      data: (out.data ?? []).map((r) => ({
+        userId: r.user_id,
+        name: r.full_name ?? 'Someone',
+        initials: r.initials ?? '··',
+        bg: r.avatar_bg ?? null,
+        fg: r.avatar_fg ?? null,
+        blockedAt: r.created_at,
+      })),
+    };
   },
 
   async unblock(userId: string): Promise<Result<null>> {

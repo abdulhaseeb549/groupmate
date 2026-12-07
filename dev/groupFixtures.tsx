@@ -8,7 +8,8 @@ import { PREVIEW_USER_ID } from './previewFixtures';
  * new), Physio night owls (muted), Biochem 101 (a set was shared).
  * ?group=list opens Groups; ?group=chat the Anatomy squad chat;
  * ?group=empty a group just made; ?group=join the join sheet with a code;
- * ?group=none: no groups yet. Nothing reaches a server. Preview only.
+ * ?group=none: no groups yet. Settings › Blocked people lists two people;
+ * ?blocked=none: nobody. Nothing reaches a server. Preview only.
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,6 +145,16 @@ export function installGroupFixtures() {
   groupDevOverrides.create = async () => {
     await wait(500);
     return ok({ groupId: 'grp-new', inviteCode: 'PHAR5521' });
+  };
+  groupDevOverrides.blocks = async () => {
+    await wait(300);
+    if (param('blocked') === 'none') return ok([]);
+    return ok(
+      ['preview-bilal', 'preview-kabir'].map((id, i) => {
+        const p = PEOPLE.find((x) => x.userId === id)!;
+        return { userId: id, name: p.name, initials: p.initials, bg: p.bg, fg: p.fg, blockedAt: ago(60 * 24 * (2 + i * 9)) };
+      })
+    );
   };
   groupDevOverrides.lookup = async (code) => {
     await wait(400);

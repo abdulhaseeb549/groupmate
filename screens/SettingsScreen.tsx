@@ -22,8 +22,16 @@ import { colors, look } from '../theme';
 import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { StatusScrim } from '../components/StatusScrim';
+import { BlockedPeopleView, useBlockedCount } from '../components/settings/BlockedPeople';
 
-type SettingsView = 'list' | 'profile' | 'password';
+type SettingsView = 'list' | 'profile' | 'password' | 'blocked';
+
+const VIEW_TITLE: Record<SettingsView, string> = {
+  list: 'Settings',
+  profile: 'Profile',
+  password: 'Password',
+  blocked: 'Blocked people',
+};
 
 // Board NSettings: the Profile/Password icon stroke has no token.
 const ACCOUNT_INK = '#5A5FD6';
@@ -69,18 +77,21 @@ export function SettingsScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <TopBar onBack={back} title={view === 'list' ? 'Settings' : view === 'profile' ? 'Profile' : 'Password'} />
+        <TopBar onBack={back} title={VIEW_TITLE[view]} />
 
         {view === 'list' ? (
           <SettingsList
             onOpenProfile={() => setView('profile')}
             onOpenPassword={() => setView('password')}
+            onOpenBlocked={() => setView('blocked')}
             onOpenClass={() => setClassOpen(true)}
             onOpenSetup={setSetupOpen}
             refreshKey={setupKey}
           />
         ) : view === 'profile' ? (
           <ProfileView />
+        ) : view === 'blocked' ? (
+          <BlockedPeopleView />
         ) : (
           <ChangePasswordView />
         )}
@@ -104,12 +115,14 @@ export function SettingsScreen() {
 function SettingsList({
   onOpenProfile,
   onOpenPassword,
+  onOpenBlocked,
   onOpenClass,
   onOpenSetup,
   refreshKey,
 }: {
   onOpenProfile: () => void;
   onOpenPassword: () => void;
+  onOpenBlocked: () => void;
   onOpenClass: () => void;
   onOpenSetup: (start: 'about' | 'reminder') => void;
   /** Changes when the setup pages close: read the chip and the reminder again. */
@@ -132,6 +145,8 @@ function SettingsList({
   const [signOutVisible, setSignOutVisible] = useState(false);
   const notifications = useNotificationStatus();
   const update = useUpdateCheck();
+  // Study groups' blocks (0043); the row stays hidden until groups are on the server.
+  const blocked = useBlockedCount();
   const { openPack, packRoute } = useNavigation();
   const [bookCount, setBookCount] = useState<number | null>(null);
   useEffect(() => {
@@ -181,6 +196,16 @@ function SettingsList({
         <Group style={styles.group}>
           <ListRow first glyph="person" tile={look.lavender} ink={ACCOUNT_INK} label="Profile" onPress={onOpenProfile} />
           <ListRow glyph="lock" tile={look.lavender} ink={ACCOUNT_INK} label="Password" onPress={onOpenPassword} />
+          {blocked === 'off' ? null : (
+            <ListRow
+              glyph="block"
+              tile={look.lavender}
+              ink={ACCOUNT_INK}
+              label="Blocked people"
+              value={typeof blocked === 'number' && blocked > 0 ? String(blocked) : undefined}
+              onPress={onOpenBlocked}
+            />
+          )}
         </Group>
       </Rise>
 

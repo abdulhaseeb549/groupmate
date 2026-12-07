@@ -26,7 +26,8 @@ export type GlyphName =
   | 'calendar'
   | 'book'
   | 'team'
-  | 'clock';
+  | 'clock'
+  | 'block';
 
 type Props = {
   name: GlyphName;
@@ -116,6 +117,12 @@ export function Glyph({ name, size = 20, color, strokeWidth = 1.9 }: Props) {
           <Path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" {...p} />
           <Circle cx={16.6} cy={9.6} r={2.6} {...p} />
           <Path d="M15.6 14.6c2.6-.3 4.6 1.3 5 4.4" {...p} />
+        </>
+      ) : null}
+      {name === 'block' ? (
+        <>
+          <Circle cx={12} cy={12} r={8.5} {...p} />
+          <Path d="M6 6l12 12" {...p} />
         </>
       ) : null}
       {name === 'clock' ? (
