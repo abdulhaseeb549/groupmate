@@ -30,6 +30,7 @@ import { installStudyFixtures } from './studyFixtures';
 import { ResultPreview, resultFromQuery } from './resultPreview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SnapPromptHost } from '../components/setup/SnapPromptHost';
+import { AfterClassPreview } from '../components/setup/AfterClass';
 import { snapPromptDevOverrides } from '../state/snapPrompt';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
 import { previewDeadlines, previewFoundDeadlines } from './previewFixtures';
@@ -235,6 +236,9 @@ function FakeProject() {
     }
     return true;
   });
+  // ?afterClass=ask|yes|no|cancelled on web: after a class (boards PlanAsk, PlanAskYes), the
+  // question asked in the app, or the answer from the notification's Yes / No / Cancelled.
+  const afterClass = search ? new URLSearchParams(search).get('afterClass') : null;
 
   return (
     <FakeDeadlines>
@@ -254,6 +258,7 @@ function FakeProject() {
           <FocusTimerPreviewStart />
           <FocusTimerLayer />
           {snapPrompt ? <SnapPromptHost /> : null}
+          {afterClass ? <AfterClassPreview mode={afterClass} /> : null}
         </View>
         <AddDeadlineFlow />
       </ProjectContext.Provider>

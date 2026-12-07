@@ -4,16 +4,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '../../state/AuthProvider';
 import { useNavigation } from '../../state/NavigationProvider';
-import { LEARN_REMINDER_KIND, reapplyLearnReminder } from '../../state/learnReminder';
+import { afterClassAsk, LEARN_REMINDER_KIND, reapplyLearnReminder } from '../../state/learnReminder';
 import { markSnapPrompted } from '../../state/snapPrompt';
+import { useAfterClass } from './AfterClass';
 
 /**
  * The notes reminder's phone work (board LSnap): puts this account's
  * reminders back on app open and on coming back, with this week's classes
- * (it is idempotent), and turns a tap on one into the snap screen
- * (BLearned), including the tap that started the app. That tap also counts
- * as today's "Snap today's notes" (SnapPromptHost). Draws nothing; nothing
- * on web. Mounted next to StudyAlarmHost in App.tsx.
+ * (it is idempotent), and answers a tap on one, including the tap that
+ * started the app. After a class (boards PlanAsk, PlanAskYes): Yes / No /
+ * Cancelled mark attendance, Yes then asks for the notes; a tap on the
+ * notification itself asks "Were you there?" in the app (AfterClass.tsx).
+ * The day's plain reminder opens the snap screen (BLearned). Any of these
+ * counts as today's "Snap today's notes" (SnapPromptHost). Nothing on web
+ * but the sheets. Mounted next to StudyAlarmHost in App.tsx.
  */
 
 const LAST_TAP_KEY = 'groupmate:learnReminderTap';
@@ -28,6 +32,9 @@ export function LearnReminderHost() {
   const userId = session?.user.id ?? null;
   const openRef = useRef(openPack);
   openRef.current = openPack;
+  const after = useAfterClass();
+  const afterRef = useRef(after);
+  afterRef.current = after;
   const userRef = useRef(userId);
   userRef.current = userId;
   const lastRun = useRef(0);
@@ -45,7 +52,7 @@ export function LearnReminderHost() {
     return () => app.remove();
   }, [userId]);
 
-  // A tap on the reminder opens the snap screen.
+  // A tap on the reminder: the after-class question's answer, or the snap screen.
   useEffect(() => {
     if (Platform.OS === 'web') return;
     let alive = true;
@@ -54,13 +61,20 @@ export function LearnReminderHost() {
       const req = response.notification.request;
       if (!isLearnReminder(req.content.data)) return;
       // The same tap can arrive twice (the listener and, after a cold start, the last response).
-      const key = `${req.identifier}:${response.notification.date}`;
+      const key = `${req.identifier}:${response.actionIdentifier}:${response.notification.date}`;
       const last = await AsyncStorage.getItem(LAST_TAP_KEY).catch(() => null);
       if (!alive || last === key) return;
       void AsyncStorage.setItem(LAST_TAP_KEY, key).catch(() => {});
       void Notifications.dismissNotificationAsync(req.identifier).catch(() => {});
       if (userRef.current) void markSnapPrompted(userRef.current);
-      openRef.current({ name: 'learned' });
+      const ask = afterClassAsk(req.content.data);
+      if (!ask) {
+        openRef.current({ name: 'learned' });
+        return;
+      }
+      const action = response.actionIdentifier;
+      if (action === 'present' || action === 'absent' || action === 'cancelled') void afterRef.current.answer(ask, action);
+      else afterRef.current.showAsk(ask);
     }
 
     void Notifications.getLastNotificationResponseAsync()
@@ -76,5 +90,5 @@ export function LearnReminderHost() {
     };
   }, []);
 
-  return null;
+  return after.ui;
 }

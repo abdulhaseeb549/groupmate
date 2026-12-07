@@ -79,18 +79,27 @@ export function SnapPromptHost() {
   );
 }
 
-/** The sheet itself: the notebook page and camera (Today's pack tile), the classes over today, Later / Snap notes. */
-export function SnapPromptSheet({ prompt, onLater, onSnap }: { prompt: SnapPrompt | null; onLater: () => void; onSnap: () => void }) {
+/**
+ * The sheet itself: the notebook page and camera (Today's pack tile), the
+ * classes over today, Later / Snap notes. After "Were you there?" → Yes
+ * (board PlanAskYes) the prompt carries its own words: a "Marked present"
+ * chip, "Snap your Anatomy notes" and "Notes or textbook pages".
+ */
+export type SnapSheetPrompt = SnapPrompt & { title?: string; sub?: string; marked?: string };
+
+export function SnapPromptSheet({ prompt, onLater, onSnap }: { prompt: SnapSheetPrompt | null; onLater: () => void; onSnap: () => void }) {
   const insets = useSafeAreaInsets();
   // Kept through the sheet's exit, so its words don't vanish while it slides away.
-  const [shown, setShown] = useState<SnapPrompt | null>(prompt);
+  const [shown, setShown] = useState<SnapSheetPrompt | null>(prompt);
   useEffect(() => {
     if (prompt) setShown(prompt);
   }, [prompt]);
   const names = shown?.names ?? [];
+  const title = shown?.title ?? "Snap today's notes";
+  const sub = shown?.sub ?? (names.length > 0 ? names.join('  ·  ') : null);
 
   return (
-    <LookSheet visible={!!prompt} onClose={onLater} accessibilityLabel="Snap today's notes">
+    <LookSheet visible={!!prompt} onClose={onLater} accessibilityLabel={title}>
       <View style={[s.body, { paddingBottom: insets.bottom + 24 }]}>
         <View style={s.art} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={s.page}>
@@ -100,12 +109,18 @@ export function SnapPromptSheet({ prompt, onLater, onSnap }: { prompt: SnapPromp
             </View>
           </View>
         </View>
-        <Text style={s.title} accessibilityRole="header">
-          Snap today's notes
+        {shown?.marked ? (
+          <View style={s.marked}>
+            <LineIcon name="tick" size={14} color={look.mintInk} strokeWidth={2.6} />
+            <Text style={s.markedText}>{shown.marked}</Text>
+          </View>
+        ) : null}
+        <Text style={[s.title, shown?.marked ? s.titleAfterChip : null]} accessibilityRole="header">
+          {title}
         </Text>
-        {names.length > 0 ? (
+        {sub ? (
           <Text style={s.names} numberOfLines={2}>
-            {names.join('  ·  ')}
+            {sub}
           </Text>
         ) : null}
         <View style={s.actions}>
@@ -159,6 +174,26 @@ const s = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     color: colors.ink,
+  },
+  titleAfterChip: {
+    marginTop: 12,
+  },
+  marked: {
+    marginTop: 20,
+    height: 30,
+    paddingLeft: 9,
+    paddingRight: 12,
+    borderRadius: 15,
+    backgroundColor: look.mintPale,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  markedText: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: look.mintInk,
   },
   names: {
     marginTop: 6,

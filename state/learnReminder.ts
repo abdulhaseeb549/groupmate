@@ -6,11 +6,12 @@ import { addDays, fetchCalendar, fromYmd, ymd } from './calendar';
 /**
  * The notes reminder (board LSnap): local notifications on this phone, on
  * the chosen weekdays. With a timetable, one comes after each class ends
- * ("Snap your notes · Anatomy just ended"; back-to-back classes share one),
- * set for the next week and set again on every app open. Chosen days with
- * no classes, and every chosen day without a timetable, get "What did you
- * learn today?" at the chosen time, weekly. A tap opens the snap screen
- * (LearnReminderHost).
+ * (board PlanAsk: "Anatomy just ended · Were you there?" with Yes / No /
+ * Cancelled; back-to-back classes share one), set for the next week and set
+ * again on every app open. The answer marks attendance; Yes then asks for
+ * the notes (board PlanAskYes, LearnReminderHost). Chosen days with no
+ * classes, and every chosen day without a timetable, get "What did you
+ * learn today?" at the chosen time, weekly; a tap opens the snap screen.
  *
  * Kept on this phone, per account (AsyncStorage), like About you. Its
  * notifications carry the identifier prefix `learn-reminder:` and
@@ -165,6 +166,7 @@ export function applyLearnReminder(prefs: LearnReminder, classes: DayClass[] | n
         });
       }
       if (!classes || classes.length === 0) return;
+      await ensureAskCategory();
       const chosen = new Set(prefs.days);
       const lastDay = addDays(ymd(new Date()), AHEAD_DAYS - 1);
       // All of ours were just cancelled: anything not yet due goes back, even one due in a minute.
@@ -175,14 +177,26 @@ export function applyLearnReminder(prefs: LearnReminder, classes: DayClass[] | n
         if (run.on > lastDay || !chosen.has(isoDay(run.on))) continue;
         const at = dateAt(run.on, run.endsAt, AFTER_CLASS_MIN);
         if (at.getTime() <= soon) continue;
+        // Classes with a subject can be marked: the question, with Yes / No / Cancelled.
+        // A run with none (no subject to mark against) keeps the plain notes reminder.
+        const ask: AskClass[] = run.classes.filter((c): c is AskClass => !!c.subjectId);
         await Notifications.scheduleNotificationAsync({
           identifier: `${ID_PREFIX}class:${run.on}:${run.endsAt.slice(0, 5)}`,
-          content: {
-            title: CLASS_REMINDER_TITLE,
-            body: classRunBody(run.names),
-            data: { kind: LEARN_REMINDER_KIND },
-            sound: 'default',
-          },
+          content:
+            ask.length > 0
+              ? {
+                  title: classRunBody(run.names),
+                  body: CLASS_ASK_BODY,
+                  data: { kind: LEARN_REMINDER_KIND, ask: 'attendance', on: run.on, names: run.names, classes: ask },
+                  categoryIdentifier: CLASS_ASK_CATEGORY,
+                  sound: 'default',
+                }
+              : {
+                  title: CLASS_REMINDER_TITLE,
+                  body: classRunBody(run.names),
+                  data: { kind: LEARN_REMINDER_KIND },
+                  sound: 'default',
+                },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: at,
@@ -202,10 +216,59 @@ export function applyLearnReminder(prefs: LearnReminder, classes: DayClass[] | n
 /* After each class                                                    */
 /* ------------------------------------------------------------------ */
 
-/** One class on a date (calendar_items), for the after-class reminder. Times "HH:MM:SS". */
-export type DayClass = { on: string; startsAt: string; endsAt: string; name: string };
+/**
+ * One class on a date (calendar_items), for the after-class reminder. Times
+ * "HH:MM:SS". `slotId` is the calendar item's id and `subjectId` its subject:
+ * what attendance is marked against (state/attendance.ts markClass).
+ */
+export type DayClass = { on: string; startsAt: string; endsAt: string; name: string; subjectId: string | null; slotId: string };
+
+/** A class the question can mark, carried in the notification's data. */
+export type AskClass = { name: string; subjectId: string; slotId: string; startsAt: string };
+
+/** The after-class question: the day, the classes it covers and their names ("Anatomy", "Physiology"). */
+export type AfterClassAsk = { on: string; names: string[]; classes: AskClass[] };
+
+/** A notification's data → its question; null for the plain reminders (and anything else). */
+export function afterClassAsk(data: unknown): AfterClassAsk | null {
+  const d = data as { kind?: unknown; ask?: unknown; on?: unknown; names?: unknown; classes?: unknown } | null;
+  if (!d || d.kind !== LEARN_REMINDER_KIND || d.ask !== 'attendance' || typeof d.on !== 'string' || !Array.isArray(d.classes)) return null;
+  const classes = (d.classes as Partial<AskClass>[]).filter(
+    (c): c is AskClass =>
+      !!c && typeof c.subjectId === 'string' && typeof c.slotId === 'string' && typeof c.startsAt === 'string' && typeof c.name === 'string'
+  );
+  if (classes.length === 0) return null;
+  const names = Array.isArray(d.names) ? (d.names as unknown[]).filter((n): n is string => typeof n === 'string') : [];
+  return { on: d.on, names: names.length > 0 ? names : [...new Set(classes.map((c) => c.name))], classes };
+}
 
 export const CLASS_REMINDER_TITLE = 'Snap your notes';
+export const CLASS_ASK_BODY = 'Were you there?';
+/** The question's buttons (expo notification category); each opens the app, which saves the mark. */
+export const CLASS_ASK_CATEGORY = 'class-ended';
+
+let askCategory: Promise<void> | null = null;
+
+/**
+ * Yes / No / Cancelled on the after-class notification. All three open the
+ * app: the mark is saved there (signed in, with an Undo), and a tap Android
+ * kept while the app was closed is never lost.
+ */
+function ensureAskCategory(): Promise<void> {
+  if (!askCategory) {
+    askCategory = Notifications.setNotificationCategoryAsync(CLASS_ASK_CATEGORY, [
+      { identifier: 'present', buttonTitle: 'Yes', options: { opensAppToForeground: true } },
+      { identifier: 'absent', buttonTitle: 'No', options: { opensAppToForeground: true } },
+      { identifier: 'cancelled', buttonTitle: 'Cancelled', options: { opensAppToForeground: true } },
+    ])
+      .then(() => {})
+      .catch(() => {
+        askCategory = null;
+      });
+  }
+  return askCategory;
+}
+
 /** Back-to-back classes (a gap this short or none) share one reminder, after the last of them. */
 const BACK_TO_BACK_MIN = 10;
 /** Minutes after the class ends: once the bell has gone. */
@@ -221,7 +284,14 @@ export async function loadClasses(): Promise<DayClass[] | null> {
   if (error || !items) return null;
   return items
     .filter((i) => i.kind === 'class' && i.status !== 'cancelled' && !!i.startsAt && !!i.endsAt)
-    .map((i) => ({ on: i.onDate, startsAt: i.startsAt!, endsAt: i.endsAt!, name: i.title.trim() || 'Class' }));
+    .map((i) => ({
+      on: i.onDate,
+      startsAt: i.startsAt!,
+      endsAt: i.endsAt!,
+      name: i.title.trim() || 'Class',
+      subjectId: i.subjectId,
+      slotId: i.id,
+    }));
 }
 
 /** ISO weekday (1 = Monday) of a "YYYY-MM-DD". */
@@ -242,7 +312,13 @@ function dateAt(on: string, time: string, plusMin = 0): Date {
   return d;
 }
 
-export type ClassRun = { on: string; endsAt: string; names: string[] };
+export type ClassRun = {
+  on: string;
+  endsAt: string;
+  names: string[];
+  /** Every class in the run, for the question's marks. */
+  classes: { name: string; subjectId: string | null; slotId: string; startsAt: string }[];
+};
 
 /** Each day's classes in order, back-to-back ones joined: one reminder per run, after its last class. */
 export function classRuns(classes: DayClass[]): ClassRun[] {
@@ -250,11 +326,13 @@ export function classRuns(classes: DayClass[]): ClassRun[] {
   const runs: ClassRun[] = [];
   for (const c of sorted) {
     const last = runs[runs.length - 1];
+    const one = { name: c.name, subjectId: c.subjectId, slotId: c.slotId, startsAt: c.startsAt };
     if (last && last.on === c.on && clockMinutes(c.startsAt) - clockMinutes(last.endsAt) <= BACK_TO_BACK_MIN) {
       if (clockMinutes(c.endsAt) > clockMinutes(last.endsAt)) last.endsAt = c.endsAt;
       if (!last.names.includes(c.name)) last.names.push(c.name);
+      last.classes.push(one);
     } else {
-      runs.push({ on: c.on, endsAt: c.endsAt, names: [c.name] });
+      runs.push({ on: c.on, endsAt: c.endsAt, names: [c.name], classes: [one] });
     }
   }
   return runs;
