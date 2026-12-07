@@ -5,6 +5,7 @@ import { NAV_HEIGHT, navBottom } from '../BottomNav';
 import { useHeaderScrim } from '../StatusScrim';
 import { PressScale, Rise } from '../home/homeMotion';
 import { Book } from '../../state/books';
+import { makeMistakeTricks } from '../../state/mistakeTricks';
 import { countMistakes } from '../../state/mistakes';
 import { useNavigation } from '../../state/NavigationProvider';
 import { Pack, packApi } from '../../state/studyPack';
@@ -83,6 +84,10 @@ export function StudyFront({
     let alive = true;
     void countMistakes().then((n) => alive && setMistakes(n));
     void loadTricks().then((out) => alive && setTricks(out.ok ? out.data.length : null));
+    // A trick for each mistake missed twice (in the background); the count follows.
+    void makeMistakeTricks().then((made) => {
+      if (made > 0 && alive) void loadTricks().then((out) => alive && out.ok && setTricks(out.data.length));
+    });
     return () => {
       alive = false;
     };

@@ -17,6 +17,7 @@ import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
 import { supabase } from '../lib/supabase';
 import { useNavigation } from '../state/NavigationProvider';
+import { makeMistakeTricks } from '../state/mistakeTricks';
 import { mistakesFor } from '../state/mistakes';
 import { PackRoute } from '../state/packRoutes';
 import { markTricksDone, prepShape, tricksDoneFor } from '../state/prep';
@@ -688,6 +689,8 @@ export function PackScreen({ route }: { route: PackRoute }) {
       );
       if (pack) void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
     }
+    // A mistake missed again now may want its trick: once the answers are saved.
+    if (right.some((ok) => !ok)) setTimeout(() => void makeMistakeTricks(), 4000);
     const missed = qs.filter((_, i) => !right[i]);
     setSheet({
       title: done.kind === 'fix' ? "Today's prep · Missed ones" : "Today's prep",

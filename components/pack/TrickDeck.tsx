@@ -86,6 +86,33 @@ export function TrickDeck({ tricks, topInset, bottomInset, onClose, onDone }: Pr
   );
 }
 
+/**
+ * A picture-line trick's line in runs: each cue (the words a row explains)
+ * marked with its row, the rest plain. First match of each cue, left to
+ * right, never overlapping.
+ */
+function cueRuns(phrase: string, cues: string[]): { text: string; at: number | null }[] {
+  const lower = phrase.toLowerCase();
+  const hits: { from: number; to: number; at: number }[] = [];
+  cues.forEach((cue, at) => {
+    const from = lower.indexOf(cue.toLowerCase());
+    if (from < 0 || !cue) return;
+    const to = from + cue.length;
+    if (hits.some((h) => from < h.to && to > h.from)) return;
+    hits.push({ from, to, at });
+  });
+  hits.sort((a, b) => a.from - b.from);
+  const runs: { text: string; at: number | null }[] = [];
+  let i = 0;
+  for (const h of hits) {
+    if (h.from > i) runs.push({ text: phrase.slice(i, h.from), at: null });
+    runs.push({ text: phrase.slice(h.from, h.to), at: h.at });
+    i = h.to;
+  }
+  if (i < phrase.length) runs.push({ text: phrase.slice(i), at: null });
+  return runs;
+}
+
 /** Which colour each letter takes, and the group labels when letters share a part. */
 function groupsOf(trick: Trick): { label: string | null; ink: string; rows: { letter: string; word: string; detail: string; at: number }[] }[] {
   const details = trick.letters.map((l) => l.detail.trim());
@@ -147,9 +174,23 @@ export function TrickCard({ trick }: { trick: Trick }) {
           </Text>
         ) : null}
 
-        <View style={s.panel} accessible accessibilityLabel={[trick.phrase, ...trick.letters.map((l) => `${l.letter}, ${l.word}`)].join('. ')}>
+        <View
+          style={s.panel}
+          accessible
+          accessibilityLabel={[trick.phrase, ...trick.letters.map((l, i) => `${trick.cues?.[i] ?? l.letter}, ${l.word}`)].join('. ')}
+        >
           <Text style={s.phrase}>
-            {oneWord
+            {trick.cues
+              ? cueRuns(trick.phrase, trick.cues).map((run, i) =>
+                  run.at === null ? (
+                    <Text key={i}>{run.text}</Text>
+                  ) : (
+                    <Text key={i} style={[s.initial, { color: inkAt(run.at) }]}>
+                      {run.text}
+                    </Text>
+                  )
+                )
+              : oneWord
               ? [...words[0]].map((ch, i) => (
                   <Text key={i} style={{ color: inkAt(i) }}>
                     {ch}

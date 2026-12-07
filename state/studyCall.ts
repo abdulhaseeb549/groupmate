@@ -7,22 +7,32 @@ import { supabase } from '../lib/supabase';
  * where `error` is written for the student and shown as it is.
  *
  * Codes: auth, input, cap (daily limit, HTTP 429), unreadable, not_found,
- * no_material, quality, ai, server, plus `offline` when nothing came back.
+ * no_material, quality, ai, server, plus `offline` when nothing came back
+ * and `timeout` when nothing came back in time.
  */
 
 export type Fail = { ok: false; error: string; code: string };
 export type Result<T> = { ok: true; data: T } | Fail;
 
 const OFFLINE = "Couldn't reach GroupMate. Check your internet and try again.";
+const TOO_LONG = 'That took too long. Try again.';
+/**
+ * The longest a function call may take. The server stops a call at 150 s,
+ * so past this nothing more will come back; without it, a network that
+ * drops halfway would leave the spinner going forever.
+ */
+const CALL_LIMIT_MS = 140_000;
 
 export function fail(error: string, code = 'server'): Fail {
   return { ok: false, error, code };
 }
 
 export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<Result<T>> {
+  const started = Date.now();
   try {
-    const { data, error } = await supabase.functions.invoke(name, { body });
+    const { data, error } = await supabase.functions.invoke(name, { body, timeout: CALL_LIMIT_MS });
     if (error) {
+      if (Date.now() - started >= CALL_LIMIT_MS - 1000) return fail(TOO_LONG, 'timeout');
       // A non-2xx (the 429 daily cap) carries its message in the body;
       // invoke() only says "non-2xx", so read the body when there is one.
       const ctx = (error as { context?: Response }).context;
@@ -48,7 +58,7 @@ export async function callFn<T>(name: string, body: Record<string, unknown>): Pr
     if (typeof d.error === 'string') return fail(d.error, typeof d.code === 'string' ? d.code : 'server');
     return { ok: true, data: data as T };
   } catch {
-    return fail(OFFLINE, 'offline');
+    return fail(Date.now() - started >= CALL_LIMIT_MS - 1000 ? TOO_LONG : OFFLINE, Date.now() - started >= CALL_LIMIT_MS - 1000 ? 'timeout' : 'offline');
   }
 }
 

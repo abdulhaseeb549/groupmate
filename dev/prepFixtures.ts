@@ -1,6 +1,7 @@
 import { Mistake, mistakesDevOverrides } from '../state/mistakes';
 import { reportsDevOverrides } from '../state/reports';
 import { Trick, tricksDevOverrides } from '../state/tricks';
+import { mistakeTricksDevOverrides } from '../state/mistakeTricks';
 import { ExtractedQuestion } from '../state/studyQuiz';
 
 /**
@@ -127,6 +128,7 @@ const TRICKS: Trick[] = [
       { letter: 'B', word: 'Branches', detail: '' },
     ],
     source: 'BD Chaurasia Vol 1 · p. 66',
+    cues: null,
   },
   {
     heading: 'Branches of the axillary artery, part by part',
@@ -140,8 +142,21 @@ const TRICKS: Trick[] = [
       { letter: 'P', word: 'Posterior circumflex humeral', detail: 'Part 3' },
     ],
     source: 'BD Chaurasia Vol 1 · p. 61',
+    cues: null,
   },
 ];
+
+/** Made for a mistake (mk-3, missed twice): a picture line, not first letters. */
+const MISTAKE_TRICK: Trick = {
+  heading: 'Where pectoralis major inserts',
+  phrase: 'A lady between two majors: the big major takes the outer lip',
+  letters: [
+    { letter: 'L', word: 'Latissimus dorsi', detail: 'the floor' },
+    { letter: 'B', word: 'Pectoralis major', detail: 'lateral lip' },
+  ],
+  source: 'BD Chaurasia Vol 1 · p. 51',
+  cues: ['lady', 'big major'],
+};
 
 let installed = false;
 
@@ -156,8 +171,11 @@ export function installPrepFixtures() {
   };
   tricksDevOverrides.load = async () => {
     await wait(250);
-    return query('tricks') === 'none' ? [] : TRICKS;
+    if (query('tricks') === 'none') return [];
+    // `?tricks=mistake`: the trick made for a mistake comes first, as newest.
+    return query('tricks') === 'mistake' ? [MISTAKE_TRICK, ...TRICKS] : TRICKS;
   };
+  mistakeTricksDevOverrides.make = async () => 0;
   reportsDevOverrides.ids = async () => new Set(reported);
   reportsDevOverrides.send = async (id) => {
     await wait(500);
