@@ -1,5 +1,6 @@
 import { Task } from '../../data/tasks';
 import { daysUntil, Deadline, DeadlineKind, formatClock, KIND_LABEL, ymd } from '../../state/deadlines';
+import type { Todo } from '../../state/todos';
 
 /**
  * Home B's week: which of your things belong to which day of this week, so
@@ -12,20 +13,24 @@ import { daysUntil, Deadline, DeadlineKind, formatClock, KIND_LABEL, ymd } from 
  *   on today, so it is never lost on a day that has passed;
  * - an open task on its day (pinned due date or the schedule's latest safe
  *   finish, as Home's "due soon" uses), late ones on today;
- * - a finished task on the day it was finished.
+ * - a finished task on the day it was finished;
+ * - a to-do of your own on its day; an open one from a day gone by sits on
+ *   today, like a late deadline.
  * Something ticked on this screen stays on the day it was ticked from until
  * Home is opened again, so a row never jumps away under your finger.
  */
 
 export type DayEntry = {
-  /** Same keys as buildDueSoon: `d-<id>` / `t-<id>`. */
+  /** Same keys as buildDueSoon: `d-<id>` / `t-<id>`; a to-do `o-<id>`. */
   key: string;
-  source: 'deadline' | 'task';
+  source: 'deadline' | 'task' | 'todo';
   id: string;
   title: string;
   meta: string;
-  /** A deadline's course (null for a task). */
+  /** A deadline's course; a to-do's subject name (null for a task). */
   course: string | null;
+  /** A to-do's subject (null otherwise). */
+  subjectId: string | null;
   /** The day it is due (YYYY-MM-DD); for a finished task, the day it was finished. */
   dueOn: string;
   dueTime: string | null;
@@ -48,8 +53,11 @@ export function buildWeekPlan(input: {
   projectName: string;
   /** Rows ticked on this screen → the day they were showing on. */
   pinned: Record<string, string>;
+  /** The student's own to-dos (board PlanAdd). */
+  todos?: Todo[];
+  subjectName?: (id: string | null) => string | null;
 }): Record<string, DayEntry[]> {
-  const { week, today, deadlines, myTasks, taskDay, projectName, pinned } = input;
+  const { week, today, deadlines, myTasks, taskDay, projectName, pinned, todos = [], subjectName = () => null } = input;
   const todayKey = ymd(today);
   const plan: Record<string, DayEntry[]> = {};
   for (const d of week) plan[ymd(d)] = [];
@@ -71,6 +79,7 @@ export function buildWeekPlan(input: {
         title: d.title,
         meta: d.course ? `${d.course} · ${kind}` : kind,
         course: d.course,
+        subjectId: null,
         dueOn: d.dueOn,
         dueTime: d.dueTime,
         days,
@@ -101,6 +110,7 @@ export function buildWeekPlan(input: {
         title: t.title,
         meta: projectName,
         course: null,
+        subjectId: null,
         dueOn: day ?? todayKey,
         dueTime: null,
         days,
@@ -109,6 +119,30 @@ export function buildWeekPlan(input: {
         effortHours: t.effortHours ?? null,
       },
       !done && days < 0 ? todayKey : (day ?? todayKey)
+    );
+  }
+
+  for (const t of todos) {
+    const days = daysUntil(t.dueOn, today);
+    const done = t.doneAt !== null;
+    const name = subjectName(t.subjectId);
+    place(
+      {
+        key: `o-${t.id}`,
+        source: 'todo',
+        id: t.id,
+        title: t.title,
+        meta: name ?? '',
+        course: name,
+        subjectId: t.subjectId,
+        dueOn: t.dueOn,
+        dueTime: t.dueAt,
+        days,
+        done,
+        kind: null,
+        effortHours: null,
+      },
+      !done && days < 0 ? todayKey : t.dueOn
     );
   }
 
@@ -144,6 +178,7 @@ export function entryTag(e: DayEntry): EntryTag | null {
     const h = e.effortHours ? Math.round(e.effortHours) : 0;
     return h > 0 ? { tone: 'grey', label: `${h}h`, clock: true } : null;
   }
+  if (e.source === 'todo') return e.dueTime ? { tone: 'grey', label: formatClock(e.dueTime) } : null;
   if (e.days === 0) return { tone: 'coral', label: e.dueTime ? `by ${formatClock(e.dueTime)}` : 'Today' };
   if (e.days === 1) return { tone: 'amber', label: e.dueTime ? formatClock(e.dueTime) : 'Tomorrow' };
   return e.dueTime ? { tone: 'grey', label: formatClock(e.dueTime) } : null;

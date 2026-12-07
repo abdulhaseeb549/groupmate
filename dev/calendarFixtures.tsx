@@ -4,6 +4,7 @@ import { attendanceDevOverrides, SubjectAttendance } from '../state/attendance';
 import { addDays, calendarDevOverrides, CalendarPage, CalItem, fromYmd, SubjectRow, ymd } from '../state/calendar';
 import { cleanWeek, DEFAULT_PREFS, StudyPrefs, timetableDevOverrides } from '../state/timetable';
 import { timetablePhotoDevOverride } from '../utils/timetablePhoto';
+import { Todo, todoDevOverrides } from '../state/todos';
 
 /**
  * Fake data for the calendar, timetable and attendance screens in the web
@@ -148,6 +149,29 @@ const ATTENDANCE: SubjectAttendance[] = [
   mustAttend: canMiss === 0 ? 2 : 0,
 }));
 
+/** The student's own to-dos (boards PlanDay / PlanWeek), around today. */
+function sampleTodos(): Todo[] {
+  const today = ymd(new Date());
+  const t = (n: number, id: string, title: string, subject: string | null, dueAt: string | null, done = false): Todo => ({
+    id,
+    title,
+    dueOn: addDays(today, n),
+    dueAt,
+    subjectId: subject ? `sub-${subject}` : null,
+    remindAt: null,
+    doneAt: done ? new Date().toISOString() : null,
+  });
+  return [
+    t(0, 'td-1', 'Read chapter 4: Cell division', 'Biology', null),
+    t(0, 'td-2', 'Revise trigonometry', 'Math', null, true),
+    t(0, 'td-3', 'Get record signed', 'Chem', '16:30:00'),
+    t(1, 'td-4', 'Practise map work', 'Social', null),
+    t(3, 'td-5', 'Bring the art file', 'Arts', '09:00:00'),
+    t(5, 'td-6', 'Revise: Photosynthesis', 'Biology', null),
+  ];
+}
+
+let todos: Todo[] | null = null;
 let installed = false;
 let prefs: StudyPrefs = DEFAULT_PREFS;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -176,6 +200,28 @@ export function installCalendarFixtures() {
   calendarDevOverrides.subjects = async () => SUBJECTS;
   calendarDevOverrides.addSession = async () => ({ id: 'ss-new', error: null });
   calendarDevOverrides.removeSession = async () => ({ error: null });
+  todoDevOverrides.list = async (from, to) => {
+    await wait(200);
+    todos = todos ?? sampleTodos();
+    return todos.filter((x) => x.dueOn >= from && x.dueOn <= to);
+  };
+  todoDevOverrides.add = async (input) => {
+    await wait(300);
+    const made: Todo = { id: `td-${Date.now()}`, ...input, doneAt: null };
+    todos = [...(todos ?? sampleTodos()), made];
+    return made;
+  };
+  todoDevOverrides.update = async (id, patch) => {
+    todos = (todos ?? sampleTodos()).map((x) => (x.id === id ? { ...x, ...patch } : x));
+  };
+  todoDevOverrides.remove = async (id) => {
+    todos = (todos ?? sampleTodos()).filter((x) => x.id !== id);
+  };
+  todoDevOverrides.hints = async () => [
+    { phrase: 'cell division', subjectId: 'sub-Biology' },
+    { phrase: 'photosynthesis', subjectId: 'sub-Biology' },
+    { phrase: 'trigonometry', subjectId: 'sub-Math' },
+  ];
   attendanceDevOverrides.summary = async () => ATTENDANCE;
   attendanceDevOverrides.mark = async () => ({ error: null });
 }

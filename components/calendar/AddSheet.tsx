@@ -10,11 +10,12 @@ import { parseTime, timeLabel } from '../timetable/ClassForm';
 import { addDays, fromYmd, WEEKDAY_SHORT } from '../../state/calendar';
 import { colors, look } from '../../theme';
 
-export type AddChoice = 'timetable' | 'class' | 'exam' | 'session' | 'deadline';
+export type AddChoice = 'timetable' | 'class' | 'exam' | 'session' | 'deadline' | 'todo';
 
 /**
  * Board RCalAdd: "Add to calendar". The timetable photo leads; under it,
- * one class, exam, study session or deadline.
+ * one class, exam, study session or deadline, and a to-do of your own
+ * (board PlanAdd) across the bottom, nearest the thumb.
  */
 export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (c: AddChoice) => void }) {
   const insets = useSafeAreaInsets();
@@ -34,6 +35,7 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
           <Tile label="Exam" glyph="examDoc" bg={colors.redSoft} stroke={colors.red} tileBg="#fff" onPress={() => onPick('exam')} />
           <Tile label="Study session" glyph="book" bg={look.lavender} stroke="#5A5FD6" tileBg="#fff" onPress={() => onPick('session')} />
           <Tile label="Deadline" glyph="flag" bg={look.butter} stroke="#C98A00" tileBg="#fff" onPress={() => onPick('deadline')} />
+          <Tile label="To-do" glyph="checkCircle" bg={look.mintPale} stroke={look.mintInk} tileBg="#fff" onPress={() => onPick('todo')} />
         </View>
       </View>
     </LookSheet>

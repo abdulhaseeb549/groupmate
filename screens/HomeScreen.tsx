@@ -15,6 +15,7 @@ import { HeroAction, HeroArt, UpNextHero } from '../components/home/UpNextHero';
 import { StatTiles } from '../components/home/StatTiles';
 import { DuoTiles } from '../components/home/DuoTiles';
 import { TodoCard } from '../components/home/TodoCard';
+import { TodoSheet } from '../components/calendar/TodoSheet';
 import { HeroSwipe } from '../components/home/HeroSwipe';
 import { ProjectCard } from '../components/home/ProjectCard';
 import { Rise } from '../components/home/homeMotion';
@@ -33,6 +34,7 @@ import { fromYmd, KIND_LABEL, useDeadlines, ymd } from '../state/deadlines';
 import { useStudyPath } from '../state/studyStreak';
 import { useTimerSession } from '../state/focusTimer';
 import { buildDueSoon } from '../state/today';
+import { fetchTodos, setTodoDone, sortTodos, Todo } from '../state/todos';
 import { useAgentNotice } from '../state/studyAgent';
 import { useFocusWeek, useMcqScore, useSyllabusPercent } from '../state/weekStats';
 import { colors, look } from '../theme';
@@ -82,7 +84,6 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const {
     goToChat,
     openSettings,
-    openAddDeadline,
     setActiveTab,
     openAgent,
     openCalendar,
@@ -140,6 +141,24 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const [showTodo, setShowTodo] = useState(0);
   // Rows ticked here stay on the day they were ticked from (see dayPlan.ts).
   const [pinned, setPinned] = useState<Record<string, string>>({});
+  // Your own to-dos (boards PlanAdd, PlanSwipe): the last month's (an open
+  // one from a day gone by sits on today) to the end of the week. Read again
+  // when the calendar closes.
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [todoSheet, setTodoSheet] = useState<{ todo: Todo | null } | null>(null);
+  useEffect(() => {
+    if (!currentUserId || calendarPage !== null) return;
+    let alive = true;
+    const last = planDays[planDays.length - 1];
+    fetchTodos(ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30)), ymd(last))
+      .then((res) => {
+        if (alive && res.todos) setTodos(res.todos);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [currentUserId, calendarPage, planDays, today]);
 
   // Falls back to the account email's local part while the profiles row is
   // still loading right after first sign-in.
@@ -207,7 +226,13 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       }),
     [deadlines, myOpenTasks, schedule, project?.name, today]
   );
-  const byTomorrow = dueItems.filter((i) => i.days <= 1).length;
+  // Your open to-dos count with them (today's, and any left from before).
+  const todayKey = ymd(today);
+  const tomorrowKey = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+  const openTodos = todos.filter((t) => !t.doneAt);
+  const todosToday = openTodos.filter((t) => t.dueOn <= todayKey).length;
+  const todosByTomorrow = openTodos.filter((t) => t.dueOn <= tomorrowKey).length;
+  const byTomorrow = dueItems.filter((i) => i.days <= 1).length + todosByTomorrow;
 
   const plan = useMemo(
     () =>
@@ -219,14 +244,16 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         taskDay: (t) => schedule.byTaskId[t.id]?.latestFinish ?? null,
         projectName: project?.name ?? '',
         pinned,
+        todos,
+        subjectName: (id) => (id ? (subjects.find((s) => s.id === id)?.name ?? null) : null),
       }),
-    [planDays, today, deadlines, myTasks, schedule, project?.name, pinned]
+    [planDays, today, deadlines, myTasks, schedule, project?.name, pinned, todos, subjects]
   );
   const tones = week.map((d) => dayTone(plan[ymd(d)] ?? []));
   const restOfWeekOpen = week.slice(todayIndex).some((d) => (plan[ymd(d)] ?? []).some((e) => !e.done));
 
   // With classes today (AHome, PlanSwipe): "4 classes, / 3 to do today". Else Home B's line.
-  const dueToday = dueItems.filter((i) => i.days <= 0).length;
+  const dueToday = dueItems.filter((i) => i.days <= 0).length + todosToday;
   const headline =
     classes.length > 0
       ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'},`
@@ -300,7 +327,13 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
     const day = selected === todayIndex && entry.days >= 1 ? ymd(tomorrow) : ymd(week[selected]);
     setPinned((p) => ({ ...p, [entry.key]: day }));
     if (entry.source === 'deadline') void setDone(entry.id, true);
-    else repo?.setTaskStatus(entry.id, 'completed');
+    else if (entry.source === 'todo') {
+      const doneAt = new Date().toISOString();
+      setTodos((all) => all.map((t) => (t.id === entry.id ? { ...t, doneAt } : t)));
+      void setTodoDone(entry.id, true).then(({ error }) => {
+        if (error) setTodos((all) => all.map((t) => (t.id === entry.id ? { ...t, doneAt: null } : t)));
+      });
+    } else repo?.setTaskStatus(entry.id, 'completed');
   }
 
   // ---- To do (boards PlanSwipe / PlanSwiped), the card beside the yellow
@@ -345,6 +378,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   // typed freely ("Maths" for the timetable's "Math"), so the match is loose.
   const toneFor = useMemo(() => subjectTones(subjects), [subjects]);
   function dotFor(entry: DayEntry): string | null {
+    if (entry.source === 'todo') return entry.subjectId ? toneFor(entry.subjectId).art : null;
     const id = entry.course ? subjectFor(entry.course, subjects) : null;
     return id ? toneFor(id).art : null;
   }
@@ -362,7 +396,11 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       emptySub={isToday ? todayStudy : null}
       onTick={tick}
       onOpenTask={(id) => setOpenTaskId(id)}
-      onAdd={openAddDeadline}
+      onOpenTodo={(id) => {
+        const todo = todos.find((t) => t.id === id);
+        if (todo) setTodoSheet({ todo });
+      }}
+      onAdd={() => setTodoSheet({ todo: null })}
       onOpenDay={() => openCalendar('day')}
       style={swipe ? styles.fill : agentNotice ? styles.afterAgent : undefined}
     />
@@ -488,6 +526,22 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       />
 
       <BottomNav active={activeTab} onSelect={onSelectTab} chatUnread={hasUnread} />
+
+      <TodoSheet
+        visible={todoSheet !== null}
+        todo={todoSheet?.todo ?? null}
+        initialDay={ymd(selected < todayIndex ? today : week[selected])}
+        subjects={subjects}
+        onClose={() => setTodoSheet(null)}
+        onSaved={(t) => {
+          setTodoSheet(null);
+          setTodos((all) => sortTodos([...all.filter((x) => x.id !== t.id), t]));
+        }}
+        onDeleted={(t) => {
+          setTodoSheet(null);
+          setTodos((all) => all.filter((x) => x.id !== t.id));
+        }}
+      />
 
       {/* Both read useProject(): only mounted with a group project. */}
       {repo ? (

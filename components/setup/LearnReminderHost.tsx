@@ -6,6 +6,7 @@ import { useAuth } from '../../state/AuthProvider';
 import { useNavigation } from '../../state/NavigationProvider';
 import { afterClassAsk, LEARN_REMINDER_KIND, reapplyLearnReminder } from '../../state/learnReminder';
 import { markSnapPrompted } from '../../state/snapPrompt';
+import { reapplyTodoReminders, todoReminderDay } from '../../state/todos';
 import { useAfterClass } from './AfterClass';
 
 /**
@@ -18,6 +19,9 @@ import { useAfterClass } from './AfterClass';
  * The day's plain reminder opens the snap screen (BLearned). Any of these
  * counts as today's "Snap today's notes" (SnapPromptHost). Nothing on web
  * but the sheets. Mounted next to StudyAlarmHost in App.tsx.
+ *
+ * The to-do reminders (state/todos.ts) ride along: set again at the same
+ * moments, and a tap on one opens the calendar's day.
  */
 
 const LAST_TAP_KEY = 'groupmate:learnReminderTap';
@@ -28,10 +32,12 @@ function isLearnReminder(data: unknown): boolean {
 
 export function LearnReminderHost() {
   const { session } = useAuth();
-  const { openPack } = useNavigation();
+  const { openPack, openCalendar } = useNavigation();
   const userId = session?.user.id ?? null;
   const openRef = useRef(openPack);
   openRef.current = openPack;
+  const calendarRef = useRef(openCalendar);
+  calendarRef.current = openCalendar;
   const after = useAfterClass();
   const afterRef = useRef(after);
   afterRef.current = after;
@@ -44,10 +50,12 @@ export function LearnReminderHost() {
     if (Platform.OS === 'web' || !userId) return;
     lastRun.current = Date.now();
     void reapplyLearnReminder(userId);
+    void reapplyTodoReminders();
     const app = AppState.addEventListener('change', (state) => {
       if (state !== 'active' || Date.now() - lastRun.current < 60_000) return;
       lastRun.current = Date.now();
       void reapplyLearnReminder(userId);
+      void reapplyTodoReminders();
     });
     return () => app.remove();
   }, [userId]);
@@ -59,13 +67,18 @@ export function LearnReminderHost() {
 
     async function handle(response: Notifications.NotificationResponse) {
       const req = response.notification.request;
-      if (!isLearnReminder(req.content.data)) return;
+      const todoDay = todoReminderDay(req.content.data);
+      if (!isLearnReminder(req.content.data) && !todoDay) return;
       // The same tap can arrive twice (the listener and, after a cold start, the last response).
       const key = `${req.identifier}:${response.actionIdentifier}:${response.notification.date}`;
       const last = await AsyncStorage.getItem(LAST_TAP_KEY).catch(() => null);
       if (!alive || last === key) return;
       void AsyncStorage.setItem(LAST_TAP_KEY, key).catch(() => {});
       void Notifications.dismissNotificationAsync(req.identifier).catch(() => {});
+      if (todoDay) {
+        calendarRef.current('day');
+        return;
+      }
       if (userRef.current) void markSnapPrompted(userRef.current);
       const ask = afterClassAsk(req.content.data);
       if (!ask) {

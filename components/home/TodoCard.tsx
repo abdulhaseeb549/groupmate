@@ -58,6 +58,8 @@ type Props = {
   emptySub: string | null;
   onTick: (entry: DayEntry) => void;
   onOpenTask: (id: string) => void;
+  /** A to-do of your own: opens it to change or delete. */
+  onOpenTodo?: (id: string) => void;
   onAdd: () => void;
   onOpenDay: () => void;
   style?: StyleProp<ViewStyle>;
@@ -75,6 +77,7 @@ export function TodoCard({
   emptySub,
   onTick,
   onOpenTask,
+  onOpenTodo,
   onAdd,
   onOpenDay,
   style,
@@ -118,7 +121,7 @@ export function TodoCard({
           <View style={s.titleBtn}>{heading}</View>
         )}
         {past ? null : (
-          <PressScale onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add a deadline" hitSlop={4} style={s.add}>
+          <PressScale onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add a to-do" hitSlop={4} style={s.add}>
             <LineIcon name="plus" size={16} color={colors.purple} strokeWidth={2.4} />
             <Text style={s.addText}>Add</Text>
           </PressScale>
@@ -151,7 +154,13 @@ export function TodoCard({
             isToday={isToday}
             dot={dotFor(entry)}
             onTick={() => onTick(entry)}
-            onOpen={entry.source === 'task' ? () => onOpenTask(entry.id) : undefined}
+            onOpen={
+              entry.source === 'task'
+                ? () => onOpenTask(entry.id)
+                : entry.source === 'todo' && onOpenTodo
+                  ? () => onOpenTodo(entry.id)
+                  : undefined
+            }
           />
         ))
       )}
@@ -163,7 +172,8 @@ export function TodoCard({
 function rowPill(entry: DayEntry, isToday: boolean): { label: string; tone: keyof typeof PILL; flag: boolean } | null {
   if (!isToday || entry.done) return null;
   if (entry.days < 0) return { label: 'Overdue', tone: 'coral', flag: true };
-  if (entry.days === 0) return { label: 'Due', tone: 'coral', flag: true };
+  // Your own to-do is not "due": only Overdue and Tomorrow.
+  if (entry.days === 0) return entry.source === 'todo' ? null : { label: 'Due', tone: 'coral', flag: true };
   if (entry.days === 1) return { label: 'Tomorrow', tone: 'amber', flag: false };
   return null;
 }

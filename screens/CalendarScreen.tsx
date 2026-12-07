@@ -8,6 +8,9 @@ import { ErrorLine, font, Glyph, ink, RoundButton, subjectTones, UndoToast } fro
 import { Timeline } from '../components/calendar/Timeline';
 import { AddChoice, AddSheet, SessionForm, SnapCard } from '../components/calendar/AddSheet';
 import { ClassSheet } from '../components/calendar/ClassSheet';
+import { TodoSheet } from '../components/calendar/TodoSheet';
+import { WeekView } from '../components/calendar/WeekView';
+import { LookSegmented } from '../components/projects/LookSegmented';
 import { ClassForm, ClassValues } from '../components/timetable/ClassForm';
 import { TimetableSetupScreen } from './TimetableSetupScreen';
 import { AttendanceScreen } from './AttendanceScreen';
@@ -35,6 +38,7 @@ import {
 } from '../state/calendar';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { focusIsLive, startFocus } from '../state/focus';
+import { addTodo, fetchTodos, removeTodo, setTodoDone, sortTodos, Todo } from '../state/todos';
 import { colors, gradients, look } from '../theme';
 
 type Page = 'day' | 'timetable' | 'attendance';
@@ -151,8 +155,15 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  // Boards PlanDay / PlanWeek: the switch in the top bar.
+  const [view, setView] = useState<'day' | 'week'>('day');
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [todoSheet, setTodoSheet] = useState<{ todo: Todo | null } | null>(null);
 
-  useHardwareBackHandler(onBack);
+  useHardwareBackHandler(() => {
+    if (view === 'week') setView('day');
+    else onBack();
+  });
 
   useEffect(() => {
     if (addOnOpen) onAddShown();
@@ -181,10 +192,17 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
     if (res.items) setUpcoming(res.items);
   }, [today]);
 
+  // The week's to-dos; if they can't be read, the calendar still shows (without them).
+  const loadTodos = useCallback(async () => {
+    const res = await fetchTodos(weekStart, addDays(weekStart, 6));
+    if (res.todos) setTodos(res.todos);
+  }, [weekStart]);
+
   useEffect(() => {
     setItems(null);
     loadWeek();
-  }, [loadWeek, reloadKey]);
+    loadTodos();
+  }, [loadWeek, loadTodos, reloadKey]);
 
   useEffect(() => {
     loadAhead();
@@ -216,6 +234,7 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
 
   const toneFor = useMemo(() => subjectTones(subjects ?? []), [subjects]);
   const dayItems = useMemo(() => (items ?? []).filter((i) => i.onDate === selected), [items, selected]);
+  const dayTodos = useMemo(() => todos.filter((t) => t.dueOn === selected), [todos, selected]);
 
   const countdowns = useMemo(
     () =>
@@ -242,6 +261,16 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
       },
     })
   ).current;
+  // The week list moves a week the same way.
+  const weekSwipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onPanResponderRelease: (_, g) => {
+        if (g.dx < -60) setSelected((s) => addDays(s, 7));
+        else if (g.dx > 60) setSelected((s) => addDays(s, -7));
+      },
+    })
+  ).current;
 
   // --- actions -------------------------------------------------------------
 
@@ -252,7 +281,65 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
     else if (choice === 'deadline') nav.openAddDeadline();
     else if (choice === 'exam') nav.openAgent({ name: 'examAdd' });
     else if (choice === 'class') setClassForm(true);
+    else if (choice === 'todo') setTodoSheet({ todo: null });
     else setSessionForm(true);
+  }
+
+  const putTodo = (t: Todo) => setTodos((all) => sortTodos([...all.filter((x) => x.id !== t.id), t]));
+  const dropTodo = (id: string) => setTodos((all) => all.filter((x) => x.id !== id));
+
+  async function toggleTodo(t: Todo) {
+    const done = !t.doneAt;
+    const before = t.doneAt;
+    putTodo({ ...t, doneAt: done ? new Date().toISOString() : null });
+    const { error: e } = await setTodoDone(t.id, done);
+    if (e) {
+      putTodo({ ...t, doneAt: before });
+      return setToast({ text: e });
+    }
+    if (done) {
+      setToast({
+        text: `${t.title} · done`,
+        undo: async () => {
+          setToast(null);
+          putTodo({ ...t, doneAt: before });
+          await setTodoDone(t.id, false);
+        },
+      });
+    }
+  }
+
+  function todoSaved(t: Todo, isNew: boolean) {
+    setTodoSheet(null);
+    const inWeek = t.dueOn >= weekStart && t.dueOn <= addDays(weekStart, 6);
+    if (inWeek) putTodo(t);
+    else dropTodo(t.id);
+    if (view === 'day' || !inWeek) setSelected(t.dueOn);
+    if (!isNew) return;
+    setToast({
+      text: 'To-do added',
+      undo: async () => {
+        setToast(null);
+        dropTodo(t.id);
+        await removeTodo(t.id);
+      },
+    });
+  }
+
+  function todoDeleted(t: Todo) {
+    setTodoSheet(null);
+    dropTodo(t.id);
+    setToast({
+      text: 'To-do deleted',
+      undo: async () => {
+        setToast(null);
+        const { todo: back } = await addTodo({ title: t.title, dueOn: t.dueOn, dueAt: t.dueAt, subjectId: t.subjectId, remindAt: t.remindAt });
+        if (back) {
+          if (t.doneAt) await setTodoDone(back.id, true);
+          putTodo({ ...back, doneAt: t.doneAt });
+        }
+      },
+    });
   }
 
   async function saveClass(v: ClassValues) {
@@ -339,11 +426,33 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
 
   const noTimetable = subjects !== null && subjects.length === 0;
 
+  // The week view's title: "This week", "Next week", "Last week", else the week's Monday.
+  const weekOffset = Math.round(daysBetween(mondayOf(today), weekStart) / 7);
+  const weekEnd = fromYmd(addDays(weekStart, 6));
+  const weekFirst = fromYmd(weekStart);
+  const weekTitle =
+    weekOffset === 0 ? 'This week' : weekOffset === 1 ? 'Next week' : weekOffset === -1 ? 'Last week' : `Week of ${weekFirst.getDate()} ${MONTH_LONG[weekFirst.getMonth()].slice(0, 3)}`;
+  const weekLine =
+    weekFirst.getMonth() === weekEnd.getMonth()
+      ? `${weekFirst.getDate()} – ${weekEnd.getDate()} ${MONTH_LONG[weekEnd.getMonth()]}`
+      : `${weekFirst.getDate()} ${MONTH_LONG[weekFirst.getMonth()]} – ${weekEnd.getDate()} ${MONTH_LONG[weekEnd.getMonth()]}`;
+
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={[styles.pad, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 120 }]}>
         <View style={styles.top}>
           <RoundButton glyph="back" label="Back" onPress={onBack} />
+          <LookSegmented
+            options={[
+              { value: 'day', label: 'Day' },
+              { value: 'week', label: 'Week' },
+            ]}
+            value={view}
+            onChange={setView}
+            label="Show"
+            role="tablist"
+            style={styles.seg}
+          />
           <Pressable onPress={() => setAddOpen(true)} accessibilityRole="button" accessibilityLabel="Add to calendar" hitSlop={4} style={({ pressed }) => pressed && styles.pressed}>
             <LinearGradient colors={gradients.purpleDeep} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.plus}>
               <Glyph name="plus" size={22} color="#fff" strokeWidth={2.4} />
@@ -352,13 +461,43 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
         </View>
 
         <View style={styles.heading}>
-          <Text style={styles.dateLine}>{line}</Text>
+          <Text style={styles.dateLine}>{view === 'week' ? weekLine : line}</Text>
           <Text style={styles.h} accessibilityRole="header">
-            {big}
+            {view === 'week' ? weekTitle : big}
           </Text>
         </View>
 
-        {countdowns.length ? (
+        {view === 'week' ? (
+          <View style={styles.week} {...weekSwipe.panHandlers}>
+            {error ? (
+              <ErrorLine text={error} onRetry={loadWeek} />
+            ) : items === null ? (
+              <ActivityIndicator color={colors.muted} style={styles.loading} />
+            ) : (
+              <Rise replayKey={weekStart}>
+                <WeekView
+                  days={week}
+                  today={today}
+                  selected={selected}
+                  items={items}
+                  todos={todos}
+                  subjects={subjects ?? []}
+                  toneFor={toneFor}
+                  onOpenDay={(d) => {
+                    setSelected(d);
+                    setView('day');
+                  }}
+                  onToggleTodo={toggleTodo}
+                  onOpenTodo={(t) => setTodoSheet({ todo: t })}
+                  onToggleDeadline={toggleDeadline}
+                  onExam={(i) => nav.openAgent({ name: 'exam', examId: i.examId ?? i.id })}
+                />
+              </Rise>
+            )}
+          </View>
+        ) : null}
+
+        {view === 'day' && countdowns.length ? (
           <View style={styles.cdn}>
             {countdowns.map((c) => {
               const n = daysBetween(today, c.onDate);
@@ -385,6 +524,8 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
           </View>
         ) : null}
 
+        {view === 'day' ? (
+        <>
         <View style={styles.cw} accessibilityRole="radiogroup" accessibilityLabel="Pick a day" {...swipe.panHandlers}>
           {week.map((d) => {
             const date = fromYmd(d);
@@ -416,7 +557,7 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
             <ErrorLine text={error} onRetry={loadWeek} />
           ) : items === null ? (
             <ActivityIndicator color={colors.muted} style={styles.loading} />
-          ) : dayItems.length === 0 ? (
+          ) : dayItems.length === 0 && dayTodos.length === 0 ? (
             <Rise replayKey={selected}>
               <FreeDay
                 onPlan={() => {
@@ -429,6 +570,10 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
             <Rise replayKey={selected}>
               <Timeline
                 items={dayItems}
+                todos={dayTodos}
+                subjects={subjects ?? []}
+                onToggleTodo={toggleTodo}
+                onOpenTodo={(t) => setTodoSheet({ todo: t })}
                 date={selected}
                 today={today}
                 nowMin={nowMin}
@@ -455,6 +600,8 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
             </Rise>
           )}
         </View>
+        </>
+        ) : null}
       </ScrollView>
       <LinearGradient pointerEvents="none" colors={['rgba(250,249,247,0)', colors.bg]} style={[styles.fade, { height: 70 + insets.bottom }]} />
 
@@ -490,6 +637,15 @@ function DayView({ reloadKey, addOnOpen, onAddShown, onBack, onTimetable, onAtte
         error={formError}
         onSave={saveSession}
         onClose={() => setSessionForm(false)}
+      />
+      <TodoSheet
+        visible={todoSheet !== null}
+        todo={todoSheet?.todo ?? null}
+        initialDay={selected}
+        subjects={subjects ?? []}
+        onClose={() => setTodoSheet(null)}
+        onSaved={todoSaved}
+        onDeleted={todoDeleted}
       />
       <UndoToast text={toast?.text ?? null} onUndo={toast?.undo} onHide={() => setToast(null)} bottom={insets.bottom + 24} />
     </View>
@@ -527,6 +683,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  seg: {
+    width: 150,
+  },
+  week: {
+    marginTop: 24,
   },
   plus: {
     width: 44,

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { PressScale, useReduceMotion, usePop } from '../home/homeMotion';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { PressScale, useReduceMotion } from '../home/homeMotion';
 import { classArt, EXAM_TONE, font, Glyph, GlyphName, ink, PlayMark, Tone, TONES } from './parts';
-import { CalItem, clock, meridiem, minutesOf, span } from '../../state/calendar';
+import { CheckPill } from './CheckPill';
+import { CalItem, clock, meridiem, minutesOf, span, SubjectRow } from '../../state/calendar';
+import { subjectForCourse, Todo } from '../../state/todos';
 import { colors, look } from '../../theme';
 
 export type TimelineHandlers = {
@@ -15,15 +17,24 @@ export type TimelineHandlers = {
 
 type Props = TimelineHandlers & {
   items: CalItem[];
+  /** The student's own to-dos on this day (board PlanDay). */
+  todos?: Todo[];
+  /** For a row's subject name and dot. */
+  subjects?: SubjectRow[];
   /** The day shown, "YYYY-MM-DD". */
   date: string;
   today: string;
   /** Minutes after midnight, now. */
   nowMin: number;
   toneFor: (subjectId: string | null) => Tone;
+  onToggleTodo?: (todo: Todo) => void;
+  onOpenTodo?: (todo: Todo) => void;
 };
 
-type Entry = { type: 'item'; item: CalItem } | { type: 'gap'; key: string; label: string; minutes: number };
+type Entry =
+  | { type: 'item'; item: CalItem; anytime?: boolean; quiet?: boolean }
+  | { type: 'todo'; todo: Todo; anytime?: boolean; quiet?: boolean }
+  | { type: 'gap'; key: string; label: string; minutes: number };
 
 const EXAM_KIND: Record<string, string> = {
   test: 'Test',
@@ -35,21 +46,45 @@ const EXAM_KIND: Record<string, string> = {
 };
 
 /** Break and lunch chips go between back-to-back classes with a gap. */
-function withGaps(items: CalItem[]): Entry[] {
+function withGaps(entries: Entry[]): Entry[] {
   const out: Entry[] = [];
-  items.forEach((it, i) => {
-    const prev = items[i - 1];
-    if (prev && prev.kind === 'class' && it.kind === 'class') {
-      const end = minutesOf(prev.endsAt);
-      const start = minutesOf(it.startsAt);
+  entries.forEach((e, i) => {
+    const prev = entries[i - 1];
+    if (prev && prev.type === 'item' && e.type === 'item' && prev.item.kind === 'class' && e.item.kind === 'class') {
+      const end = minutesOf(prev.item.endsAt);
+      const start = minutesOf(e.item.startsAt);
       if (end !== null && start !== null && start - end >= 15) {
         const lunch = end >= 12 * 60 && end < 14 * 60 && start - end >= 40;
-        out.push({ type: 'gap', key: `gap-${it.id}`, label: lunch ? 'Lunch' : 'Break', minutes: start - end });
+        out.push({ type: 'gap', key: `gap-${e.item.id}`, label: lunch ? 'Lunch' : 'Break', minutes: start - end });
       }
     }
-    out.push({ type: 'item', item: it });
+    out.push(e);
   });
   return out;
+}
+
+/**
+ * The day in order (board PlanDay): "Anytime" first (to-dos and deadlines
+ * with no time), then everything with a time by its time, a to-do after a
+ * class that starts with it; things with no time at all (project tasks) last.
+ */
+function dayEntries(items: CalItem[], todos: Todo[]): Entry[] {
+  const untimedDeadline = (i: CalItem) => i.kind === 'deadline' && !i.startsAt;
+  const anytime: Entry[] = [
+    ...todos.filter((t) => !t.dueAt).map((todo): Entry => ({ type: 'todo', todo })),
+    ...items.filter(untimedDeadline).map((item): Entry => ({ type: 'item', item })),
+  ];
+  // One "Anytime" and one dot for the group, on its first row.
+  anytime.forEach((e, i) => {
+    if (e.type !== 'gap') anytime[i] = i === 0 ? { ...e, anytime: true } : { ...e, quiet: true };
+  });
+  const timed = [
+    ...items.filter((i) => !untimedDeadline(i)).map((item, n) => ({ e: { type: 'item', item } as Entry, at: minutesOf(item.startsAt) ?? 24 * 60 + 1, n })),
+    ...todos.filter((t) => !!t.dueAt).map((todo, n) => ({ e: { type: 'todo', todo } as Entry, at: minutesOf(todo.dueAt) ?? 0, n: 10_000 + n })),
+  ]
+    .sort((a, b) => a.at - b.at || a.n - b.n)
+    .map((x) => x.e);
+  return [...anytime, ...withGaps(timed)];
 }
 
 /** The big faded drawing in a card's corner: a class shows its subject. */
@@ -61,11 +96,13 @@ function artFor(item: CalItem): GlyphName {
 
 /**
  * Board RCalendar's day: a rail with a dot per item, times on the left, and
- * a card for each class, session, exam and project task. Deadlines are
- * pills ticked off right on the rail.
+ * a card for each class, session, exam and project task. Deadlines and the
+ * student's own to-dos (board PlanDay) are pills ticked off right on the
+ * rail; the ones with no time lead, under "Anytime".
  */
-export function Timeline({ items, date, today, nowMin, toneFor, ...on }: Props) {
-  const entries = withGaps(items);
+export function Timeline({ items, todos = [], subjects = [], date, today, nowMin, toneFor, onToggleTodo, onOpenTodo, ...on }: Props) {
+  const entries = dayEntries(items, todos);
+  const subjectName = (id: string | null) => (id ? (subjects.find((s) => s.id === id)?.name ?? null) : null);
   return (
     <View style={styles.tl}>
       <View style={styles.rail} pointerEvents="none" />
@@ -83,6 +120,29 @@ export function Timeline({ items, date, today, nowMin, toneFor, ...on }: Props) 
               </View>
             </View>
           </View>
+        ) : e.type === 'todo' ? (
+          <TodoRow
+            key={`todo-${e.todo.id}`}
+            todo={e.todo}
+            anytime={!!e.anytime}
+            quiet={!!e.quiet}
+            past={date < today || (date === today && !!e.todo.dueAt && (minutesOf(e.todo.dueAt) ?? 0) < nowMin)}
+            subject={subjectName(e.todo.subjectId)}
+            dot={e.todo.subjectId ? toneFor(e.todo.subjectId).art : null}
+            onToggle={() => onToggleTodo?.(e.todo)}
+            onOpen={() => onOpenTodo?.(e.todo)}
+          />
+        ) : e.item.kind === 'deadline' ? (
+          <DeadlineRow
+            key={`deadline-${e.item.id}`}
+            item={e.item}
+            date={date}
+            today={today}
+            anytime={!!e.anytime}
+            quiet={!!e.quiet}
+            dot={dotForCourse(e.item.detail, subjects, toneFor)}
+            onToggle={() => on.onToggleDeadline(e.item)}
+          />
         ) : (
           <Event key={`${e.item.kind}-${e.item.id}-${e.item.startsAt ?? ''}`} item={e.item} date={date} today={today} nowMin={nowMin} toneFor={toneFor} {...on} />
         )
@@ -97,8 +157,6 @@ function Event({ item, date, today, nowMin, toneFor, ...on }: Omit<Props, 'items
   const isPast = date < today || (date === today && end !== null && end <= nowMin);
   const isNow = date === today && start !== null && end !== null && start <= nowMin && nowMin < end;
   const done = item.status === 'done';
-
-  if (item.kind === 'deadline') return <DeadlineRow item={item} date={date} today={today} onToggle={() => on.onToggleDeadline(item)} />;
 
   const dot =
     item.kind === 'exam'
@@ -246,51 +304,82 @@ function SessionCard({ item, faded, done, onPress }: { item: CalItem; faded: boo
   );
 }
 
-function DeadlineRow({ item, date, today, onToggle }: { item: CalItem; date: string; today: string; onToggle: () => void }) {
+/** A deadline's course → its subject's colour, when the course names one of the student's subjects. */
+function dotForCourse(course: string | null, subjects: SubjectRow[], toneFor: (id: string | null) => Tone): string | null {
+  const id = subjectForCourse(course, subjects);
+  return id ? toneFor(id).art : null;
+}
+
+/** The left column: "Anytime" on the first untimed row, else the time. */
+function TimeCell({ anytime, time, color }: { anytime: boolean; time: string | null; color: string }) {
+  return (
+    <View style={styles.tm}>
+      {anytime ? (
+        <Text style={styles.any}>Anytime</Text>
+      ) : time ? (
+        <Text style={[styles.tmB, { color }]}>
+          {clock(time)}
+          <Text style={styles.tmSmall}>{meridiem(time)}</Text>
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function DeadlineRow({
+  item,
+  date,
+  today,
+  anytime,
+  quiet,
+  dot,
+  onToggle,
+}: {
+  item: CalItem;
+  date: string;
+  today: string;
+  anytime: boolean;
+  quiet: boolean;
+  dot: string | null;
+  onToggle: () => void;
+}) {
   const done = item.status === 'done';
   const urgent = date <= today;
-  const tagBg = urgent ? colors.redSoft : colors.yellowSoft;
-  const tagInk = urgent ? colors.redText : colors.yellowText;
-  const { scale, pop } = usePop();
   return (
-    <Pressable
-      onPress={() => {
-        if (!done) pop();
-        onToggle();
-      }}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: done }}
-      accessibilityLabel={`Mark done: ${item.title}`}
-      style={styles.ev}
-    >
-      <View style={styles.tm}>
-        {item.startsAt ? (
-          <Text style={[styles.tmB, { color: done ? colors.faint : tagInk }]}>
-            {clock(item.startsAt)}
-            <Text style={styles.tmSmall}>{meridiem(item.startsAt)}</Text>
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.ln}>
-        <View style={[styles.dot, done ? styles.dotDone : styles.dotDue]} />
-      </View>
-      <View style={styles.dpill}>
-        <View style={styles.ck}>
-          <Animated.View style={[styles.ckI, done && styles.ckOn, { transform: [{ scale }] }]}>
-            {done ? <Glyph name="check" size={14} color="#fff" strokeWidth={3} /> : null}
-          </Animated.View>
-        </View>
-        <Text style={[styles.dtx, done && styles.dtxDone]} numberOfLines={1}>
-          {item.title}
-        </Text>
-        {done ? null : (
-          <View style={[styles.tag, { backgroundColor: tagBg }]}>
-            <Glyph name="flag" size={12} color={tagInk} strokeWidth={2.2} />
-            <Text style={[styles.tagText, { color: tagInk }]}>Due</Text>
-          </View>
-        )}
-      </View>
-    </Pressable>
+    <View style={styles.ev}>
+      <TimeCell anytime={anytime} time={item.startsAt} color={done ? colors.faint : urgent ? colors.redText : colors.yellowText} />
+      <View style={styles.ln}>{quiet ? null : <View style={[styles.dot, done ? styles.dotDone : styles.dotDue]} />}</View>
+      <CheckPill title={item.title} done={done} meta={item.detail} dot={dot} due={urgent ? 'urgent' : 'ahead'} onToggle={onToggle} />
+    </View>
+  );
+}
+
+function TodoRow({
+  todo,
+  anytime,
+  quiet,
+  past,
+  subject,
+  dot,
+  onToggle,
+  onOpen,
+}: {
+  todo: Todo;
+  anytime: boolean;
+  quiet: boolean;
+  past: boolean;
+  subject: string | null;
+  dot: string | null;
+  onToggle: () => void;
+  onOpen: () => void;
+}) {
+  const done = !!todo.doneAt;
+  return (
+    <View style={styles.ev}>
+      <TimeCell anytime={anytime} time={todo.dueAt} color={past || done ? colors.faint : colors.ink} />
+      <View style={styles.ln}>{quiet ? null : <View style={[styles.dot, done && todo.dueAt ? styles.dotDone : null]} />}</View>
+      <CheckPill title={todo.title} done={done} meta={subject} dot={subject ? dot : null} onToggle={onToggle} onOpen={onOpen} />
+    </View>
   );
 }
 
@@ -367,6 +456,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     fontVariant: ['tabular-nums'],
+  },
+  any: {
+    fontFamily: font.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.ink,
   },
   tmSmall: {
     fontFamily: font.medium,
@@ -605,63 +700,5 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 16,
     color: colors.muted,
-  },
-  dpill: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 54,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    boxShadow: '0 8px 20px rgba(28,22,51,0.05), 0 0 0 0.5px rgba(17,17,17,0.07)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingLeft: 2,
-    paddingRight: 10,
-  },
-  ck: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ckI: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 1.75,
-    borderColor: ink.ring,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ckOn: {
-    backgroundColor: colors.green,
-    borderWidth: 0,
-  },
-  dtx: {
-    flex: 1,
-    minWidth: 0,
-    fontFamily: font.medium,
-    fontSize: 14.5,
-    lineHeight: 19,
-    color: colors.ink,
-  },
-  dtxDone: {
-    color: colors.faint,
-    textDecorationLine: 'line-through',
-    textDecorationColor: ink.ring,
-  },
-  tag: {
-    height: 26,
-    paddingHorizontal: 10,
-    borderRadius: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tagText: {
-    fontFamily: font.medium,
-    fontSize: 12,
-    lineHeight: 16,
   },
 });
