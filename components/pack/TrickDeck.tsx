@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path } from 'react-native-svg';
 import { FadeUp } from '../agent/askMotion';
 import { BottomBar, CircleButton, font, Glyph, PrimaryButton, SoftButton } from '../study/ui';
+import { newTrickFor } from '../../state/mistakeTricks';
 import { Trick } from '../../state/tricks';
 import { colors, look } from '../../theme';
 
@@ -13,7 +14,11 @@ import { colors, look } from '../../theme';
  * the line with each first letter coloured and every letter with what it
  * stands for (grouped when the letters share a part: "Part 1", "Part 2").
  * "Got it" moves on; "Again later" puts the card at the back of the deck.
+ * A trick made for a mistake has "New trick" (his ask 8 Dec, when one read
+ * as confusing): the server writes a different one in its place.
  */
+
+type Making = 'idle' | 'busy' | 'none' | 'failed';
 
 /** Each group's colour: blue, rose, amber-brown, then green and violet for longer lists. */
 const INKS = [look.skyInk, look.blushInk, look.peachInk, colors.mintText, look.periwinkleInk];
@@ -32,18 +37,38 @@ export function TrickDeck({ tricks, topInset, bottomInset, onClose, onDone }: Pr
   // The cards still to go, in order; the first is on screen.
   const [queue, setQueue] = useState(() => tricks.map((_, i) => i));
   const [got, setGot] = useState(0);
-  const current = queue.length ? tricks[queue[0]] : null;
+  // The cards themselves: "New trick" swaps one in place.
+  const [deck, setDeck] = useState(tricks);
+  const [making, setMaking] = useState<Making>('idle');
+  const [version, setVersion] = useState(0);
+  const current = queue.length ? deck[queue[0]] : null;
 
   function gotIt() {
     const rest = queue.slice(1);
     setGot((n) => n + 1);
+    setMaking('idle');
     if (rest.length === 0) onDone();
     else setQueue(rest);
   }
 
   function later() {
+    setMaking('idle');
     if (queue.length <= 1) return onDone();
     setQueue([...queue.slice(1), queue[0]]);
+  }
+
+  async function newTrick() {
+    const at = queue[0];
+    const questionId = current?.questionId;
+    if (at === undefined || !questionId || making === 'busy') return;
+    setMaking('busy');
+    const out = await newTrickFor(questionId);
+    if (!out.ok) return setMaking('failed');
+    if (!out.data) return setMaking('none');
+    const fresh = out.data;
+    setDeck((d) => d.map((t, i) => (i === at ? fresh : t)));
+    setVersion((v) => v + 1);
+    setMaking('idle');
   }
 
   const progress = tricks.length ? Math.min(1, (got + 1) / tricks.length) : 1;
@@ -66,8 +91,8 @@ export function TrickDeck({ tricks, topInset, bottomInset, onClose, onDone }: Pr
 
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: bottomInset + 130 }]} showsVerticalScrollIndicator={false}>
         {current ? (
-          <FadeUp key={queue[0] + ':' + got}>
-            <TrickCard trick={current} />
+          <FadeUp key={queue[0] + ':' + got + ':' + version}>
+            <TrickCard trick={current} onNew={current.questionId ? newTrick : undefined} making={making} />
           </FadeUp>
         ) : null}
       </ScrollView>
@@ -130,7 +155,7 @@ function groupsOf(trick: Trick): { label: string | null; ink: string; rows: { le
   return [{ label: null, ink: '', rows: trick.letters.map((l, at) => ({ ...l, at })) }];
 }
 
-export function TrickCard({ trick }: { trick: Trick }) {
+export function TrickCard({ trick, onNew, making = 'idle' }: { trick: Trick; onNew?: () => void; making?: Making }) {
   const groups = groupsOf(trick);
   const grouped = groups[0]?.label != null;
   // Letter i's colour: its group's, or its own when nothing is shared.
@@ -225,6 +250,32 @@ export function TrickCard({ trick }: { trick: Trick }) {
             </View>
           ))}
         </View>
+
+        {onNew ? (
+          <View style={s.newRow}>
+            <Pressable
+              onPress={onNew}
+              disabled={making === 'busy'}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="New trick"
+              accessibilityState={{ busy: making === 'busy' }}
+              style={({ pressed }) => [s.newButton, pressed && s.pressed]}
+            >
+              {making === 'busy' ? (
+                <ActivityIndicator size="small" color={look.peachInk} />
+              ) : (
+                <Glyph name="refresh" size={15} color={look.peachInk} strokeWidth={2.2} />
+              )}
+              <Text style={s.newText}>{making === 'busy' ? 'Making a new one' : 'New trick'}</Text>
+            </Pressable>
+            {making === 'none' || making === 'failed' ? (
+              <Text style={s.newNote} accessibilityLiveRegion="polite">
+                {making === 'none' ? 'No clearer one for this' : "Couldn't make one. Try later"}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -280,4 +331,17 @@ const s = StyleSheet.create({
   word: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: colors.ink },
   detail: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted },
   grow: { flex: 1 },
+  newRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  newButton: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pressed: { opacity: 0.7 },
+  newText: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: look.peachInk },
+  newNote: { flex: 1, fontFamily: font.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted },
 });

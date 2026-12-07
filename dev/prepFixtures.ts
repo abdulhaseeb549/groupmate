@@ -149,13 +149,28 @@ const TRICKS: Trick[] = [
 /** Made for a mistake (mk-3, missed twice): a picture line, not first letters. */
 const MISTAKE_TRICK: Trick = {
   heading: 'Where pectoralis major inserts',
-  phrase: 'A lady between two majors: the big major takes the outer lip',
+  phrase: 'The lady lies between two majors: Teres inside, Pectoralis outside',
   letters: [
     { letter: 'L', word: 'Latissimus dorsi', detail: 'the floor' },
-    { letter: 'B', word: 'Pectoralis major', detail: 'lateral lip' },
+    { letter: 'T', word: 'Teres major', detail: 'medial lip' },
+    { letter: 'P', word: 'Pectoralis major', detail: 'lateral lip' },
   ],
   source: 'BD Chaurasia Vol 1 · p. 51',
-  cues: ['lady', 'big major'],
+  cues: ['lady', 'Teres inside', 'Pectoralis outside'],
+  questionId: 'mk-3',
+};
+
+/** What "New trick" brings back for it. */
+const MISTAKE_TRICK_AGAIN: Trick = {
+  heading: 'Where pectoralis major inserts',
+  phrase: 'Pec major plays outside on the lateral lip, while teres major stays inside',
+  letters: [
+    { letter: 'P', word: 'Pectoralis major', detail: 'lateral lip' },
+    { letter: 'T', word: 'Teres major', detail: 'medial lip' },
+  ],
+  source: 'BD Chaurasia Vol 1 · p. 51',
+  cues: ['Pec major plays outside', 'teres major stays inside'],
+  questionId: 'mk-3',
 };
 
 let installed = false;
@@ -176,6 +191,12 @@ export function installPrepFixtures() {
     return query('tricks') === 'mistake' ? [MISTAKE_TRICK, ...TRICKS] : TRICKS;
   };
   mistakeTricksDevOverrides.make = async () => 0;
+  // `&again=none`: no clearer one; `&again=fail`: it fails.
+  mistakeTricksDevOverrides.again = async () => {
+    await wait(1200);
+    if (query('again') === 'fail') throw new Error('fail');
+    return query('again') === 'none' ? null : MISTAKE_TRICK_AGAIN;
+  };
   reportsDevOverrides.ids = async () => new Set(reported);
   reportsDevOverrides.send = async (id) => {
     await wait(500);

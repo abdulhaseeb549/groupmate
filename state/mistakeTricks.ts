@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { loadMistakes } from './mistakes';
-import { callFn } from './studyCall';
+import { callFn, fail, Result } from './studyCall';
+import { Trick, tricksIn } from './tricks';
 
 /**
  * A trick for each mistake (his pick 8 Dec): once a question has been missed
@@ -23,7 +24,26 @@ let running: Promise<number> | null = null;
 let unavailable = false;
 
 /** DEV_PREVIEW only (dev/prepFixtures.ts). */
-export const mistakeTricksDevOverrides: { make?: () => Promise<number> } = {};
+export const mistakeTricksDevOverrides: { make?: () => Promise<number>; again?: (questionId: string) => Promise<Trick | null> } = {};
+
+/**
+ * "New trick" (his ask 8 Dec: a trick read as confusing): the server writes a
+ * different, clearer one for the same question and keeps it in place of the
+ * old. null = no better one; the old one stays.
+ */
+export async function newTrickFor(questionId: string): Promise<Result<Trick | null>> {
+  if (mistakeTricksDevOverrides.again) {
+    try {
+      return { ok: true, data: await mistakeTricksDevOverrides.again(questionId) };
+    } catch {
+      return fail("Couldn't make one.");
+    }
+  }
+  const out = await callFn<{ trick?: unknown }>('mistake-trick', { again: questionId });
+  if (!out.ok) return out;
+  const trick = out.data.trick ? tricksIn([out.data.trick])[0] : undefined;
+  return { ok: true, data: trick ? { ...trick, questionId } : null };
+}
 
 /** Makes tricks for up to 3 mistakes that need one. Resolves to how many were made (0 on any failure). */
 export function makeMistakeTricks(): Promise<number> {

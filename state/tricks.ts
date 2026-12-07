@@ -25,6 +25,8 @@ export type Trick = {
    * the line, so the card colours them. Null for a first-letter trick.
    */
   cues: string[] | null;
+  /** Made for this mistake (mistake_tricks): the card offers "New trick". */
+  questionId?: string | null;
 };
 
 type Card = {
@@ -77,11 +79,17 @@ export async function loadTricks(): Promise<Result<Trick[]>> {
         ? supabase.from('quizzes').select('notes, created_at').eq('owner_id', me).order('created_at', { ascending: false }).limit(100)
         : Promise.resolve({ data: [], error: null }),
       // Tricks for mistakes (0049). Before it is live this errors: no such tricks yet.
-      supabase.from('mistake_tricks').select('card, created_at').not('card', 'is', null).order('created_at', { ascending: false }).limit(100),
+      supabase.from('mistake_tricks').select('question_id, card, created_at').not('card', 'is', null).order('created_at', { ascending: false }).limit(100),
     ]);
     if (packs.error) return { ok: false, error: "Couldn't read your tricks.", code: 'server' };
-    const fixed = fixes.error ? [] : ((fixes.data ?? []) as { card: unknown; created_at: string }[]).map((r) => ({ notes: [r.card], created_at: r.created_at }));
-    const rows = [
+    const fixed = fixes.error
+      ? []
+      : ((fixes.data ?? []) as { question_id: string; card: unknown; created_at: string }[]).map((r) => ({
+          notes: [r.card],
+          created_at: r.created_at,
+          questionId: r.question_id,
+        }));
+    const rows: { notes: unknown; created_at: string; questionId?: string }[] = [
       ...((packs.data ?? []) as { notes: unknown; created_at: string }[]),
       ...((sets.data ?? []) as { notes: unknown; created_at: string }[]),
       ...fixed,
@@ -94,7 +102,7 @@ export async function loadTricks(): Promise<Result<Trick[]>> {
         const key = t.phrase.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        data.push(t);
+        data.push(r.questionId ? { ...t, questionId: r.questionId } : t);
       }
     }
     return { ok: true, data };
