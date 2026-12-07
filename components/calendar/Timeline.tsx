@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PressScale, useReduceMotion, usePop } from '../home/homeMotion';
-import { EXAM_TONE, font, Glyph, GlyphName, ink, PlayMark, Tone, TONES } from './parts';
+import { classArt, EXAM_TONE, font, Glyph, GlyphName, ink, PlayMark, Tone, TONES } from './parts';
 import { CalItem, clock, meridiem, minutesOf, span } from '../../state/calendar';
 import { colors, look } from '../../theme';
 
@@ -52,16 +52,11 @@ function withGaps(items: CalItem[]): Entry[] {
   return out;
 }
 
-/** The big faded drawing in a card's corner. */
+/** The big faded drawing in a card's corner: a class shows its subject. */
 function artFor(item: CalItem): GlyphName {
   if (item.kind === 'exam') return 'examDoc';
   if (item.kind === 'task') return 'people';
-  if (item.detail === 'lab') return 'flask';
-  const n = item.title.toLowerCase();
-  if (/math|calculus|algebra|statistic/.test(n)) return 'sigma';
-  if (/dbms|database|data/.test(n)) return 'database';
-  if (/lab|chem|bio|physic|science/.test(n)) return 'flask';
-  return 'book';
+  return classArt(item.title, item.detail);
 }
 
 /**

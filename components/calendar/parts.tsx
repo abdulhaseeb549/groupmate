@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { useReduceMotion } from '../home/homeMotion';
 import { colors, gradients, look } from '../../theme';
 
@@ -110,7 +110,22 @@ export type GlyphName =
   | 'sigma'
   | 'database'
   | 'flask'
-  | 'trash';
+  | 'trash'
+  // A class's subject (classArt)
+  | 'atom'
+  | 'leaf'
+  | 'palette'
+  | 'ball'
+  | 'bone'
+  | 'heart'
+  | 'microscope'
+  | 'pill'
+  | 'stethoscope'
+  | 'globe'
+  | 'landmark'
+  | 'music'
+  | 'code'
+  | 'chart';
 
 export function Glyph({
   name,
@@ -205,8 +220,107 @@ export function Glyph({
       ) : null}
       {name === 'flask' ? <Path d="M9.5 3.5h5M10.5 3.5v5.2L5.2 18a2 2 0 0 0 1.8 3h10a2 2 0 0 0 1.8-3l-5.3-9.3V3.5M7.6 14h8.8" {...p} /> : null}
       {name === 'trash' ? <Path d="M5 7h14M10 4.5h4M7 7l.8 11.2A1.9 1.9 0 0 0 9.7 20h4.6a1.9 1.9 0 0 0 1.9-1.8L17 7" {...p} /> : null}
+      {name === 'atom' ? (
+        <>
+          <Circle cx={12} cy={12} r={1.6} {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(60 12 12)" {...p} />
+          <Ellipse cx={12} cy={12} rx={9} ry={3.8} transform="rotate(120 12 12)" {...p} />
+        </>
+      ) : null}
+      {name === 'leaf' ? <Path d="M5 19.5C5 11 10 5 19.5 4.5 19 14 13 19 5 19.5zM5 19.5 13 11.5" {...p} /> : null}
+      {name === 'palette' ? (
+        <>
+          <Path d="M12 3.5c-4.8 0-8.5 3.7-8.5 8.5s3.7 8.5 8.5 8.5c1 0 1.6-.7 1.6-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.9.7-1.5 1.5-1.5h1.8c2.6 0 4.4-1.9 4.4-4.4 0-4-3.8-7.5-8.5-7.5z" {...p} />
+          <Circle cx={7.6} cy={12} r={1.25} fill={color} />
+          <Circle cx={9.4} cy={7.8} r={1.25} fill={color} />
+          <Circle cx={14} cy={7.3} r={1.25} fill={color} />
+          <Circle cx={17.2} cy={10.4} r={1.25} fill={color} />
+        </>
+      ) : null}
+      {name === 'ball' ? (
+        <>
+          <Circle cx={12} cy={12} r={8.5} {...p} />
+          <Path d="M3.5 12h17M12 3.5v17M6.3 5.7c2.8 3 2.8 9.6 0 12.6M17.7 5.7c-2.8 3-2.8 9.6 0 12.6" {...p} />
+        </>
+      ) : null}
+      {name === 'bone' ? (
+        // The Study tab's bone: drawn level, turned 45° and scaled up 1.22.
+        <G transform="rotate(-45 12 12) translate(12 12) scale(1.22) translate(-12 -12)">
+          <Path
+            d="M15.38 10.6A2.2 2.2 0 1 1 18.42 12A2.2 2.2 0 1 1 15.38 13.4H8.62A2.2 2.2 0 1 1 5.58 12A2.2 2.2 0 1 1 8.62 10.6Z"
+            {...p}
+            strokeWidth={strokeWidth / 1.22}
+          />
+        </G>
+      ) : null}
+      {name === 'heart' ? <Path d="M12 19.5s-7.5-4.5-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.5-7.5 10-7.5 10z" {...p} /> : null}
+      {name === 'microscope' ? (
+        <Path d="M8.5 3.5h4M9.3 3.5h2.4a.8.8 0 0 1 .8.8v7.4a.8.8 0 0 1-.8.8H9.3a.8.8 0 0 1-.8-.8V4.3a.8.8 0 0 1 .8-.8zM10.5 12.5v2.5M7 15.5h7M14 8.5a6 6 0 0 1 0 12M4.5 20.5h15" {...p} />
+      ) : null}
+      {name === 'pill' ? (
+        <G transform="rotate(-45 12 12)">
+          <Rect x={3.5} y={8.3} width={17} height={7.4} rx={3.7} {...p} />
+          <Path d="M12 8.3v7.4" {...p} />
+        </G>
+      ) : null}
+      {name === 'stethoscope' ? (
+        <>
+          <Path d="M5 3.5h2.5M13.5 3.5H16M6.5 3.5v5a4 4 0 0 0 8 0v-5M10.5 12.5v2.5a4.5 4.5 0 0 0 9 0v-2" {...p} />
+          <Circle cx={19.5} cy={11} r={2} {...p} />
+        </>
+      ) : null}
+      {name === 'globe' ? (
+        <>
+          <Circle cx={12} cy={12} r={8.5} {...p} />
+          <Path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5S9.6 5.8 12 3.5z" {...p} />
+        </>
+      ) : null}
+      {name === 'landmark' ? <Path d="M4 9 12 4.5 20 9zM6.5 9v8M10 9v8M14 9v8M17.5 9v8M4.5 17h15M3.5 20.5h17" {...p} /> : null}
+      {name === 'music' ? (
+        <>
+          <Path d="M9 18V6l10-2.5v12" {...p} />
+          <Circle cx={6.5} cy={18} r={2.5} {...p} />
+          <Circle cx={16.5} cy={15.5} r={2.5} {...p} />
+        </>
+      ) : null}
+      {name === 'code' ? <Path d="M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.6 5.5l-3.2 13" {...p} /> : null}
+      {name === 'chart' ? <Path d="M4 20h16M5 15.5l4.5-4.5 3.5 3 6-6.5M15 7.5h4v4" {...p} /> : null}
     </Svg>
   );
+}
+
+/**
+ * A class's picture, by its subject (his 7 Dec ask: "match icons with
+ * their role"): Σ for maths, a leaf for biology, an atom for physics and
+ * science, a palette for art, a ball for sports, a bone for anatomy, a heart
+ * for physiology... A lab with no subject we know keeps the flask; anything
+ * else, a book. The calendar cards and the class sheet share it.
+ */
+export function classArt(title: string, detail?: string | null): GlyphName {
+  const n = title.toLowerCase();
+  // MBBS first, so "Biochemistry" is not read as biology or chemistry
+  if (/bio\s*-?\s*chem/.test(n)) return 'flask';
+  if (/anatom|dissect|osteo/.test(n)) return 'bone';
+  if (/physio/.test(n)) return 'heart';
+  if (/patholog|microbio|histolog/.test(n)) return 'microscope';
+  if (/pharma/.test(n)) return 'pill';
+  if (/community|\bpsm\b/.test(n)) return 'people';
+  if (/medicine|surgery|paediat|pediat|obstet|gyn|\bobg\b|\bent\b|ophthal|clinic/.test(n)) return 'stethoscope';
+  if (/math|calculus|algebra|statistic|geometr|trigonometr/.test(n)) return 'sigma';
+  if (/dbms|database|data|sql/.test(n)) return 'database';
+  if (/comput|program|coding|software|python|java|\bit\b|\bcs\b/.test(n)) return 'code';
+  if (/sport|games|physical\s*ed|\bpe\b|\bpt\b|yoga|athlet/.test(n)) return 'ball';
+  if (/chem/.test(n)) return 'flask';
+  if (/histor|civics|politic|\blaw\b|legal/.test(n)) return 'landmark';
+  if (/geograph|social|\bsst\b/.test(n)) return 'globe';
+  if (/bio|botany|zoolog|ecolog|environment|\bevs\b|\blife\b/.test(n)) return 'leaf';
+  if (/physic|science/.test(n)) return 'atom';
+  if (/econom|commerce|account|business|financ|manage/.test(n)) return 'chart';
+  if (/\barts?\b|drawing|paint|craft|sketch/.test(n)) return 'palette';
+  if (/music|vocal|\bsongs?\b/.test(n)) return 'music';
+  if (detail === 'lab' || /\blab\b|practical/.test(n)) return 'flask';
+  return 'book';
 }
 
 /** The boards' filled play triangle. */

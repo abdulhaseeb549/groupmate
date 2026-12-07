@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LookSheet } from '../projects/LookSheet';
-import { font, Glyph, RoundButton, Tone } from './parts';
+import { classArt, font, Glyph, RoundButton, Tone } from './parts';
 import { AttendanceStatus } from '../../state/attendance';
 import { CalItem, clock, fromYmd, meridiem, MONTH_LONG, WEEKDAY_SHORT } from '../../state/calendar';
 import { colors, look } from '../../theme';
@@ -38,7 +38,7 @@ export function ClassSheet({ item, tone, today, onMark, onAttendance, onClose }:
         <View style={[styles.body, { paddingBottom: insets.bottom + 30 }]}>
           <View style={styles.head}>
             <View style={[styles.swatch, { backgroundColor: tone.bg }]}>
-              <Glyph name={item.detail === 'lab' ? 'flask' : 'book'} size={20} color={tone.ink} />
+              <Glyph name={classArt(item.title, item.detail)} size={20} color={tone.ink} />
             </View>
             <View style={styles.headText}>
               <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
