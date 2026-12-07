@@ -6,12 +6,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { NAV_HEIGHT, navBottom } from '../BottomNav';
 import { PressScale, Rise } from '../home/homeMotion';
 import { colors } from '../../theme';
-import { Chapter, chapterBest, ChapterFilter, kindsLine, matchesFilter } from './chapters';
-import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, GlyphName, scoreTone, tint } from './ui';
+import { Art } from '../books/bookArt';
+import { Chapter, chapterBest, ChapterFilter, ChapterKind, chapterKinds, matchesFilter } from './chapters';
+import { KIND_DECO, KIND_LOOK, KindTags, kindsSpoken } from './kindLook';
+import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, scoreTone, tint } from './ui';
 
 /**
  * Board RStudy: "Your chapters", the filter chips, the purple "Make
- * questions" card and one colour card per chapter. Since the TStudy2
+ * questions" card and a card per chapter in its kind's colour and icon
+ * (MCQ, Written, Notes: kindLook). Since the TStudy2
  * redesign this is a page under the Study tab's first screen (StudyFront),
  * reached from Practise MCQs, the Notes tile and the Continue card, with
  * a back button. The daily review row stays here, under the Make card.
@@ -135,7 +138,7 @@ export function StudyHome({
         ) : (
           shown.map((ch, i) => (
             <Rise key={ch.key} delay={80 + Math.min(i, 5) * 40}>
-              <ChapterCard chapter={ch} onOpen={() => onOpen(ch)} />
+              <ChapterCard chapter={ch} filter={filter} onOpen={() => onOpen(ch)} />
             </Rise>
           ))
         )}
@@ -174,30 +177,34 @@ function ReviewRow({ due, onPress }: { due: number; onPress: () => void }) {
   );
 }
 
-function chapterGlyph(ch: Chapter): GlyphName {
-  if (ch.friends) return 'users';
-  if (ch.mcq.length === 0) return 'pen';
-  return 'book';
-}
-
-function ChapterCard({ chapter, onOpen }: { chapter: Chapter; onOpen: () => void }) {
-  const best = chapterBest(chapter);
+/**
+ * A chapter: the list's filter picks the colour and icon (MCQ, Written or
+ * Notes); under All, the first kind it holds. Its tags name every kind in it.
+ */
+function ChapterCard({ chapter, filter, onOpen }: { chapter: Chapter; filter: ChapterFilter; onOpen: () => void }) {
+  const kinds = chapterKinds(chapter);
+  const main: ChapterKind | null = filter === 'all' ? (kinds[0] ?? null) : filter;
+  const kind = main ? KIND_LOOK[main] : null;
+  // Notes carry no score; MCQ and Written show their own.
+  const scored = filter !== 'notes';
+  const best = scored ? chapterBest(chapter, filter === 'mcq' || filter === 'written' ? filter : undefined) : null;
   const tone = best ? scoreTone(best.got, best.outOf) : null;
-  const glyph = chapterGlyph(chapter);
-  const kinds = kindsLine(chapter);
+  const iconInk = kind ? kind.icon : chapter.tint.icon;
+  const deco = chapter.friends ? DECO.users : main ? KIND_DECO[main] : DECO.book;
+  const spoken = kindsSpoken(kinds);
   return (
     <PressScale
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`${chapter.title}, ${best ? `best ${best.label}` : 'new'}`}
+      accessibilityLabel={`${chapter.title}${spoken ? `, ${spoken}` : ''}${best ? `, best ${best.label}` : scored ? ', new' : ''}`}
       accessibilityHint="Opens the chapter"
-      style={[styles.card, { backgroundColor: chapter.tint.card }]}
+      style={[styles.card, { backgroundColor: kind ? kind.card : chapter.tint.card }]}
     >
       <View style={styles.deco} pointerEvents="none">
         <Svg width={130} height={130} viewBox="0 0 24 24">
           <Path
-            d={DECO[glyph] ?? ''}
-            stroke={chapter.tint.deco}
+            d={deco}
+            stroke={kind ? kind.deco : chapter.tint.deco}
             strokeWidth={1.6}
             fill="none"
             strokeLinecap="round"
@@ -207,20 +214,22 @@ function ChapterCard({ chapter, onOpen }: { chapter: Chapter; onOpen: () => void
       </View>
       <View style={styles.cardTop}>
         <View style={styles.ic}>
-          <Glyph name={glyph} size={22} color={chapter.tint.icon} strokeWidth={1.8} />
+          {chapter.friends || !kind ? (
+            <Glyph name={chapter.friends ? 'users' : 'book'} size={22} color={iconInk} strokeWidth={1.8} />
+          ) : (
+            <Art name={kind.art} size={22} color={iconInk} strokeWidth={1.9} />
+          )}
         </View>
-        <View style={styles.score}>
-          {tone ? <View style={[styles.dot, { backgroundColor: tone.dot }]} /> : null}
-          <Text style={[styles.scoreText, !best && styles.scoreNew]}>{best ? best.label : 'New'}</Text>
-        </View>
+        {scored ? (
+          <View style={styles.score}>
+            {tone ? <View style={[styles.dot, { backgroundColor: tone.dot }]} /> : null}
+            <Text style={[styles.scoreText, !best && styles.scoreNew]}>{best ? best.label : 'New'}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.cardBottom}>
         <View style={styles.cardText}>
-          {kinds ? (
-            <Text style={styles.kinds} numberOfLines={1}>
-              {kinds}
-            </Text>
-          ) : null}
+          <KindTags kinds={kinds} friends={chapter.friends} onColour />
           <Text style={styles.title} numberOfLines={2}>
             {chapter.title}
           </Text>
@@ -233,10 +242,9 @@ function ChapterCard({ chapter, onOpen }: { chapter: Chapter; onOpen: () => void
   );
 }
 
-// The big faded shape behind each card: the card's own icon, drawn large.
-const DECO: Partial<Record<GlyphName, string>> = {
+// The big faded shape behind a card with no kind of its own: a book, or a friend's.
+const DECO = {
   book: 'M12 6.8C10.4 5.6 8.1 5 5.2 5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1c2.9 0 5.2.6 6.8 1.8 1.6-1.2 3.9-1.8 6.8-1.8a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-2.9 0-5.2.6-6.8 1.8zM12 6.8v13',
-  pen: 'M15.5 5.5l3 3L9 18H6v-3zM13.5 7.5l3 3',
   users:
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 19.5c.6-3 3-4.8 6-4.8s5.4 1.8 6 4.8M16 4.6a3.4 3.4 0 0 1 0 6.3M18.2 14.9c1.5.7 2.5 2.4 2.8 4.6',
 };
@@ -480,13 +488,7 @@ const styles = StyleSheet.create({
   cardText: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
-  },
-  kinds: {
-    fontFamily: font.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
+    gap: 8,
   },
   title: {
     fontFamily: font.medium,

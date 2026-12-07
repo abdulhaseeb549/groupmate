@@ -41,6 +41,9 @@ export type Chapter = {
 
 export type ChapterFilter = 'all' | 'mcq' | 'written' | 'notes';
 
+/** What a chapter can hold; each has its own colour and icon (kindLook). */
+export type ChapterKind = 'mcq' | 'written' | 'notes';
+
 const MISSED = /:\s*missed$/i;
 
 export function chapterKey(title: string): string {
@@ -116,13 +119,29 @@ export function kindsLine(ch: Chapter): string {
   return parts.join(' · ');
 }
 
-/** The card's score: the first MCQ tried, else the first written set tried. */
-export function chapterBest(ch: Chapter): { got: number; outOf: number; label: string } | null {
-  const q = ch.mcq.find((x) => x.bestScore != null);
-  if (q && q.bestScore != null) return { got: q.bestScore, outOf: q.questionCount, label: `${q.bestScore}/${q.questionCount}` };
-  const w = ch.written.find((x) => x.bestMarks != null);
-  if (w && w.bestMarks != null) {
-    return { got: w.bestMarks, outOf: w.totalMarks, label: `${formatMarks(w.bestMarks)}/${w.totalMarks}` };
+/** The kinds a chapter holds, in the list's order: MCQ, Written, Notes. */
+export function chapterKinds(ch: Chapter): ChapterKind[] {
+  const kinds: ChapterKind[] = [];
+  if (ch.mcq.length) kinds.push('mcq');
+  if (ch.written.length) kinds.push('written');
+  if (ch.notesFrom) kinds.push('notes');
+  return kinds;
+}
+
+/**
+ * The card's score: the first MCQ tried, else the first written set tried.
+ * `only` keeps to one kind (the list filtered to MCQ or Written).
+ */
+export function chapterBest(ch: Chapter, only?: 'mcq' | 'written'): { got: number; outOf: number; label: string } | null {
+  if (only !== 'written') {
+    const q = ch.mcq.find((x) => x.bestScore != null);
+    if (q && q.bestScore != null) return { got: q.bestScore, outOf: q.questionCount, label: `${q.bestScore}/${q.questionCount}` };
+  }
+  if (only !== 'mcq') {
+    const w = ch.written.find((x) => x.bestMarks != null);
+    if (w && w.bestMarks != null) {
+      return { got: w.bestMarks, outOf: w.totalMarks, label: `${formatMarks(w.bestMarks)}/${w.totalMarks}` };
+    }
   }
   return null;
 }
