@@ -3,6 +3,7 @@ import { Animated, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-na
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PressScale, usePop } from './homeMotion';
 import { LineIcon } from './homeArt';
+import { SHEEN, Sheen } from './Sheen';
 import { DayEntry } from './dayPlan';
 import { formatClock } from '../../state/deadlines';
 import { colors, look } from '../../theme';
@@ -14,6 +15,11 @@ import { colors, look } from '../../theme';
  * "Tomorrow" or "Overdue". A ticked row turns green and stays, struck
  * through, until Home is opened again. When more are open than fit, the
  * title gets an arrow and opens the day.
+ *
+ * His note, 7 Dec ("too simple, flat"): a coloured card like the yellow one,
+ * the Study path's lavender with its quiet top-to-bottom gradient and the
+ * header's faint circles in the corner; the ticks and the Add button are
+ * white on it.
  */
 
 const FONT = {
@@ -22,7 +28,8 @@ const FONT = {
 };
 // Board values with no token.
 const RING = '#C9C4D6';
-const ROW_LINE = '#F1EFF4';
+// On the lavender: a white groove between rows, a lavender-tinted shadow.
+const ROW_LINE = 'rgba(255,255,255,0.92)';
 const DONE_INK = '#9D99A6';
 const PILL = {
   coral: { bg: '#FFF0EF', fg: colors.redText },
@@ -88,6 +95,13 @@ export function TodoCard({
 
   return (
     <View style={[s.card, style]}>
+      <Sheen fill={SHEEN.lavender} radius={28} />
+      <View style={s.decor} pointerEvents="none">
+        <Svg width={190} height={190} viewBox="0 0 190 190" style={s.circles}>
+          <Circle cx={95} cy={95} r={93} fill="#FFFFFF" opacity={0.5} />
+          <Circle cx={95} cy={95} r={56} fill="#FFFFFF" opacity={0.45} />
+        </Svg>
+      </View>
       <View style={s.head}>
         {more ? (
           <PressScale
@@ -282,12 +296,27 @@ const s = StyleSheet.create({
   // plan-swipe: 28 round, white, 12 / 14 / 10 / 6 inside.
   card: {
     borderRadius: 28,
-    backgroundColor: colors.surface,
+    backgroundColor: look.lavender,
     paddingTop: 12,
     paddingRight: 14,
     paddingBottom: 10,
     paddingLeft: 6,
-    boxShadow: '0 14px 28px rgba(28,22,51,0.08), 0 0 0 0.5px rgba(17,17,17,0.06)',
+    boxShadow: '0 14px 28px rgba(84,80,190,0.14)',
+  },
+  // The circles stay inside the card's corners; the card itself does not clip (its shadow would go).
+  decor: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 28,
+    overflow: 'hidden',
+  },
+  circles: {
+    position: 'absolute',
+    top: -78,
+    right: -62,
   },
   head: {
     height: 44,
@@ -329,7 +358,8 @@ const s = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: 14,
     borderRadius: 18,
-    backgroundColor: colors.purpleSoft,
+    backgroundColor: colors.surface,
+    boxShadow: '0 2px 8px rgba(63,68,184,0.10)',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -367,6 +397,7 @@ const s = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1.75,
     borderColor: RING,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { InviteModal } from '../InviteModal';
 import { PressScale } from '../home/homeMotion';
+import { SHEEN, Sheen } from '../home/Sheen';
 import { useAuth } from '../../state/AuthProvider';
 import { useChatUnread } from '../../state/chatUnread';
 import { conversationKey } from '../../state/messages';
@@ -17,7 +19,18 @@ import { card, font } from './ui';
  * Board TStudy2's "Group work": with a group project, the project (ring,
  * course · team · days left) and the team chat (newest line, unread badge),
  * then Invite / New project / Join; without one, start or join a project.
+ *
+ * The project card wears Home's project card look (his yes, 7 Dec: "do
+ * study card too"): the header's periwinkle with its quiet gradient and
+ * faint circles, white words, see-through white squares, a white ring.
  */
+
+// On the periwinkle (no tokens: white at a few strengths), as on Home's project card.
+const ON = '#FFFFFF';
+const ON_SOFT = 'rgba(255,255,255,0.82)';
+const GLASS = 'rgba(255,255,255,0.18)';
+const ON_LINE = 'rgba(255,255,255,0.2)';
+const ON_CHEVRON = 'rgba(255,255,255,0.72)';
 export function GroupWork() {
   const repo = useOptionalProject();
   const { setActiveTab, goToChat, openNewProject, openJoinProject } = useNavigation();
@@ -34,7 +47,12 @@ export function GroupWork() {
 
   return (
     <>
-      <View style={[card, styles.card]}>
+      <View style={[card, styles.card, styles.projectCard]}>
+        <Sheen fill={SHEEN.project} radius={24} />
+        <Svg width={190} height={190} viewBox="0 0 190 190" style={styles.circles} pointerEvents="none">
+          <Circle cx={95} cy={95} r={93} fill={ON} opacity={0.08} />
+          <Circle cx={95} cy={95} r={56} fill={ON} opacity={0.07} />
+        </Svg>
         <ProjectRows onProject={() => setActiveTab('projects')} onChat={() => goToChat()} />
       </View>
       <View style={styles.pills}>
@@ -47,22 +65,24 @@ export function GroupWork() {
   );
 }
 
-/** The project and team chat rows: the project page's ring number and the team chat's newest line. */
-function ProjectRows({ onProject, onChat }: { onProject: () => void; onChat: () => void }) {
-  const repo = useOptionalProject()!;
+/** "Past due", "Due today", "5 days left". */
+export function dueWords(daysLeft: number): string {
+  if (daysLeft < 0) return 'Past due';
+  if (daysLeft === 0) return 'Due today';
+  return `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
+}
+
+/**
+ * The team chat at a glance, here and on Home's project card: the team
+ * thread's newest line, and how many of the team's threads have something
+ * new. Needs a group project.
+ */
+export function useTeamChatGlance(): { unread: number; line: string } {
+  const { members, membersById } = useOptionalProject()!;
   const { session } = useAuth();
   const currentUserId = session?.user.id;
   const { summaries, isUnread } = useChatUnread();
-  const { project, projectState, members, membersById } = repo;
 
-  const daysLeft = daysUntil(project.dueDate, new Date());
-  const due =
-    daysLeft < 0 ? 'Past due' : daysLeft === 0 ? 'Due today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
-  // The same number as the project page's big ring (tasks done), one tap away, so the two never disagree.
-  const percent = Math.round(projectState.taskProgress.pct * 100);
-  const meta = [project.course, project.team, due].filter(Boolean).join(' · ');
-
-  // Team chat: the team thread's newest line; the badge counts threads with something new.
   const memberIds = new Set(members.map((m) => m.id));
   const unread = Object.values(summaries).filter(
     (s) => (s.conversation.type === 'group' || memberIds.has(s.conversation.otherUserId)) && isUnread(s.conversation)
@@ -73,7 +93,19 @@ function ProjectRows({ onProject, onChat }: { onProject: () => void; onChat: () 
       ? 'You'
       : membersById[team.lastAuthorId]?.name.split(' ')[0]
     : undefined;
-  const chatLine = team ? (author ? `${author}: ${team.preview}` : team.preview) : 'Say hi to your team';
+  const line = team ? (author ? `${author}: ${team.preview}` : team.preview) : 'Say hi to your team';
+  return { unread, line };
+}
+
+/** The project and team chat rows: the project page's ring number and the team chat's newest line. */
+function ProjectRows({ onProject, onChat }: { onProject: () => void; onChat: () => void }) {
+  const { project, projectState } = useOptionalProject()!;
+  const { unread, line: chatLine } = useTeamChatGlance();
+
+  const due = dueWords(daysUntil(project.dueDate, new Date()));
+  // The same number as the project page's big ring (tasks done), one tap away, so the two never disagree.
+  const percent = Math.round(projectState.taskProgress.pct * 100);
+  const meta = [project.course, project.team, due].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -83,16 +115,16 @@ function ProjectRows({ onProject, onChat }: { onProject: () => void; onChat: () 
         accessibilityLabel={`${project.name}, ${percent} percent done, ${meta}`}
         style={styles.row}
       >
-        <Ring size={40} percent={percent} mark={look.periwinkle} track={look.lavender} ink={look.periwinkleInk} />
+        <Ring size={40} percent={percent} mark={ON} track="rgba(255,255,255,0.28)" ink={ON} />
         <View style={styles.text}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, styles.onTitle]} numberOfLines={1}>
             {project.name}
           </Text>
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text style={[styles.meta, styles.onMeta]} numberOfLines={1}>
             {meta}
           </Text>
         </View>
-        <FrontIcon name="chevron" size={18} color="#B5B1C2" strokeWidth={2.2} />
+        <FrontIcon name="chevron" size={18} color={ON_CHEVRON} strokeWidth={2.2} />
       </PressScale>
       <PressScale
         onPress={onChat}
@@ -100,24 +132,24 @@ function ProjectRows({ onProject, onChat }: { onProject: () => void; onChat: () 
         accessibilityLabel={`Team chat, ${chatLine}${unread > 0 ? `, ${unread} new` : ''}`}
         style={styles.row}
       >
-        <View style={styles.divider} />
-        <View style={styles.square}>
-          <FrontIcon name="chat" size={20} color="#5A5FD6" strokeWidth={1.9} />
+        <View style={[styles.divider, styles.onDivider]} />
+        <View style={[styles.square, styles.glass]}>
+          <FrontIcon name="chat" size={20} color={ON} strokeWidth={1.9} />
         </View>
         <View style={styles.text}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, styles.onTitle]} numberOfLines={1}>
             Team chat
           </Text>
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text style={[styles.meta, styles.onMeta]} numberOfLines={1}>
             {chatLine}
           </Text>
         </View>
         {unread > 0 ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{unread}</Text>
+          <View style={[styles.badge, styles.onBadge]}>
+            <Text style={[styles.badgeText, styles.onBadgeText]}>{unread}</Text>
           </View>
         ) : (
-          <FrontIcon name="chevron" size={18} color="#B5B1C2" strokeWidth={2.2} />
+          <FrontIcon name="chevron" size={18} color={ON_CHEVRON} strokeWidth={2.2} />
         )}
       </PressScale>
     </>
@@ -153,6 +185,34 @@ function Pill({ icon, label, a11y, onPress }: { icon: FrontIconName; label: stri
 const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
+  },
+  // Home's project card: periwinkle under a quiet gradient, a periwinkle-tinted shadow.
+  projectCard: {
+    backgroundColor: look.periwinkle,
+    boxShadow: '0 12px 24px rgba(84,90,225,0.22)',
+  },
+  circles: {
+    position: 'absolute',
+    top: -78,
+    right: -62,
+  },
+  onTitle: {
+    color: ON,
+  },
+  onMeta: {
+    color: ON_SOFT,
+  },
+  glass: {
+    backgroundColor: GLASS,
+  },
+  onDivider: {
+    backgroundColor: ON_LINE,
+  },
+  onBadge: {
+    backgroundColor: ON,
+  },
+  onBadgeText: {
+    color: look.periwinkleInk,
   },
   row: {
     minHeight: 64,

@@ -7,6 +7,7 @@ import { BottomNav, NAV_HEIGHT, NavTab, navBottom } from '../components/BottomNa
 import { GlassScene, GlassTarget } from '../components/Glass';
 import { ActivitySheet } from '../components/ActivitySheet';
 import { TaskDetailModal } from '../components/TaskDetailModal';
+import { InviteModal } from '../components/InviteModal';
 import { HomeHeaderB } from '../components/home/HomeHeaderB';
 import { AgentCard } from '../components/home/AgentCard';
 import { clockOf, countdown, minutesUntil, nextClass, nextSession, useTodayClasses } from '../components/home/NextClassBar';
@@ -15,6 +16,7 @@ import { StatTiles } from '../components/home/StatTiles';
 import { DuoTiles } from '../components/home/DuoTiles';
 import { TodoCard } from '../components/home/TodoCard';
 import { HeroSwipe } from '../components/home/HeroSwipe';
+import { ProjectCard } from '../components/home/ProjectCard';
 import { Rise } from '../components/home/homeMotion';
 import { buildWeekPlan, DayEntry, dayTone, duePillLabel, WEEKDAY } from '../components/home/dayPlan';
 import { weekDates } from '../components/home/WeekStrip';
@@ -65,8 +67,9 @@ type Hero = {
  * student's own data; a tile with nothing to count yet says so ("–", "0 m").
  *
  * Works with no group project too (GroupMate is a study app first): only
- * the activity bell and the task sheet need one. Projects and team chat
- * live under Study now.
+ * the activity bell, the task sheet and the project card (the third card in
+ * the swipe row: progress, team chat) need one. Projects and team chat
+ * live under Study.
  */
 export function HomeScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
@@ -125,6 +128,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   // called unseen, or the dot would flash on every cold start.
   const [lastSeen, setLastSeen] = useState<string | null | undefined>(undefined);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const today = useMemo(() => new Date(), []);
   const week = useMemo(() => weekDates(today), [today]);
   const todayIndex = (today.getDay() + 6) % 7;
@@ -330,6 +334,13 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
   // Beside the yellow card the two keep one height: three rows match it with
   // the agent's note inside, two without. The rest: the title opens the day.
   const todoRows = hero && !agentNotice ? 2 : 3;
+  // The swipe row: the yellow card (if any), To do, the group project (if
+  // any). Alone, To do stands by itself at the top.
+  const swipe = !!hero || !!repo;
+  // The project card matches the row: the yellow card's height beside it,
+  // else To do's (two rows at least: the project and the team chat).
+  const todoShown = entries.length === 0 ? 1 : Math.min(entries.length, todoRows);
+  const projectRows = hero ? todoRows : Math.max(2, todoShown);
   // A row's dot: its subject's colour in the calendar. A deadline's course is
   // typed freely ("Maths" for the timetable's "Math"), so the match is loose.
   const toneFor = useMemo(() => subjectTones(subjects), [subjects]);
@@ -353,7 +364,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
       onOpenTask={(id) => setOpenTaskId(id)}
       onAdd={openAddDeadline}
       onOpenDay={() => openCalendar('day')}
-      style={hero ? styles.fill : agentNotice ? styles.afterAgent : undefined}
+      style={swipe ? styles.fill : agentNotice ? styles.afterAgent : undefined}
     />
   );
 
@@ -375,7 +386,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
             onWeek={() => openCalendar('day')}
             headline={headline}
             headlineTail={headlineTail}
-            onHeadline={hero ? () => setShowTodo((n) => n + 1) : undefined}
+            onHeadline={swipe ? () => setShowTodo((n) => n + 1) : undefined}
             week={week}
             tones={tones}
             selected={selected}
@@ -387,47 +398,59 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
           />
 
           <View style={[styles.sheet, { paddingBottom: navBottom(insets.bottom) + NAV_HEIGHT + 24 }]}>
-            {hero ? (
+            {!hero && agentNotice ? (
+              <Rise>
+                <AgentCard
+                  variant="card"
+                  change={agentNotice}
+                  onGone={() => setAgentNotice(null)}
+                  onOpen={(c) => openAgent({ name: 'change', change: c })}
+                />
+              </Rise>
+            ) : null}
+            {swipe ? (
               <HeroSwipe
-                showTodo={showTodo}
-                hero={
-                  <UpNextHero
-                    pill={hero.pill}
-                    title={hero.title}
-                    sub={hero.sub}
-                    art={hero.art}
-                    action={hero.action}
-                    countdown={hero.countdown}
-                    style={styles.fill}
-                    note={
-                      agentNotice ? (
-                        <AgentCard
-                          variant="band"
-                          heroAt={hero.at}
-                          change={agentNotice}
-                          onGone={() => setAgentNotice(null)}
-                          onOpen={(c) => openAgent({ name: 'change', change: c })}
-                        />
-                      ) : null
-                    }
-                  />
-                }
-                todo={todoCard}
+                show={showTodo}
+                showPage={hero ? 1 : 0}
+                style={!hero && agentNotice ? styles.swipeAfterAgent : undefined}
+                pages={[
+                  hero ? (
+                    <UpNextHero
+                      pill={hero.pill}
+                      title={hero.title}
+                      sub={hero.sub}
+                      art={hero.art}
+                      action={hero.action}
+                      countdown={hero.countdown}
+                      style={styles.fill}
+                      note={
+                        agentNotice ? (
+                          <AgentCard
+                            variant="band"
+                            heroAt={hero.at}
+                            change={agentNotice}
+                            onGone={() => setAgentNotice(null)}
+                            onOpen={(c) => openAgent({ name: 'change', change: c })}
+                          />
+                        ) : null
+                      }
+                    />
+                  ) : null,
+                  todoCard,
+                  repo ? (
+                    <ProjectCard
+                      rows={projectRows}
+                      onProject={() => setActiveTab('projects')}
+                      onChat={() => goToChat()}
+                      onTask={(id) => setOpenTaskId(id)}
+                      onInvite={() => setInviteOpen(true)}
+                      style={styles.fill}
+                    />
+                  ) : null,
+                ].filter((card) => card !== null)}
               />
             ) : (
-              <>
-                {agentNotice ? (
-                  <Rise>
-                    <AgentCard
-                      variant="card"
-                      change={agentNotice}
-                      onGone={() => setAgentNotice(null)}
-                      onOpen={(c) => openAgent({ name: 'change', change: c })}
-                    />
-                  </Rise>
-                ) : null}
-                <Rise>{todoCard}</Rise>
-              </>
+              <Rise>{todoCard}</Rise>
             )}
 
             <Rise delay={40}>
@@ -471,6 +494,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
         <>
           <ActivitySheet visible={activityOpen} onClose={() => setActivityOpen(false)} onOpenConversation={goToChat} />
           <TaskDetailModal taskId={openTaskId} onClose={() => setOpenTaskId(null)} />
+          <InviteModal visible={inviteOpen} onClose={() => setInviteOpen(false)} />
         </>
       ) : null}
     </GlassScene>
@@ -561,6 +585,10 @@ const styles = StyleSheet.create({
   },
   afterAgent: {
     marginTop: 16,
+  },
+  // The swipe row reaches 24 up into the space above it (see HeroSwipe): 16 under the agent's card.
+  swipeAfterAgent: {
+    marginTop: 16 - 24,
   },
   fadeB: {
     position: 'absolute',

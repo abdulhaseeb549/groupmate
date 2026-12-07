@@ -1,16 +1,26 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleProp,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { Rise } from './homeMotion';
 import { look } from '../../theme';
 
 /**
- * Board PlanSwipe (his idea, 7 Dec): the yellow card and To do side by side
- * in one swipe row. Each card is a little narrower than the screen, so the
- * next one's edge shows; two dots under them say which is showing. The two
- * cards keep one height (the taller one sets it).
+ * Board PlanSwipe (his idea, 7 Dec): Home's cards side by side in one swipe
+ * row: the yellow card, To do and (his ask, 7 Dec) the group project. Each
+ * card is a little narrower than the screen, so the next one's edge shows;
+ * a dot per card says which is showing. The cards keep one height (the
+ * tallest sets it).
  *
- * `showTodo` changing (to anything but 0) scrolls to To do: the header's
- * "3 to do today", or a day picked in the week strip.
+ * `show` changing (to anything but 0) scrolls to card `showPage` (To do):
+ * the header's "3 to do today", or a day picked in the week strip.
  */
 
 const SIDE = 20;
@@ -19,46 +29,74 @@ const GAP = 12;
 const PEEK = 24;
 const DOT_OFF = '#D3CFDD';
 
-export function HeroSwipe({ hero, todo, showTodo }: { hero: ReactNode; todo: ReactNode; showTodo: number }) {
+export function HeroSwipe({
+  pages,
+  show,
+  showPage,
+  style,
+}: {
+  pages: ReactNode[];
+  show: number;
+  showPage: number;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { width } = useWindowDimensions();
+  const n = pages.length;
   const cardW = Math.round(Math.min(width - 2 * SIDE - PEEK, 440));
-  // The farthest it scrolls: To do sits SIDE from the right edge, the yellow card's edge on the left.
-  const end = Math.max(0, 2 * cardW + GAP + 2 * SIDE - width);
+  // The farthest it scrolls: the last card sits SIDE from the right edge.
+  const end = Math.max(0, n * cardW + (n - 1) * GAP + 2 * SIDE - width);
+  // Where each card comes to rest: the first and the last against their
+  // side of the screen, one between them in the middle (both neighbours peek).
+  const offsets = pages.map((_, i) => {
+    if (i === 0) return 0;
+    if (i === n - 1) return end;
+    return Math.min(end, Math.max(0, Math.round(SIDE + i * (cardW + GAP) + cardW / 2 - width / 2)));
+  });
   const ref = useRef<ScrollView>(null);
   const [page, setPage] = useState(0);
+  const current = Math.min(page, n - 1);
 
   useEffect(() => {
-    if (showTodo > 0) ref.current?.scrollTo({ x: end, animated: true });
-    // Only a new request scrolls; a resize keeps the page it is on.
+    if (show > 0) ref.current?.scrollTo({ x: offsets[Math.min(showPage, n - 1)] ?? 0, animated: true });
+    // Only a new request scrolls; a resize keeps the card it is on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTodo]);
+  }, [show]);
 
   function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    setPage(e.nativeEvent.contentOffset.x > end / 2 ? 1 : 0);
+    const x = e.nativeEvent.contentOffset.x;
+    let near = 0;
+    offsets.forEach((o, i) => {
+      if (Math.abs(o - x) < Math.abs(offsets[near] - x)) near = i;
+    });
+    setPage(near);
   }
 
   return (
-    <View style={s.wrap}>
+    <View style={[s.wrap, style]}>
       <Rise>
         <ScrollView
           ref={ref}
           horizontal
           showsHorizontalScrollIndicator={false}
-          snapToOffsets={[0, end]}
+          snapToOffsets={offsets}
           decelerationRate="fast"
           disableIntervalMomentum
           onScroll={onScroll}
           scrollEventThrottle={32}
           contentContainerStyle={s.row}
         >
-          <View style={[s.page, { width: cardW }]}>{hero}</View>
-          <View style={[s.page, { width: cardW }]}>{todo}</View>
+          {pages.map((card, i) => (
+            <View key={i} style={[s.page, { width: cardW }]}>
+              {card}
+            </View>
+          ))}
         </ScrollView>
       </Rise>
       {/* Outside the Rise: its Android shadow room would move an absolute child. */}
       <View style={s.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <View style={[s.dot, page === 0 && s.dotOn]} />
-        <View style={[s.dot, page === 1 && s.dotOn]} />
+        {pages.map((_, i) => (
+          <View key={i} style={[s.dot, current === i && s.dotOn]} />
+        ))}
       </View>
     </View>
   );
