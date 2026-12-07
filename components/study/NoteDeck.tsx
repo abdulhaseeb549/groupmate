@@ -13,6 +13,8 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useReduceMotion } from '../home/homeMotion';
+import { Art } from '../books/bookArt';
+import { KIND_LOOK } from './kindLook';
 import { font } from './ui';
 
 /**
@@ -504,7 +506,6 @@ export const GOLD = '#E0A400';
 export const CHIP_INK = '#6B5000';
 
 export function NoteFace({
-  number,
   chip,
   heading,
   formula,
@@ -513,7 +514,6 @@ export function NoteFace({
   enter,
   isTop,
 }: {
-  number: number;
   chip?: ReactNode;
   heading: string;
   formula?: string | null;
@@ -526,7 +526,9 @@ export function NoteFace({
     <CardScroll isTop={isTop}>
       <View style={face.headRow}>
         <Arrive enter={enter} order={0}>
-          <Text style={face.no}>{String(number).padStart(2, '0')}</Text>
+          <View style={face.kind}>
+            <Art name={KIND_LOOK.notes.art} size={21} color={KIND_LOOK.notes.icon} />
+          </View>
         </Arrive>
         {chip ? (
           <Arrive enter={enter} order={1} style={face.chipWrap}>
@@ -664,14 +666,14 @@ const face = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  // The screen's one hero.
-  no: {
-    fontFamily: font.display,
-    fontSize: 32,
-    lineHeight: 36,
-    letterSpacing: -0.6,
-    color: GOLD,
-    fontVariant: ['tabular-nums'],
+  // No 01, 02 (his 7 Dec ask): the Notes mark on a pale tile.
+  kind: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipWrap: {
     flexShrink: 1,

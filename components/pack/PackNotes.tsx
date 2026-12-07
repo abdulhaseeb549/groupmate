@@ -99,7 +99,6 @@ export function PackNotes({ topInset, bottomInset, notes, onClose, onDone }: Pro
               const c = notes[n];
               return (
                 <NoteFace
-                  number={n + 1}
                   enter={enter}
                   isTop={isTop}
                   heading={c.heading}

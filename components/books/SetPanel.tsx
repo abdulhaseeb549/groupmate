@@ -109,8 +109,8 @@ export function LevelMix({ levels }: { levels: (QuestionLevel | null | undefined
 }
 
 /**
- * The set before it starts: a numbered tile per question with its level's
- * bars, and the count of each level under them. Never the questions
+ * The set before it starts: a tile per question with its level's
+ * bars (no number: his 7 Dec ask), and the count of each level under them. Never the questions
  * themselves: they stay unseen until the test begins.
  */
 export function SetMap({ tone, levels }: { tone: KeyTone; levels: (QuestionLevel | null | undefined)[] }) {
@@ -132,10 +132,9 @@ export function SetMap({ tone, levels }: { tone: KeyTone; levels: (QuestionLevel
       <View style={[h.map, { gap }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {levels.map((level, i) => (
           <View key={i} style={[h.tile, { width: tile, height, backgroundColor: tone.pale }, long && h.tileLong]}>
-            <Text style={[h.tileNo, long && h.tileNoLong, { color: tone.ink }]}>{String(i + 1).padStart(2, '0')}</Text>
-            <View style={h.bars}>
+            <View style={[h.bars, h.tileBars]}>
               {[0, 1, 2].map((b) => (
-                <View key={b} style={[h.bar, long && h.barLong, { backgroundColor: b < bars(level) ? look.navy : '#FFFFFF' }]} />
+                <View key={b} style={[h.tileBar, long && h.tileBarLong, { backgroundColor: b < bars(level) ? look.navy : '#FFFFFF' }]} />
               ))}
             </View>
           </View>
@@ -300,9 +299,10 @@ const h = StyleSheet.create({
   map: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
   tileLong: { borderRadius: 12, gap: 4 },
-  tileNo: { fontFamily: font.semiBold, fontSize: 14, lineHeight: 18, fontVariant: ['tabular-nums'] },
-  tileNoLong: { fontSize: 12, lineHeight: 15 },
-  barLong: { width: 3, height: 8 },
+  // the map's bars carry the tile on their own now (no number), so a little bigger than the legend's
+  tileBars: { gap: 3 },
+  tileBar: { width: 5, height: 16, borderRadius: 2.5 },
+  tileBarLong: { width: 4, height: 12, borderRadius: 2 },
   legend: { marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   pickGap: { marginTop: 12 },

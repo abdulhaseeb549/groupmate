@@ -137,9 +137,6 @@ export function KeyPoints({ notes, tone }: { notes: PackNote[]; tone: KeyTone })
           >
             <LinearGradient colors={[top, tone.pale]} style={k.fill}>
               <View style={k.top}>
-                <View style={k.no}>
-                  <Text style={[k.noText, { color: tone.ink }]}>{String(i + 1).padStart(2, '0')}</Text>
-                </View>
                 <Text style={[k.heading, { color: tone.ink }]} numberOfLines={1}>
                   {p.heading}
                 </Text>
@@ -184,16 +181,6 @@ const k = StyleSheet.create({
   card: { borderRadius: 24 },
   fill: { flex: 1, minHeight: 188, borderRadius: 24, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  no: {
-    height: 26,
-    minWidth: 36,
-    paddingHorizontal: 8,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  noText: { fontFamily: font.semiBold, fontSize: 12.5, lineHeight: 16, fontVariant: ['tabular-nums'] },
   heading: { flex: 1, fontFamily: font.medium, fontSize: 13, lineHeight: 17 },
   text: { fontFamily: font.medium, fontSize: 15.5, lineHeight: 23, color: KP_INK },
   src: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 },

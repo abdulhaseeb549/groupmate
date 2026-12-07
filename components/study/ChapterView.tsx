@@ -7,7 +7,9 @@ import { PressScale, Rise } from '../home/homeMotion';
 import { QuizSummary } from '../../state/studyQuiz';
 import { WrittenSummary } from '../../state/writtenQuiz';
 import { colors, look } from '../../theme';
+import { Art } from '../books/bookArt';
 import { Chapter, ChapterPart, chapterParts, nextPart, partDone, partKey, partText } from './chapters';
+import { KIND_LOOK } from './kindLook';
 import { BottomBar, CircleButton, ErrorNote, font, Glyph, GlyphName, PlayMark, PrimaryButton, tint } from './ui';
 
 /**
@@ -123,10 +125,15 @@ export function ChapterView({
                 key={key}
                 onPress={() => onOpenPart(p)}
                 accessibilityRole="button"
-                accessibilityLabel={`${String(i + 1).padStart(2, '0')}, ${title}, ${sub}${done ? ', done' : isNext ? ', next' : ''}`}
+                accessibilityLabel={`${title}, ${sub}${done ? ', done' : isNext ? ', next' : ''}`}
                 style={[styles.part, isNext && styles.partNext]}
               >
-                <Text style={[styles.num, isNext && styles.numNext]}>{String(i + 1).padStart(2, '0')}</Text>
+                {/* No 01, 02 (his 7 Dec ask): the part's kind, in its colour */}
+                <View style={styles.kindSlot}>
+                  <View style={[styles.kindIcon, { backgroundColor: KIND_LOOK[p.kind].card }]}>
+                    <Art name={KIND_LOOK[p.kind].art} size={21} color={KIND_LOOK[p.kind].icon} />
+                  </View>
+                </View>
                 <View style={styles.flexText}>
                   <Text style={styles.ptitle} numberOfLines={1}>
                     {title}
@@ -449,17 +456,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     boxShadow: '0 0 0 1.5px #7479EE, 0 10px 22px rgba(116,121,238,0.14)',
   },
-  num: {
+  kindSlot: {
     width: 52,
-    textAlign: 'center',
-    fontFamily: font.medium,
-    fontSize: 18,
-    lineHeight: 22,
-    letterSpacing: -0.2,
-    color: '#C3C5F7',
+    alignItems: 'center',
   },
-  numNext: {
-    color: look.periwinkle,
+  kindIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   ptitle: {
     fontFamily: font.medium,

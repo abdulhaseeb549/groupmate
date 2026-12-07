@@ -7,7 +7,7 @@ import { KeyTone, marked, mix, noteMeta } from './KeyPoints';
 
 /**
  * The Notes tab: the chapter's notes as one page. Each note is a topic with
- * a numbered tile in the subject's colour, where it came from under its name,
+ * a tile in the subject's colour (the Notes mark, no number: his 7 Dec ask), where it came from under its name,
  * and its points on a thread, the words to remember marked like a
  * highlighter (as on the Revise cards).
  */
@@ -24,7 +24,7 @@ export function NotesPage({ notes, tone }: { notes: PackNote[]; tone: KeyTone })
           <View key={i} style={[n.topic, i > 0 && n.rule]}>
             <View style={n.head}>
               <View style={[n.no, { backgroundColor: tone.pale }]}>
-                <Text style={[n.noText, { color: tone.ink }]}>{String(i + 1).padStart(2, '0')}</Text>
+                <Art name="notes" size={20} color={tone.ink} />
               </View>
               <View style={n.headText}>
                 <Text style={n.title} accessibilityRole="header">
@@ -93,7 +93,6 @@ const n = StyleSheet.create({
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   no: { width: TILE, height: TILE, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  noText: { fontFamily: font.semiBold, fontSize: 14, lineHeight: 18, fontVariant: ['tabular-nums'] },
   headText: { flex: 1, minWidth: 0, gap: 3 },
   title: { fontFamily: font.medium, fontSize: 16, lineHeight: 21, color: colors.ink },
   src: { flexDirection: 'row', alignItems: 'center', gap: 5 },

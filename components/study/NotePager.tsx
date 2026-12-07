@@ -55,7 +55,6 @@ export function NotePager({ pages, onIndexChange, onDone }: Props) {
             const p = pages[i];
             return (
               <NoteFace
-                number={i + 1}
                 enter={enter}
                 isTop={isTop}
                 heading={p.heading}
