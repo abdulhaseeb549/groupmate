@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
-import { Difficulty, QuestionLevel } from '../../state/studyQuiz';
+import { Difficulty } from '../../state/studyQuiz';
 import { colors, look } from '../../theme';
 import { font, Glyph, GlyphName, scoreTone } from '../study/ui';
 import { KeyTone, mix } from './KeyPoints';
@@ -9,8 +9,8 @@ import { KeyTone, mix } from './KeyPoints';
 /**
  * A chapter's MCQs and Written tabs: the set as a lipped tile in the
  * subject's colour (the last score on a ring, or the set's mark when it isn't
- * tried yet) and, for MCQs, a map of the set by level. The questions
- * themselves only show once the set starts.
+ * tried yet). The questions themselves only show once the set starts. (The
+ * map of the set by level went on 7 Dec: the bars were a puzzle, not help.)
  */
 
 export function SetHero({
@@ -20,6 +20,8 @@ export function SetHero({
   meta,
   got,
   outOf,
+  fresh = 'Not tried yet',
+  scored = 'Last time',
 }: {
   tone: KeyTone;
   icon: GlyphName;
@@ -27,6 +29,10 @@ export function SetHero({
   meta: string | null;
   got: number | null;
   outOf: number | null;
+  /** The chip before any score ("First try counts" on a set shared with the class). */
+  fresh?: string;
+  /** The word before the score's mood ("First try" on a shared set: the go the ranking keeps). */
+  scored?: string;
 }) {
   const has = got != null && outOf != null && outOf > 0;
   const t = has ? scoreTone(got!, outOf!) : null;
@@ -39,7 +45,7 @@ export function SetHero({
     <View
       style={[h.hero, { boxShadow: `0 3px 0 ${lip}, 0 10px 22px rgba(28,22,51,0.07)` }]}
       accessible
-      accessibilityLabel={[title, meta, has ? `Last score ${got} of ${outOf}` : 'Not tried yet'].filter(Boolean).join('. ')}
+      accessibilityLabel={[title, meta, has ? `${scored === 'Last time' ? 'Last score' : scored} ${got} of ${outOf}` : fresh].filter(Boolean).join('. ')}
     >
       <LinearGradient colors={[top, tone.pale]} style={h.heroFill}>
         <View style={h.ring}>
@@ -73,78 +79,10 @@ export function SetHero({
           <Text style={h.title}>{title}</Text>
           {meta ? <Text style={[h.meta, { color: tone.ink }]}>{meta}</Text> : null}
           <View style={[h.chip, { backgroundColor: t ? t.bg : 'rgba(255,255,255,0.92)' }]}>
-            <Text style={[h.chipText, { color: t ? t.fg : tone.ink }]}>{t ? `Last time · ${t.word}` : 'Not tried yet'}</Text>
+            <Text style={[h.chipText, { color: t ? t.fg : tone.ink }]}>{t ? `${scored} · ${t.word}` : fresh}</Text>
           </View>
         </View>
       </LinearGradient>
-    </View>
-  );
-}
-
-const LEVELS: { key: QuestionLevel; label: string; bars: number }[] = [
-  { key: 'remember', label: 'Remember', bars: 1 },
-  { key: 'understand', label: 'Understand', bars: 2 },
-  { key: 'apply', label: 'Apply', bars: 3 },
-];
-
-/** "3 Remember · 1 Understand · 1 Apply", with the level bars. Null for sets without levels. */
-export function LevelMix({ levels }: { levels: (QuestionLevel | null | undefined)[] }) {
-  const counts = LEVELS.map((l) => ({ ...l, n: levels.filter((x) => x === l.key).length })).filter((l) => l.n > 0);
-  if (counts.length === 0) return null;
-  return (
-    <View style={h.mix}>
-      {counts.map((l) => (
-        <View key={l.key} style={h.mixChip} accessible accessibilityLabel={`${l.n} ${l.label}`}>
-          <View style={h.bars}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={[h.bar, { backgroundColor: i < l.bars ? look.navy : '#E4E1EE' }]} />
-            ))}
-          </View>
-          <Text style={h.mixNum}>{l.n}</Text>
-          <Text style={h.mixText}>{l.label}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * The set before it starts: a tile per question with its level's
- * bars (no number: his 7 Dec ask), and the count of each level under them. Never the questions
- * themselves: they stay unseen until the test begins.
- */
-export function SetMap({ tone, levels }: { tone: KeyTone; levels: (QuestionLevel | null | undefined)[] }) {
-  const { width } = useWindowDimensions();
-  const n = levels.length;
-  if (n === 0) return null;
-  // Even rows: up to six a row for a short set (5 → 5, 10 → 5 + 5), eight
-  // for a long one (20 → 7 + 7 + 6, 30 → 8 + 8 + 8 + 6), smaller tiles.
-  const long = n > 12;
-  const rows = Math.ceil(n / (long ? 8 : 6));
-  const cols = Math.ceil(n / rows);
-  const gap = long ? 8 : 10;
-  const inner = Math.min(width, 520) - 40 - 32;
-  const tile = Math.min(64, Math.floor((inner - (cols - 1) * gap) / cols));
-  const height = n <= 6 ? 60 : long ? 42 : 52;
-  const bars = (level: QuestionLevel | null | undefined) => LEVELS.find((l) => l.key === level)?.bars ?? 0;
-  return (
-    <View style={h.paper}>
-      <View style={[h.map, { gap }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {levels.map((level, i) => (
-          <View key={i} style={[h.tile, { width: tile, height, backgroundColor: tone.pale }, long && h.tileLong]}>
-            <View style={[h.bars, h.tileBars]}>
-              {[0, 1, 2].map((b) => (
-                <View key={b} style={[h.tileBar, long && h.tileBarLong, { backgroundColor: b < bars(level) ? look.navy : '#FFFFFF' }]} />
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-      {levels.some((l) => l) ? (
-        <View style={h.legend}>
-          <LevelMix levels={levels} />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -165,34 +103,6 @@ const DIFFICULTY: { key: Difficulty; label: string; bars: number }[] = [
 
 export function difficultyWord(d: Difficulty): string {
   return DIFFICULTY.find((x) => x.key === d)?.label ?? 'Medium';
-}
-
-/**
- * The levels a set of `size` gets at `difficulty`: study-pack's mix (6 Dec),
- * easy first. The map shows it before the set is made.
- */
-export function plannedLevels(size: number, difficulty: Difficulty): QuestionLevel[] {
-  let remember: number;
-  let understand: number;
-  let apply: number;
-  if (difficulty === 'easy') {
-    understand = Math.round(size * 0.35);
-    remember = size - understand;
-    apply = 0;
-  } else if (difficulty === 'hard') {
-    understand = Math.round(size * 0.35);
-    apply = size - understand;
-    remember = 0;
-  } else {
-    remember = Math.max(1, Math.round(size * 0.3));
-    apply = Math.max(1, Math.round(size * 0.3));
-    understand = Math.max(1, size - remember - apply);
-  }
-  const out: QuestionLevel[] = [];
-  for (let i = 0; i < remember; i++) out.push('remember');
-  for (let i = 0; i < understand; i++) out.push('understand');
-  for (let i = 0; i < apply; i++) out.push('apply');
-  return out.slice(0, size);
 }
 
 /** Make your own set: how many questions, how hard. The chosen one is navy. */
@@ -275,35 +185,14 @@ const h = StyleSheet.create({
   meta: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 16 },
   chip: { marginTop: 4, height: 26, paddingHorizontal: 10, borderRadius: 13, justifyContent: 'center' },
   chipText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16 },
-  mix: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  mixChip: {
-    height: 32,
-    paddingHorizontal: 11,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    boxShadow: '0 0 0 0.5px rgba(17,17,17,0.1)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   bar: { width: 3.5, height: 10, borderRadius: 2 },
-  mixNum: { fontFamily: font.semiBold, fontSize: 13, lineHeight: 17, color: colors.ink, fontVariant: ['tabular-nums'] },
-  mixText: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, color: colors.muted },
   paper: {
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     padding: 16,
     boxShadow: '0 10px 26px rgba(28,22,51,0.07), 0 0 0 0.5px rgba(17,17,17,0.06)',
   },
-  map: { flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  tileLong: { borderRadius: 12, gap: 4 },
-  // the map's bars carry the tile on their own now (no number), so a little bigger than the legend's
-  tileBars: { gap: 3 },
-  tileBar: { width: 5, height: 16, borderRadius: 2.5 },
-  tileBarLong: { width: 4, height: 12, borderRadius: 2 },
-  legend: { marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   pickGap: { marginTop: 12 },
   pickLabel: { width: 72, fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },

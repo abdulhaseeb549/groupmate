@@ -414,8 +414,10 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
   const { data, error } = await supabase
     .from('quizzes')
     // No owner filter: RLS returns your own quizzes plus the ones you joined
-    // with a code (migration 0027).
+    // with a code (migration 0027). Shared sets (0042) have their own place,
+    // "From your class" on Study, so they never double up as chapters here.
     .select('id, owner_id, title, difficulty, question_count, best_score, notes')
+    .neq('origin', 'shared')
     .order('created_at', { ascending: false });
   if (error) throw error;
 

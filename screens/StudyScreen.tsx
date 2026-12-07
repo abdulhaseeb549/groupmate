@@ -42,6 +42,7 @@ import {
   WrittenSummary,
 } from '../state/writtenQuiz';
 import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
+import { sharedSetApi } from '../state/sharedSets';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { PdfFileInput, pickStudyPdf, PickedStudyPdf } from '../utils/pdfPicker';
@@ -91,7 +92,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const { session } = useAuth();
   const { hasUnread } = useChatUnread();
   const userId = session?.user.id;
-  const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions } = useNavigation();
+  const { studySetupRequested, clearStudySetupRequest, bookQuestions, clearBookQuestions, openPack } = useNavigation();
 
   const [phase, setPhase] = useState<Phase>('home');
   // Whether "Your chapters" is open under the first screen: where a chapter
@@ -1007,6 +1008,12 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
         onClose={() => setJoinOpen(false)}
         onJoined={async (quizId) => {
           setJoinOpen(false);
+          // A chapter's MCQs a friend sent on WhatsApp (0042): their own page, start and ranking.
+          const shared = await sharedSetApi.open(quizId);
+          if (shared.ok) {
+            openPack({ name: 'sharedSet', quizId });
+            return;
+          }
           await refreshList();
           try {
             const questions = await fetchQuizQuestions(quizId);

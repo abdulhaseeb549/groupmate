@@ -32,7 +32,9 @@ export type PackRoute =
       step?: 'notes' | 'mcq' | 'written' | 'done';
       /** Where closing returns to (the book whose chapter was played). */
       back?: PackRoute;
-    };
+    }
+  /** A set shared with your class or by a friend's code (migration 0042): start, play, the ranking. */
+  | { name: 'sharedSet'; quizId: string };
 
 export function isBooksRoute(r: PackRoute): boolean {
   return (

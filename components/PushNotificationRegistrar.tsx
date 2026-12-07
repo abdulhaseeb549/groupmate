@@ -4,11 +4,14 @@ import { emitMessagePush, pushConversationKey } from '../state/chatSignals';
 import { useNavigation } from '../state/NavigationProvider';
 import { configureNotificationHandler, registerForPushNotificationsAsync, savePushToken } from '../state/pushNotifications';
 import { useOptionalProject, useProjectLoader } from '../state/ProjectRepository';
+import { useIncomingSetLinks } from '../utils/setLink';
 
 type NotificationData = {
-  kind?: 'message' | 'task_assigned' | 'nudge';
+  kind?: 'message' | 'task_assigned' | 'nudge' | 'class_set';
   projectId?: string;
   conversationOtherUserId?: string | null;
+  /** class_set: the set a classmate shared (migration 0042). */
+  quizId?: string;
 };
 
 /**
@@ -20,7 +23,7 @@ type NotificationData = {
  * notifications plan for why that's an accepted v1 gap, not an oversight).
  */
 export function PushNotificationRegistrar({ userId }: { userId: string }) {
-  const { goToChat, setActiveTab } = useNavigation();
+  const { goToChat, setActiveTab, openPack } = useNavigation();
   // Mounted with or without a group project (a study-only student still
   // gets the morning summary push), so the project is optional here.
   const currentProjectId = useOptionalProject()?.project.id ?? null;
@@ -50,9 +53,21 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
     return () => subscription.remove();
   }, []);
 
+  // groupmate://set/CODE: a set a friend sent on WhatsApp opens on its own page.
+  useIncomingSetLinks((quizId) => {
+    setActiveTab('study');
+    openPack({ name: 'sharedSet', quizId });
+  });
+
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as NotificationData;
+      // A classmate shared a set with your class: straight to it.
+      if (data.kind === 'class_set' && typeof data.quizId === 'string') {
+        setActiveTab('study');
+        openPack({ name: 'sharedSet', quizId: data.quizId });
+        return;
+      }
       if (!data.projectId) return;
       // Only switch if it's actually a different project — switchProject
       // refetches everything, which would flash a loading screen for the
@@ -66,7 +81,7 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
       }
     });
     return () => subscription.remove();
-  }, [currentProjectId, switchProject, goToChat, setActiveTab]);
+  }, [currentProjectId, switchProject, goToChat, setActiveTab, openPack]);
 
   return null;
 }

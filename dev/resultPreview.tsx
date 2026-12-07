@@ -15,10 +15,10 @@ import { Book } from '../state/books';
  * one right. Preview only (PreviewGate).
  */
 
-type PoolItem = Omit<ReviewItem, 'picked' | 'source' | 'slips'> & { page: number; slip: string };
+export type PoolItem = Omit<ReviewItem, 'picked' | 'source' | 'slips'> & { page: number; slip: string };
 
 // `slip`: why the option after the right one (the preview's wrong pick) is tempting.
-const POOL: PoolItem[] = [
+export const POOL: PoolItem[] = [
   { prompt: 'Which nerve pierces pectoralis minor?', choices: ['Lateral pectoral nerve', 'Medial pectoral nerve', 'Long thoracic nerve', 'Thoracodorsal nerve'], correctIndex: 1, explanation: 'The medial pectoral nerve passes through pectoralis minor to reach pectoralis major.', page: 52, slip: 'The long thoracic nerve also runs on the chest wall, so it feels close by.' },
   { prompt: 'Pectoralis major is inserted into the…', choices: ['Medial lip of the bicipital groove', 'Floor of the bicipital groove', 'Lateral lip of the bicipital groove', 'Lesser tubercle'], correctIndex: 2, explanation: 'Its tendon is inserted into the lateral lip of the intertubercular (bicipital) groove.', page: 51, slip: 'Subscapularis goes to the lesser tubercle, right beside the groove.' },
   { prompt: 'Pectoralis minor arises from which ribs?', choices: ['1st to 3rd', '3rd to 5th', '5th to 7th', '2nd to 6th'], correctIndex: 1, explanation: 'It arises from the 3rd, 4th and 5th ribs near their costal cartilages.', page: 52, slip: 'Serratus anterior starts lower down, so the rib numbers blur together.' },

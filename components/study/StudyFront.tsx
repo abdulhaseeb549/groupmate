@@ -14,6 +14,7 @@ import { formatShortDate, formatTime } from '../../utils/dates';
 import { Chapter, chapterParts, kindsLine, partDone } from './chapters';
 import { FrontIcon, FrontIconName } from './frontIcons';
 import { Ring, subjectHues } from './frontParts';
+import { ClassSetsCard, useSharedSets } from './ClassSets';
 import { GroupWork } from './GroupWork';
 import { LastOpened } from './lastOpened';
 import { useBooks, useUpcomingExams } from './studyFacts';
@@ -56,6 +57,8 @@ export function StudyFront({
   const syllabus = useSyllabusPercent(!packOpen, packOpen);
   const books = useBooks(packOpen);
   const exams = useUpcomingExams(agentRoutes.length);
+  // Sets shared with you (0042): read again when a set or the books close.
+  const sharedSets = useSharedSets(packOpen);
   const [pack, setPack] = useState<Pack | null>(null);
   useEffect(() => {
     if (packOpen) return;
@@ -140,6 +143,12 @@ export function StudyFront({
         {continueChapter ? (
           <Rise delay={60}>
             <ContinueCard chapter={continueChapter} at={continueAt} onPress={() => onOpenChapter(continueChapter)} />
+          </Rise>
+        ) : null}
+
+        {sharedSets && sharedSets.length > 0 ? (
+          <Rise delay={80}>
+            <ClassSetsCard sets={sharedSets} onOpen={(set) => openPack({ name: 'sharedSet', quizId: set.quizId })} />
           </Rise>
         ) : null}
 

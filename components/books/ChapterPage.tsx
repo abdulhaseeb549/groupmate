@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useHeaderScrim } from '../StatusScrim';
@@ -16,6 +16,9 @@ import { ChapterRevision, RevisionDay } from '../../state/revision';
 import { shortDate } from '../../state/studyCall';
 import { LastSet, loadLastSet, saveLastSet } from '../../state/lastSet';
 import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../../state/studyPack';
+import { setShareMessage, sharedSetApi, ShareTarget } from '../../state/sharedSets';
+import { ShareClassCard } from '../share/ShareClassCard';
+import { ShareSetSheet } from '../share/ShareSetSheet';
 import { Difficulty } from '../../state/studyQuiz';
 import { MarkedAnswer } from '../../state/writtenQuiz';
 import { colors, look } from '../../theme';
@@ -25,7 +28,7 @@ import { bookTone, pagesLabel, splitVolume } from './chapterStatus';
 import { RevisionRoad } from './RevisionRoad';
 import { KeyPoints } from './KeyPoints';
 import { NotesPage } from './NotesPage';
-import { difficultyWord, plannedLevels, QUIZ_TONE, SET_SIZES, SetBuilder, SetHero, SetMap } from './SetPanel';
+import { difficultyWord, QUIZ_TONE, SET_SIZES, SetBuilder, SetHero } from './SetPanel';
 import { ReviewItem, TestReview } from './TestReview';
 
 /**
@@ -101,7 +104,25 @@ type Result = {
   previous: { score: number; total: number } | null;
   /** Only the questions missed, for Redo the 4 wrong ones; null when none were. */
   fix: PackQuiz | null;
+  /** The set's own quiz, when it can be shared with the class (the MCQs tab's sets); else null. */
+  shareQuizId: string | null;
 };
+
+/** What the share sheet has done for the result on screen (migration 0042). */
+type ShareState = {
+  open: boolean;
+  /** Null while loading; [] when you're in no class. */
+  targets: ShareTarget[] | null;
+  /** False when sharing isn't on the server yet: the card stays hidden. */
+  ready: boolean;
+  sharedTo: string[];
+  copy: { quizId: string; code: string } | null;
+  sharing: boolean;
+  sending: boolean;
+  error: string | null;
+};
+
+const NO_SHARE: ShareState = { open: false, targets: null, ready: true, sharedTo: [], copy: null, sharing: false, sending: false, error: null };
 
 const TEST_COUNT = 5;
 const HEAD_GRADIENT = ['#6C80F6', '#7479EE', '#7A70E9'] as const;
@@ -150,6 +171,7 @@ export function ChapterPage({
   const [pick, setPick] = useState<SetChoice | null>(null);
   const [setLoading, setSetLoading] = useState(false);
   const [lastSet, setLastSet] = useState<LastSet | null>(null);
+  const [share, setShare] = useState<ShareState>(NO_SHARE);
 
   // Study's clock on every set here; at zero the set ends (unanswered count as wrong).
   const runRef = useRef<Run | null>(null);
@@ -350,9 +372,18 @@ export function ChapterPage({
       revisedDay: done.kind === 'test' ? revision?.due?.day ?? null : null,
       previous,
       fix: missed.length > 0 ? { ...done.quiz, questions: missed } : null,
+      shareQuizId: (done.kind === 'mcq' || done.kind === 'set') && done.quiz.id ? done.quiz.id : null,
     });
     setRun(null);
     setStage('result');
+    // Share with your class (0042): the classes, for the card at the top of the result.
+    setShare(NO_SHARE);
+    if ((done.kind === 'mcq' || done.kind === 'set') && done.quiz.id) {
+      void sharedSetApi.targets().then((out) => {
+        if (!alive.current) return;
+        setShare((st) => (out.ok ? { ...st, targets: out.data } : { ...st, targets: [], ready: out.code !== 'not_ready' }));
+      });
+    }
     if (done.kind === 'mcq' && pack) {
       setPack({ ...pack, mcqScore: score, mcqTotal: qs.length });
       void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
@@ -367,8 +398,58 @@ export function ChapterPage({
     if (done.kind === 'test' && revision?.due) await onRevised(revision.due.day);
   }
 
+  /** The shared copy for this result: made the first time, then reused (one set, one ranking). */
+  async function shareTo(spaceIds: string[]): Promise<{ quizId: string; code: string } | null> {
+    if (!result?.shareQuizId) return null;
+    const out = await sharedSetApi.share({
+      quizId: result.shareQuizId,
+      title: chapter.title,
+      subject: book.subjectName ?? null,
+      difficulty: result.difficulty,
+      spaceIds,
+      score: result.score,
+      total: result.total,
+      durationMs: result.durationMs,
+    });
+    if (!alive.current) return null;
+    if (!out.ok) {
+      setShare((st) => ({ ...st, sharing: false, sending: false, error: out.error }));
+      return null;
+    }
+    setShare((st) => ({ ...st, copy: out.data }));
+    return out.data;
+  }
+
+  async function shareWithClass(spaceId: string) {
+    setShare((st) => ({ ...st, sharing: true, error: null }));
+    const copy = await shareTo([spaceId]);
+    if (!copy) return;
+    setShare((st) => ({ ...st, sharing: false, sharedTo: [...st.sharedTo, spaceId] }));
+    sharedSetApi.notifyClass(copy.quizId);
+  }
+
+  /** WhatsApp straight away when it's on the phone, else the phone's own share sheet. */
+  async function sendOnWhatsApp() {
+    if (!result) return;
+    setShare((st) => ({ ...st, sending: true, error: null }));
+    const copy = share.copy ?? (await shareTo([]));
+    if (!copy) return;
+    setShare((st) => ({ ...st, sending: false }));
+    const message = setShareMessage(chapter.title, result.total, copy.code);
+    try {
+      await Linking.openURL(`whatsapp://send?text=${encodeURIComponent(message)}`);
+    } catch {
+      try {
+        await Share.share({ message });
+      } catch {
+        // The share sheet was closed: nothing to do.
+      }
+    }
+  }
+
   function resultDone() {
     const kind = result?.origin;
+    setShare(NO_SHARE);
     setResult(null);
     setStage('page');
     setTab(kind === 'test' ? 'revise' : kind === 'practice' ? 'written' : 'mcq');
@@ -469,12 +550,28 @@ export function ChapterPage({
         previous={result.previous}
         onFix={result.fix ? fixMissed : undefined}
       >
+        {result.shareQuizId && share.ready && share.targets !== null ? (
+          <ShareClassCard targets={share.targets} onPress={() => setShare((st) => ({ ...st, open: true, error: null }))} />
+        ) : null}
         <TestReview
           items={result.review}
           revision={result.kind === 'test' ? revision : null}
           revisedDay={result.revisedDay}
           onOpenPage={onOpenPage}
           canOpen={canOpenBook}
+        />
+        <ShareSetSheet
+          visible={share.open}
+          onClose={() => setShare((st) => ({ ...st, open: false }))}
+          title={chapter.title}
+          meta={[book.subjectName, `${result.total} MCQs`, difficultyWord(result.difficulty)].filter(Boolean).join(' · ')}
+          targets={share.targets}
+          sharedTo={share.sharedTo}
+          sharing={share.sharing}
+          sending={share.sending}
+          error={share.error}
+          onShare={(spaceId) => void shareWithClass(spaceId)}
+          onWhatsApp={() => void sendOnWhatsApp()}
         />
       </QuizResult>
     );
@@ -509,7 +606,6 @@ export function ChapterPage({
   const sizes = ownFresh && ownSize && !SET_SIZES.includes(ownSize) ? [...SET_SIZES, ownSize].sort((a, b) => a - b) : SET_SIZES;
   const choice: SetChoice = pick ?? { size: ownFresh && ownSize ? ownSize : 10, difficulty: 'medium' };
   const playsOwn = ownFresh && choice.size === ownSize && choice.difficulty === 'medium';
-  const setLevels = playsOwn && quiz ? quiz.questions.map((q) => q.level) : plannedLevels(choice.size, choice.difficulty);
   const lastScore = lastSet ?? (pack?.mcqScore != null && pack.mcqTotal ? { score: pack.mcqScore, total: pack.mcqTotal } : null);
 
   let bottom: { label: string; onPress: () => void; loading?: boolean; icon?: GlyphName } | null = null;
@@ -635,9 +731,6 @@ export function ChapterPage({
                   onSize={(n) => setPick({ ...choice, size: n })}
                   onDifficulty={(d) => setPick({ ...choice, difficulty: d })}
                 />
-              </View>
-              <View style={s.setGap}>
-                <SetMap tone={QUIZ_TONE} levels={setLevels} />
               </View>
             </Rise>
           ) : (
