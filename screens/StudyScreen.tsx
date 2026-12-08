@@ -44,6 +44,7 @@ import {
 } from '../state/writtenQuiz';
 import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
 import { packApi } from '../state/studyPack';
+import { asComeBack, originalChoice } from '../state/mistakeRewords';
 import { sharedSetApi } from '../state/sharedSets';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -108,6 +109,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   // Whether the Mistakes notebook is open: where its Re-test comes back to.
   const [mistakesOpen, setMistakesOpen] = useState(false);
   const [retesting, setRetesting] = useState(false);
+  /** A Re-test is reading its new words: a second tap waits. */
+  const retestStarting = useRef(false);
   // Report this question (the flag on the question): the clock waits while the sheet is open.
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState<Set<string>>(() => new Set());
@@ -232,13 +235,21 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setPhase('home');
   }
 
-  /** The Mistakes notebook's Re-test: those questions as a set. Each answer is saved, so two rights take a mistake out. */
-  function retest(questions: ExtractedQuestion[]) {
-    if (questions.length === 0) return;
+  /**
+   * The Mistakes notebook's Re-test: those questions as a set, in new words
+   * where there are some, the options shuffled. Each answer is saved, so two
+   * rights take a mistake out.
+   */
+  async function retest(questions: ExtractedQuestion[]) {
+    if (questions.length === 0 || retestStarting.current) return;
+    retestStarting.current = true;
+    const shown = await asComeBack(questions).finally(() => {
+      retestStarting.current = false;
+    });
     setOpenChapter(null);
     setMoreComing(false);
-    setExpectedTotal(questions.length);
-    startQuiz({ title: 'Re-test', questions }, null);
+    setExpectedTotal(shown.length);
+    startQuiz({ title: 'Re-test', questions: shown }, null);
     fixingSlips.current = true;
     setRetesting(true);
   }
@@ -758,7 +769,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     const question = activeQuiz.questions[index];
     // A review sitting: the server reschedules this question (right: later, wrong: tomorrow).
     if (reviewing && question.id) void recordReview(question.id, choiceIndex === question.correctIndex);
-    if (fixingSlips.current && question.id) void packApi.recordAnswer(question.id, choiceIndex);
+    // A mistake asked again has its options shuffled: the server gets the option as it first was.
+    if (fixingSlips.current && question.id) void packApi.recordAnswer(question.id, originalChoice(question, choiceIndex));
     if (choiceIndex === activeQuiz.questions[index].correctIndex) {
       setScore((s) => s + 1);
       setStreak((s) => {

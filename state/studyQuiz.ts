@@ -35,6 +35,12 @@ export type ExtractedQuestion = {
   subjectId?: string | null;
   unitId?: string | null;
   topicId?: string | null;
+  /**
+   * A mistake asked again (state/mistakeRewords): its options were shuffled,
+   * and this is each shown option's place in the original. Answers go to the
+   * server as the original option (originalChoice).
+   */
+  shownFrom?: number[] | null;
 };
 
 export type QuestionKind = 'single' | 'assertion_reason' | 'statements' | 'match' | 'case' | 'numerical';

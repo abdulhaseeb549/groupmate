@@ -5,6 +5,7 @@ import { NAV_HEIGHT, navBottom } from '../BottomNav';
 import { useHeaderScrim } from '../StatusScrim';
 import { PressScale, Rise } from '../home/homeMotion';
 import { Book } from '../../state/books';
+import { makeMistakeRewords } from '../../state/mistakeRewords';
 import { makeMistakeTricks } from '../../state/mistakeTricks';
 import { countMistakes } from '../../state/mistakes';
 import { useNavigation } from '../../state/NavigationProvider';
@@ -88,6 +89,8 @@ export function StudyFront({
     void makeMistakeTricks().then((made) => {
       if (made > 0 && alive) void loadTricks().then((out) => alive && out.ok && setTricks(out.data.length));
     });
+    // New words for mistakes before they come back (in the background).
+    void makeMistakeRewords();
     return () => {
       alive = false;
     };

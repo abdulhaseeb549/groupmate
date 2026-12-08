@@ -2,6 +2,7 @@ import { Mistake, mistakesDevOverrides } from '../state/mistakes';
 import { reportsDevOverrides } from '../state/reports';
 import { Trick, tricksDevOverrides } from '../state/tricks';
 import { mistakeTricksDevOverrides } from '../state/mistakeTricks';
+import { mistakeRewordsDevOverrides } from '../state/mistakeRewords';
 import { ExtractedQuestion } from '../state/studyQuiz';
 
 /**
@@ -9,6 +10,8 @@ import { ExtractedQuestion } from '../state/studyQuiz';
  * PrepStudy, PrepMistakes, PrepReport): the Mistakes notebook, the tricks
  * and reports kept in memory. Installed by dev/PreviewGate; nothing here
  * runs in a release build. `?mistakes=none` / `?tricks=none` show them empty.
+ * Mistakes come back in new words (NEW_LINES); `?reword=none`: as they were
+ * (still shuffled).
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -173,6 +176,14 @@ const MISTAKE_TRICK_AGAIN: Trick = {
   questionId: 'mk-3',
 };
 
+/** What mistake-reword would have written for the notebook's mistakes (only the question line changes). */
+const NEW_LINES = new Map([
+  ['mk-1', 'The second part of the axillary artery gives off which branch?'],
+  ['mk-2', 'About how long does a red blood cell survive?'],
+  ['mk-3', 'Where does the tendon of pectoralis major attach?'],
+  ['mk-4', 'Glycolysis is paced by one enzyme. Which one?'],
+]);
+
 let installed = false;
 
 export function installPrepFixtures() {
@@ -191,6 +202,11 @@ export function installPrepFixtures() {
     return query('tricks') === 'mistake' ? [MISTAKE_TRICK, ...TRICKS] : TRICKS;
   };
   mistakeTricksDevOverrides.make = async () => 0;
+  mistakeRewordsDevOverrides.make = async () => 0;
+  mistakeRewordsDevOverrides.lines = async () => {
+    await wait(150);
+    return query('reword') === 'none' ? new Map() : NEW_LINES;
+  };
   // `&again=none`: no clearer one; `&again=fail`: it fails.
   mistakeTricksDevOverrides.again = async () => {
     await wait(1200);

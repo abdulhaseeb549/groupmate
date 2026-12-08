@@ -17,6 +17,7 @@ import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
 import { supabase } from '../lib/supabase';
 import { useNavigation } from '../state/NavigationProvider';
+import { asComeBack, makeMistakeRewords, originalChoice } from '../state/mistakeRewords';
 import { makeMistakeTricks } from '../state/mistakeTricks';
 import { mistakesFor } from '../state/mistakes';
 import { PackRoute } from '../state/packRoutes';
@@ -531,10 +532,11 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setError(out.error);
       return;
     }
-    // A question the student reported stays out; up to 4 old mistakes go in, today's topics first.
+    // A question the student reported stays out; up to 4 old mistakes go in, today's topics first,
+    // in new words where there are some, their options shuffled.
     const own = await withoutReported(out.data.questions);
     const topicIds = p.topics.map((t) => t.topicId).filter((x): x is string => !!x);
-    const extra = own.length > 0 ? await mistakesFor(topicIds, new Set(own.map((q) => q.id ?? '').filter(Boolean))) : [];
+    const extra = own.length > 0 ? await asComeBack(await mistakesFor(topicIds, new Set(own.map((q) => q.id ?? '').filter(Boolean)))) : [];
     if (!alive.current) return;
     if (own.length === 0) {
       setQuizBuild('failed');
@@ -650,7 +652,8 @@ export function PackScreen({ route }: { route: PackRoute }) {
     const index = run.index;
     setRun({ ...run, selected: choice, answers: run.answers.map((a, i) => (i === index ? choice : a)) });
     if (!q.id) return;
-    void packApi.recordAnswer(q.id, choice, seconds).then((out) => {
+    // A mistake asked again has its options shuffled: the server gets the option as it first was.
+    void packApi.recordAnswer(q.id, originalChoice(q, choice), seconds).then((out) => {
       if (!alive.current || !out.ok || out.data.correct || !out.data.slip) return;
       const slip = out.data.slip;
       setRun((r) => (r && r.index === index ? { ...r, slip } : r));
@@ -689,8 +692,12 @@ export function PackScreen({ route }: { route: PackRoute }) {
       );
       if (pack) void packApi.saveResults(pack.id, { mcq_score: score, mcq_total: qs.length });
     }
-    // A mistake missed again now may want its trick: once the answers are saved.
-    if (right.some((ok) => !ok)) setTimeout(() => void makeMistakeTricks(), 4000);
+    // A mistake missed again now may want its trick, and a new one its new words: once the answers are saved.
+    if (right.some((ok) => !ok))
+      setTimeout(() => {
+        void makeMistakeTricks();
+        void makeMistakeRewords();
+      }, 4000);
     const missed = qs.filter((_, i) => !right[i]);
     setSheet({
       title: done.kind === 'fix' ? "Today's prep · Missed ones" : "Today's prep",
