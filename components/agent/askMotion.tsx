@@ -65,6 +65,7 @@ export function stepsFor(asked: string, stage?: AskStage | null): string[] {
     const line = question ? QUESTION_LINE[question] : undefined;
     return line ? [first, line] : [first];
   }
+  if (intent === 'app_help') return [first, 'Finding it in the app'];
   if (PLAN_INTENTS.includes(intent)) {
     const when = day ? (DAYS[day] ?? day) : null;
     const look =

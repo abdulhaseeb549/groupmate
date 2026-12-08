@@ -208,6 +208,7 @@ const EXPLAIN_AXILLA = {
 /** What study-agent would stream for the preview's questions (its `stage` line). */
 function askStage(text: string): AskStage | null {
   const s = text.toLowerCase();
+  if (/where is|kahan|how do i/.test(s)) return { intent: 'app_help' };
   if (/axilla|breast/.test(s)) return { intent: 'explain', topic: 'Lymph drainage of the breast', chapter: 'Pectoral region', book: 'BD Chaurasia' };
   if (/cardiac cycle/.test(s)) return { intent: 'explain', topic: 'Cardiac cycle' };
   if (/osmosis|define|kya hai|simpler/.test(s)) return { intent: 'explain', topic: 'Osmosis', chapter: 'Transport in plants', book: 'Biology Class 11' };
@@ -222,6 +223,10 @@ function askStage(text: string): AskStage | null {
 function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
+  // app_help (8 Dec): where something is in the app, from study-agent's APP_GUIDE.
+  if (/where is|kahan|how do i/.test(s)) {
+    return { intent: 'app_help', reply: "Open Today, tap Today's prep, then Viva. It's a call: the cap asks out loud and you answer out loud.", suggestions: [], change: null };
+  }
   // Board LAsk: a book answer, and a question nothing of theirs covers (study-agent's two "not covered" replies).
   if (/axilla|breast/.test(s)) {
     return { intent: 'explain', explain: EXPLAIN_AXILLA, source: { book: 'BD Chaurasia', pages: 'p. 52' }, change: null };
