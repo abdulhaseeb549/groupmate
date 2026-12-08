@@ -1,5 +1,6 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { NavTab } from '../components/BottomNav';
+import { useBackFallback } from '../utils/hardwareBack';
 import { recordScreen, startAppEvents } from './appEvents';
 import { Conversation } from './messages';
 import type { AgentRoute } from './agentRoutes';
@@ -124,6 +125,15 @@ export function NavigationProvider({ children, initialTab = 'home' }: { children
                 : `tab:${activeTab}`;
   useEffect(() => startAppEvents(), []);
   useEffect(() => recordScreen(screen), [screen]);
+
+  // Android back on Study, Focus or another tab goes to Today; back on Today closes the app.
+  // Screens inside a tab (a quiz, a chapter, a chat) handle back first.
+  const backToToday = useCallback(() => {
+    if (activeTab === 'home') return false;
+    setActiveTab('home');
+    return true;
+  }, [activeTab]);
+  useBackFallback(backToToday);
 
   function goToNewQuiz() {
     setActiveTab('study');
