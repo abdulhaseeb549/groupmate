@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import { PressScale, usePop } from './homeMotion';
 import { SHEEN, Sheen } from './Sheen';
 import { BookArt, FlaskArt, LineIcon, PageArt, PlayMark, QuestionCards } from './homeArt';
@@ -19,6 +20,43 @@ const MANROPE = {
 };
 const SUB_INK = 'rgba(30,34,87,0.72)';
 const PILL_BG = 'rgba(255,255,255,0.62)';
+/**
+ * "Up next" is about time: a watch face's minute marks around the corner
+ * picture, white and quiet (8 Dec, his pick A; the card's own idea, not the
+ * circles of To do and the project card beside it). Centred on the picture
+ * (112 x 128 at right 4, top -20); clear of the words on the left.
+ */
+const DIAL_BOX = 140;
+const DIAL_RIGHT = 4 + 56 - DIAL_BOX / 2;
+const DIAL_TOP = -20 + 64 - DIAL_BOX / 2;
+
+function Dial() {
+  const c = DIAL_BOX / 2;
+  const marks = Array.from({ length: 60 }, (_, i) => {
+    const a = (i / 60) * Math.PI * 2;
+    const hour = i % 5 === 0;
+    const r1 = hour ? 56 : 61;
+    const r2 = 67;
+    return (
+      <Line
+        key={i}
+        x1={c + Math.sin(a) * r1}
+        y1={c - Math.cos(a) * r1}
+        x2={c + Math.sin(a) * r2}
+        y2={c - Math.cos(a) * r2}
+        stroke="#FFFFFF"
+        strokeOpacity={hour ? 0.7 : 0.42}
+        strokeWidth={hour ? 2.6 : 1.6}
+        strokeLinecap="round"
+      />
+    );
+  });
+  return (
+    <Svg width={DIAL_BOX} height={DIAL_BOX} viewBox={`0 0 ${DIAL_BOX} ${DIAL_BOX}`} style={styles.dial}>
+      {marks}
+    </Svg>
+  );
+}
 
 export type HeroArt = 'cards' | 'page' | 'flask' | 'book';
 
@@ -74,6 +112,9 @@ export function UpNextHero({ pill, title, sub, art, action, countdown, note, sty
   return (
     <View style={[styles.hero, style]}>
       <Sheen fill={SHEEN.sun} radius={28} />
+      <View style={styles.decor} pointerEvents="none">
+        <Dial />
+      </View>
       <View style={styles.art} pointerEvents="none">
         {art === 'cards' ? <QuestionCards /> : art === 'flask' ? <FlaskArt /> : art === 'book' ? <BookArt /> : <PageArt />}
       </View>
@@ -139,6 +180,21 @@ const styles = StyleSheet.create({
     // the same 16 all round, so the agent's band never sits tighter at the bottom than at the sides
     paddingBottom: 16,
     boxShadow: '0 14px 28px rgba(240,170,30,0.22)',
+  },
+  // The dial stays inside the card's corners; the card itself does not clip (its shadow would go).
+  decor: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 28,
+    overflow: 'hidden',
+  },
+  dial: {
+    position: 'absolute',
+    top: DIAL_TOP,
+    right: DIAL_RIGHT,
   },
   // homebuild3 `.h-art`: right 6, top -18, popping out of the corner.
   art: {
