@@ -6,7 +6,7 @@ import { localIso } from '../state/studyCall';
 import { Pack, packApi, PackQuiz, PackWritten, thisWeek } from '../state/studyPack';
 import { istIso, PathPackRow, streakApi } from '../state/studyStreak';
 import { ExtractedQuestion } from '../state/studyQuiz';
-import { Subject, SubjectProgress, syllabusApi, TodaysClass } from '../state/syllabus';
+import { OutlineSubject, Subject, SubjectProgress, syllabusApi, TodaysClass } from '../state/syllabus';
 import { nmcSubject } from '../state/mbbs';
 import { saveRevisionRecord } from '../state/revision';
 import { PREVIEW_USER_ID } from './previewFixtures';
@@ -62,6 +62,77 @@ const PROGRESS: SubjectProgress[] = [
   { subjectId: 'sub-physio', name: 'Physiology', code: 'PY', ...nmcCounts('PY'), unitsDone: 2, topicsLearned: 14, bookStatus: 'book' },
   { subjectId: 'sub-biochem', name: 'Biochemistry', code: 'BC', ...nmcCounts('BC'), unitsDone: 3, topicsLearned: 16, bookStatus: 'book' },
 ];
+
+// The Syllabus page (?pack=mySyllabus): Class 11 Biology and Chemistry, like his own test account.
+// [unit title, done by hand, [topic title, learned, first page, last page]]
+type FakeUnit = [string, boolean, [string, boolean, number, number][]];
+const OUTLINE_UNITS: Record<string, FakeUnit[]> = {
+  'sub-bio': [
+    ['Body Fluids and Circulation', false, [
+      ['Blood', true, 30, 31], ['Lymph (tissue fluid)', true, 32, 32], ['Circulatory pathways', true, 32, 33],
+      ['Double circulation', true, 34, 34], ['Regulation of cardiac activity', true, 35, 35],
+    ]],
+    ['Locomotion and Movement', false, [
+      ['Types of movement', true, 2, 2], ['Muscle', true, 3, 6], ['Skeletal system', false, 7, 10],
+      ['Joints', false, 11, 11], ['Disorders of muscular and skeletal system', false, 12, 12],
+    ]],
+    ['Breathing and Exchange of Gases', false, [
+      ['Respiratory organs', false, 14, 15], ['Mechanism of breathing', false, 16, 18],
+      ['Exchange of gases', false, 19, 20], ['Transport of gases', false, 21, 22],
+    ]],
+    ['Neural Control and Coordination', false, [
+      ['Neural system', false, 38, 38], ['Neuron as structural and functional unit', false, 39, 42],
+      ['Central neural system', false, 43, 46],
+    ]],
+    ['Chemical Coordination and Integration', false, [
+      ['Endocrine glands and hormones', false, 0, 0], ['Mechanism of hormone action', false, 0, 0],
+    ]],
+  ],
+  'sub-chem': [
+    ['Some Basic Concepts of Chemistry', false, [
+      ['Mole concept and molar masses', true, 12, 15], ['Percentage composition', true, 16, 17],
+      ['Stoichiometry', true, 18, 22],
+    ]],
+    ['Structure of Atom', true, [
+      ['Atomic models', false, 30, 36], ['Quantum mechanical model', false, 44, 52],
+    ]],
+    ['Classification of Elements and Periodicity', false, [
+      ['Modern periodic law', true, 76, 78], ['Periodic trends', false, 84, 92],
+      ['Electronegativity', false, 92, 94],
+    ]],
+    ['Chemical Bonding and Molecular Structure', false, [
+      ['Ionic or electrovalent bond', false, 104, 106], ['VSEPR theory', false, 112, 116],
+      ['Hybridisation', false, 120, 124], ['Hydrogen bonding', false, 132, 133],
+    ]],
+    ['Thermodynamics', false, [['First law of thermodynamics', false, 150, 154], ['Enthalpy', false, 156, 162]]],
+  ],
+};
+const OUTLINE_BOOKS: Record<string, string> = { 'sub-bio': PREVIEW_BIO_ID, 'sub-chem': PREVIEW_CHEM_ID };
+let outlineFake: OutlineSubject[] = [
+  { id: 'sub-bio', name: 'Biology', code: 'BI101' },
+  { id: 'sub-chem', name: 'Chemistry', code: 'CH101' },
+].map((x) => ({
+  ...x,
+  units: OUTLINE_UNITS[x.id].map(([title, byHand, topics], ui) => ({
+    id: `${x.id}-u${ui}`,
+    title,
+    doneAt: byHand ? `${daysAgoIso(9)}T10:00:00Z` : null,
+    topics: topics.map(([t, learned, from, to], ti) => ({
+      id: `${x.id}-u${ui}-t${ti}`,
+      title: t,
+      learnedOn: learned ? daysAgoIso(ti + 2) : null,
+      bookId: from > 0 ? OUTLINE_BOOKS[x.id] : null,
+      pageFrom: from > 0 ? from : null,
+      pageTo: from > 0 ? to : null,
+    })),
+  })),
+}));
+
+function daysAgoIso(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return localIso(d);
+}
 
 const MATHS_CHAPTERS = ['Limits and continuity', 'Derivatives', 'Integration by parts', 'Definite integrals', 'Series', 'Vectors'];
 
@@ -570,6 +641,16 @@ export function installPackFixtures() {
     await wait(250);
     return ok(PROGRESS);
   };
+  syllabusApi.outline = async () => {
+    await wait(250);
+    return ok(outlineFake);
+  };
+  syllabusApi.setUnitDone = async (unitId, done) => {
+    await wait(300);
+    const stamp = done ? new Date().toISOString() : null;
+    outlineFake = outlineFake.map((x) => ({ ...x, units: x.units.map((u) => (u.id === unitId ? { ...u, doneAt: stamp } : u)) }));
+    return ok(null);
+  };
   syllabusApi.todaysClasses = async () => {
     await wait(300);
     return ok(CLASSES);
@@ -718,6 +799,7 @@ function startRoute(): PackRoute | null {
   switch (name) {
     case 'books':
     case 'syllabus':
+    case 'mySyllabus':
     case 'addBook':
     case 'learned':
       return { name };

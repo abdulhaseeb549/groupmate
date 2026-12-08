@@ -9,6 +9,7 @@ import { BookView } from '../components/books/BookView';
 import { ChapterPage, ChapterTab } from '../components/books/ChapterPage';
 import { chapterStatus, ChapterStatus } from '../components/books/chapterStatus';
 import { SyllabusFlow } from '../components/books/SyllabusFlow';
+import { SyllabusPage } from '../components/books/SyllabusPage';
 import { ReaderView } from '../components/books/reader/ReaderView';
 import { PdfReaderHost } from '../components/study/PdfReaderHost';
 import { Spinner } from '../components/study/ui';
@@ -18,7 +19,7 @@ import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
 import { PackRoute } from '../state/packRoutes';
 import { ChapterRevision, loadBookRevisions, markRevised, RevisionDay } from '../state/revision';
-import { Subject, SubjectProgress, syllabusApi } from '../state/syllabus';
+import { OutlineSubject, Subject, SubjectProgress, syllabusApi } from '../state/syllabus';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { bookFiles } from '../utils/bookFiles';
@@ -36,7 +37,9 @@ type View_ =
   | { name: 'chapter'; bookId: string; chapterId: string; tab?: ChapterTab }
   /** `from`: the book or chapter it was opened from, where back returns. */
   | { name: 'reader'; bookId: string; from?: View_ }
-  | { name: 'syllabus' }
+  /** `from`: where back returns (the Syllabus page). */
+  | { name: 'syllabus'; from?: View_ }
+  | { name: 'mySyllabus' }
   | { name: 'addBook' };
 
 export function BooksScreen({ route }: { route: PackRoute }) {
@@ -49,7 +52,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
       ? { name: route.name, bookId: route.bookId }
       : route.name === 'chapter'
         ? { name: 'chapter', bookId: route.bookId, chapterId: route.chapterId, tab: route.tab }
-        : route.name === 'syllabus' || route.name === 'addBook'
+        : route.name === 'syllabus' || route.name === 'addBook' || route.name === 'mySyllabus'
         ? { name: route.name }
         : { name: 'books' };
   const [view, setView] = useState<View_>(start);
@@ -61,6 +64,9 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [spots, setSpots] = useState<Record<string, ReadingSpot>>({});
+  // The Syllabus page: subjects, units and topics (read when it opens).
+  const [outline, setOutline] = useState<OutlineSubject[] | null>(null);
+  const [outlineError, setOutlineError] = useState<string | null>(null);
 
   const [chapters, setChapters] = useState<BookChapter[] | null>(null);
   // Per chapter id: when it was learned, and its revision road (kept on this phone).
@@ -97,6 +103,35 @@ export function BooksScreen({ route }: { route: PackRoute }) {
 
   const openId = view.name === 'book' || view.name === 'chapter' || view.name === 'reader' ? view.bookId : null;
   const book = openId ? books?.find((b) => b.id === openId) ?? null : null;
+
+  async function loadOutline() {
+    const out = await syllabusApi.outline();
+    if (out.ok) {
+      setOutline(out.data);
+      setOutlineError(null);
+    } else {
+      setOutline((o) => o ?? []);
+      setOutlineError(out.error);
+    }
+  }
+
+  useEffect(() => {
+    if (view.name === 'mySyllabus') void loadOutline();
+  }, [view.name]);
+
+  /** A unit ticked (or unticked) by hand: shown at once, put back if saving fails. */
+  async function setUnitDone(unitId: string, done: boolean) {
+    const before = outline;
+    const stamp = done ? new Date().toISOString() : null;
+    setOutline((o) => o?.map((x) => ({ ...x, units: x.units.map((u) => (u.id === unitId ? { ...u, doneAt: stamp } : u)) })) ?? o);
+    const out = await syllabusApi.setUnitDone(unitId, done);
+    if (!out.ok) {
+      setOutline(before);
+      setOutlineError(out.error);
+      return;
+    }
+    void load();
+  }
 
   // Back from the reader: the shelf shows the new spot.
   useEffect(() => {
@@ -170,7 +205,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   /** Back to the shelf (a chapter to its book, the reader to where it was opened), or out when this is where the screen was opened. */
   function back() {
     if (view.name === 'chapter') setView({ name: 'book', bookId: view.bookId });
-    else if (view.name === 'reader' && view.from) setView(view.from);
+    else if ((view.name === 'reader' || view.name === 'syllabus') && view.from) setView(view.from);
     else if (view.name === 'books' || view.name === start.name) closePack();
     else setView({ name: 'books' });
   }
@@ -206,7 +241,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   }
 
   // The reader and the chapter page handle back themselves (sheets, quizzes, then out).
-  useHardwareBackHandler(back, !finding && view.name !== 'reader' && view.name !== 'chapter');
+  useHardwareBackHandler(back, !finding && !glance && view.name !== 'reader' && view.name !== 'chapter');
 
   const top = insets.top;
   const bottom = insets.bottom;
@@ -229,7 +264,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           onOpenBook={(b) => setView({ name: 'book', bookId: b.id })}
           onRead={(b) => setView({ name: 'reader', bookId: b.id, from: { name: 'books' } })}
           onSyllabus={() => setView({ name: 'syllabus' })}
-          onLearned={() => openPack({ name: 'learned', back: { name: 'books' } })}
+          onMySyllabus={() => setView({ name: 'mySyllabus' })}
         />
       ) : view.name === 'book' && book ? (
         <BookView
@@ -280,6 +315,20 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           onBack={back}
           onMakeQuestions={makeBookQuestions}
         />
+      ) : view.name === 'mySyllabus' ? (
+        <SyllabusPage
+          topInset={top}
+          bottomInset={bottom}
+          outline={outline}
+          error={outlineError}
+          books={books ?? []}
+          subjectOrder={subjectOrder}
+          onBack={back}
+          onChange={() => setView({ name: 'syllabus', from: { name: 'mySyllabus' } })}
+          onLearned={() => openPack({ name: 'learned', back: { name: 'mySyllabus' } })}
+          onOpenPage={(bookId, page) => setGlance({ bookId, page })}
+          onSetDone={(unitId, done) => void setUnitDone(unitId, done)}
+        />
       ) : view.name === 'syllabus' ? (
         <SyllabusFlow
           topInset={top}
@@ -288,7 +337,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           onBack={back}
           onSaved={() => {
             void load();
-            setView({ name: 'books' });
+            setView(view.from ?? { name: 'books' });
           }}
         />
       ) : view.name === 'addBook' ? (

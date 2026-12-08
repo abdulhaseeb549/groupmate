@@ -46,6 +46,28 @@ export type TodaysClass = {
   topics: ClassTopic[];
 };
 
+/** One topic on the Syllabus page: learned or not, and where a book covers it. */
+export type OutlineTopic = {
+  id: string;
+  title: string;
+  /** First day it showed up in "what did you learn today"; null = not yet. */
+  learnedOn: string | null;
+  bookId: string | null;
+  pageFrom: number | null;
+  pageTo: number | null;
+};
+
+/** One unit: done by hand (`doneAt`) or when every topic is learned. */
+export type OutlineUnit = { id: string; title: string; doneAt: string | null; topics: OutlineTopic[] };
+
+/** A subject with its units, in syllabus order. */
+export type OutlineSubject = { id: string; name: string; code: string | null; units: OutlineUnit[] };
+
+/** The same rule as `syllabus_progress`: ticked by hand, or every topic learned. */
+export function unitDone(u: OutlineUnit): boolean {
+  return u.doneAt !== null || (u.topics.length > 0 && u.topics.every((t) => t.learnedOn !== null));
+}
+
 /** Syllabus text or page pictures (JPEG base64): up to 8 images, 120 000 characters. */
 export type SyllabusInput = { text?: string; images?: { page: number; data: string }[] };
 
@@ -99,6 +121,56 @@ export const syllabusApi = {
     );
     if (!out.ok) return out;
     return { ok: true, data: (out.data ?? []).map((r) => ({ id: r.id, name: r.name, code: r.code ?? null, position: r.position ?? 0 })) };
+  },
+
+  /** The Syllabus page: every subject with units, its units and their topics. */
+  async outline(): Promise<Result<OutlineSubject[]>> {
+    const out = await query<any[]>(() =>
+      supabase
+        .from('subjects')
+        .select(
+          'id, name, code, position, syllabus_units(id, title, position, done_at, syllabus_topics(id, title, position, learned_on, book_id, page_from, page_to))'
+        )
+        .is('archived_at', null)
+        .order('position')
+    );
+    if (!out.ok) return out;
+    const byPosition = (a: any, b: any) => (a.position ?? 0) - (b.position ?? 0);
+    return {
+      ok: true,
+      data: (out.data ?? [])
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          code: r.code ?? null,
+          units: [...(r.syllabus_units ?? [])].sort(byPosition).map((u: any) => ({
+            id: u.id,
+            title: u.title,
+            doneAt: u.done_at ?? null,
+            topics: [...(u.syllabus_topics ?? [])].sort(byPosition).map((t: any) => ({
+              id: t.id,
+              title: t.title,
+              learnedOn: t.learned_on ?? null,
+              bookId: t.book_id ?? null,
+              pageFrom: t.page_from ?? null,
+              pageTo: t.page_to ?? null,
+            })),
+          })),
+        }))
+        .filter((x) => x.units.length > 0),
+    };
+  },
+
+  /** Ticks a unit done by hand (or takes the tick away). */
+  async setUnitDone(unitId: string, done: boolean): Promise<Result<null>> {
+    const out = await query<null>(() =>
+      supabase
+        .from('syllabus_units')
+        .update({ done_at: done ? new Date().toISOString() : null })
+        .eq('id', unitId)
+    );
+    if (!out.ok) return out;
+    return { ok: true, data: null };
   },
 
   async todaysClasses(): Promise<Result<TodaysClass[]>> {

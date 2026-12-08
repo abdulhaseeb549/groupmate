@@ -562,7 +562,7 @@ export function HomeScreen({ activeTab, onSelectTab }: Props) {
                 syllabus={syllabus}
                 onWeek={() => setActiveTab('focus')}
                 onMcq={() => setActiveTab('study')}
-                onSyllabus={() => openPack({ name: 'syllabus' })}
+                onSyllabus={() => openPack(syllabus?.subjects.some((x) => x.units > 0) ? { name: 'mySyllabus' } : { name: 'syllabus' })}
               />
             </Rise>
 

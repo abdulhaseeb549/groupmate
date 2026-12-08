@@ -208,7 +208,7 @@ export function StudyFront({
             icon="checkCircle"
             hue={MINT}
             delay={200}
-            onPress={() => openPack({ name: 'syllabus' })}
+            onPress={() => openPack(syllabus?.subjects.some((x) => x.units > 0) ? { name: 'mySyllabus' } : { name: 'syllabus' })}
           />
           <Tile
             label="Exams"

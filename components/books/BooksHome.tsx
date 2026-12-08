@@ -34,8 +34,10 @@ type Props = {
   onAddBook: () => void;
   onOpenBook: (book: Book) => void;
   onRead: (book: Book) => void;
+  /** Add the syllabus (none yet) or change it. */
   onSyllabus: () => void;
-  onLearned: () => void;
+  /** The Syllabus page. */
+  onMySyllabus: () => void;
 };
 
 export function BooksHome({
@@ -51,7 +53,7 @@ export function BooksHome({
   onOpenBook,
   onRead,
   onSyllabus,
-  onLearned,
+  onMySyllabus,
 }: Props) {
   const last = books ? lastRead(spots, books.map((b) => b.id)) : null;
   const lastBook = last ? books?.find((b) => b.id === last.bookId) ?? null : null;
@@ -59,7 +61,10 @@ export function BooksHome({
   const units = (progress ?? []).reduce((n, p) => n + p.units, 0);
   const unitsDone = (progress ?? []).reduce((n, p) => n + p.unitsDone, 0);
   const hasSyllabus = units > 0;
-  const pct = units > 0 ? Math.round((unitsDone / units) * 100) : 0;
+  const topics = (progress ?? []).reduce((n, p) => n + p.topics, 0);
+  const learned = (progress ?? []).reduce((n, p) => n + p.topicsLearned, 0);
+  // The same % as the Syllabus tiles on Home and Study and the Syllabus page: topics learned.
+  const pct = topics > 0 ? Math.round((learned / topics) * 100) : units > 0 ? Math.round((unitsDone / units) * 100) : 0;
 
   return (
     <>
@@ -86,10 +91,10 @@ export function BooksHome({
 
       <Rise delay={60}>
         <PressScale
-          onPress={hasSyllabus ? onLearned : onSyllabus}
+          onPress={hasSyllabus ? onMySyllabus : onSyllabus}
           accessibilityRole="button"
           accessibilityLabel={
-            hasSyllabus ? `Syllabus, ${unitsDone} of ${units} units done. What did you learn today?` : 'Add your syllabus'
+            hasSyllabus ? `Syllabus, ${unitsDone} of ${units} units done` : 'Add your syllabus'
           }
           containerStyle={{ marginTop: lastBook ? 12 : 16 }}
           style={s.syllabus}

@@ -16,6 +16,8 @@ export type PackRoute =
   | { name: 'reader'; bookId: string }
   /** FSyllabus: add (or redo) the syllabus. */
   | { name: 'syllabus' }
+  /** The Syllabus page: subjects, units with ticks, a unit's topics. */
+  | { name: 'mySyllabus' }
   /** Add a book from a PDF or photos. */
   | { name: 'addBook' }
   /** BLearned: what did you learn today. `back`: where closing returns to. */
@@ -49,6 +51,7 @@ export function isBooksRoute(r: PackRoute): boolean {
     r.name === 'chapter' ||
     r.name === 'reader' ||
     r.name === 'syllabus' ||
+    r.name === 'mySyllabus' ||
     r.name === 'addBook'
   );
 }
