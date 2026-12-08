@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import { fetch as streamFetch } from 'expo/fetch';
 import { supabase } from '../lib/supabase';
 import { deviceTimezone } from './deadlines';
 import { requestAlarmReschedule } from './studyAlarm';
@@ -177,7 +178,7 @@ export const STALE_MESSAGE = 'This changed since. Ask again.';
  * deadlines flow does; nothing in a release build sets them.
  */
 export const agentDevOverrides: {
-  invoke?: (body: Record<string, unknown>) => Promise<{ data: any; error: AgentError | null }>;
+  invoke?: (body: Record<string, unknown>, onStage?: (stage: AskStage) => void) => Promise<{ data: any; error: AgentError | null }>;
   rpc?: (fn: 'apply' | 'undo' | 'dismiss', change: AgentChange) => Promise<{ change: AgentChange | null; error: AgentError | null }>;
 } = {};
 
@@ -209,6 +210,88 @@ async function invokeAgent<T>(body: Record<string, unknown>): Promise<{ data: T 
   }
 }
 
+/**
+ * What Ask has worked out before it answers (study-agent `stream`, 8 Dec): the chapter and
+ * topic it found, the kind of question, or the day of the plan it is changing. The
+ * "Thinking" lines are written from it, so they follow the real work.
+ */
+export type AskStage = {
+  intent: string;
+  topic?: string;
+  chapter?: string;
+  book?: string;
+  question?: string;
+  day?: string;
+};
+
+function readStage(raw: unknown): AskStage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.intent !== 'string') return null;
+  const s = (k: string) => (typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string).trim().slice(0, 80) : undefined);
+  return { intent: o.intent, topic: s('topic'), chapter: s('chapter'), book: s('book'), question: s('question'), day: s('day') };
+}
+
+/**
+ * Ask, streamed: the function sends a {"stage"} line as soon as it knows what the question is
+ * about, then {"done": <the usual reply>}. A server that doesn't stream yet answers with the
+ * usual reply alone, which reads the same (no stage, so the lines just wait for the answer).
+ */
+async function streamAgent(body: Record<string, unknown>, onStage: (stage: AskStage) => void): Promise<{ data: any; error: AgentError | null }> {
+  const full = { timezone: deviceTimezone(), ...body, stream: true };
+  if (agentDevOverrides.invoke) return agentDevOverrides.invoke(full, onStage);
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  const { data: auth } = await supabase.auth.getSession();
+  const token = auth.session?.access_token;
+  if (!url || !key || !token) return invokeAgent(body);
+  try {
+    const res = await streamFetch(`${url}/functions/v1/study-agent`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(full),
+    });
+    let done: any = null;
+    const take = (line: string) => {
+      if (!line.trim()) return;
+      let o: any;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (o && typeof o === 'object' && 'stage' in o) {
+        const st = readStage(o.stage);
+        if (st) onStage(st);
+      } else if (o && typeof o === 'object' && 'done' in o) done = o.done;
+      else done = o;
+    };
+    let buf = '';
+    const reader = res.ok ? res.body?.getReader() : undefined;
+    if (reader) {
+      const dec = new TextDecoder();
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end) break;
+        buf += dec.decode(value, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          take(buf.slice(0, i));
+          buf = buf.slice(i + 1);
+        }
+      }
+      buf += dec.decode();
+    } else buf = await res.text();
+    buf.split('\n').forEach(take);
+    if (!done || typeof done !== 'object') return { data: null, error: { message: NETWORK, code: 'server' } };
+    if (typeof done.error === 'string') return { data: null, error: { message: done.error, code: typeof done.code === 'string' ? done.code : 'server' } };
+    if (!res.ok) return { data: null, error: { message: NETWORK, code: 'server' } };
+    return { data: done, error: null };
+  } catch {
+    return { data: null, error: { message: NETWORK, code: 'server' } };
+  }
+}
+
 export async function planExam(examId: string): Promise<{ plan: PlanResult | null; error: AgentError | null }> {
   const { data, error } = await invokeAgent<PlanResult>({ action: 'plan_exam', examId });
   if (error || !data?.change) return { plan: null, error: error ?? { message: NETWORK, code: 'server' } };
@@ -219,16 +302,18 @@ export async function askAgent(
   text: string,
   previous?: string | null,
   talk?: { asked: string; replied: string } | null,
+  onStage?: (stage: AskStage) => void,
 ): Promise<{ result: AskResult | null; error: AgentError | null }> {
   // Never autoApply: an ask comes back as a proposed change card, and only
   // the student's Apply tap changes their plan (Undo stays after that).
   // talk = the last exchange, so a short answer ("Photosynthesis" after "Which topic?") keeps its meaning.
-  const { data, error } = await invokeAgent<any>({
+  const ask = {
     action: 'ask',
     text: text.slice(0, 300),
     ...(previous ? { previous: previous.slice(0, 300) } : {}),
     ...(talk ? { talk: { asked: talk.asked.slice(0, 300), replied: talk.replied.slice(0, 300) } } : {}),
-  });
+  };
+  const { data, error } = onStage ? await streamAgent(ask, onStage) : await invokeAgent<any>(ask);
   if (error || !data) return { result: null, error: error ?? { message: NETWORK, code: 'server' } };
   const intent = String(data.intent ?? '');
   if (data.change) return { result: { type: 'change', intent, change: data.change as AgentChange }, error: null };

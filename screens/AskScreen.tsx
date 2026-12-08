@@ -12,7 +12,7 @@ import { hasYourDay, YourDay } from '../components/agent/YourDay';
 import { PressScale, useReduceMotion } from '../components/home/homeMotion';
 import { useAuth } from '../state/AuthProvider';
 import { useNavigation } from '../state/NavigationProvider';
-import { AgentChange, askAgent, AskResult, clearAgentNotice, showAgentNotice } from '../state/studyAgent';
+import { AgentChange, askAgent, AskResult, AskStage, clearAgentNotice, showAgentNotice } from '../state/studyAgent';
 import { dayLine, loadSlipQuestions, useYourDay } from '../state/askDay';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { colors, gradients, look } from '../theme';
@@ -25,8 +25,9 @@ type Turn =
   /**
    * The agent at work (askMotion's loader). Once the answer is in, `done` holds
    * the time it took and `next` the answer, shown when the steps have folded.
+   * `stage` is what the agent has worked out so far (its lines follow it).
    */
-  | { id: number; who: 'typing'; asked: string; done: number | null; thought: boolean; next?: Turn };
+  | { id: number; who: 'typing'; asked: string; stage?: AskStage | null; done: number | null; thought: boolean; next?: Turn };
 
 const SUGGESTIONS = ["What's due?", 'Explain a topic', 'Add a test', 'I missed class', 'Free time today'];
 const MAX_CHARS = 300;
@@ -161,7 +162,10 @@ export function AskScreen() {
     const typing = nextId++;
     setRise(me);
     setTurns((t) => [...t, { id: me, who: 'me', text: said }, { id: typing, who: 'typing', asked: said, done: null, thought: false }]);
-    const { result, error } = await askAgent(said, lastExplained?.question, talk);
+    const { result, error } = await askAgent(said, lastExplained?.question, talk, (stage) => {
+      if (mine !== request.current) return; // stopped
+      setTurns((t) => t.map((x) => (x.id === typing && x.who === 'typing' && x.done === null ? { ...x, stage } : x)));
+    });
     if (mine !== request.current) return; // stopped
     setSending(false);
     if (result?.type === 'explain') {
@@ -322,7 +326,7 @@ export function AskScreen() {
               );
             }
             if (t.who === 'typing') {
-              return <AskLoader key={t.id} asked={t.asked} done={t.done} thought={t.thought} onFolded={() => folded(t.id)} />;
+              return <AskLoader key={t.id} asked={t.asked} stage={t.stage} done={t.done} thought={t.thought} onFolded={() => folded(t.id)} />;
             }
             if (t.who === 'stopped') {
               return (

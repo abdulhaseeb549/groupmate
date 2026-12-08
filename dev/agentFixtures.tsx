@@ -3,7 +3,7 @@ import { calendarDevOverrides, CalItem } from '../state/calendar';
 import { addDaysYmd, ymd } from '../state/deadlines';
 import { examDevOverrides, ExamOverview, Subject, SubjectSource } from '../state/exams';
 import { useNavigation } from '../state/NavigationProvider';
-import { AgentChange, agentDevOverrides, ExamPlanPreview, PlanDayKind, PlanResult } from '../state/studyAgent';
+import { AgentChange, agentDevOverrides, AskStage, ExamPlanPreview, PlanDayKind, PlanResult } from '../state/studyAgent';
 import type { AgentRoute } from '../state/agentRoutes';
 import { previewBookAnswer } from './readerFixtures';
 import { askPreviewSeed } from '../screens/AskScreen';
@@ -205,6 +205,20 @@ const EXPLAIN_AXILLA = {
   suggestions: [],
 };
 
+/** What study-agent would stream for the preview's questions (its `stage` line). */
+function askStage(text: string): AskStage | null {
+  const s = text.toLowerCase();
+  if (/axilla|breast/.test(s)) return { intent: 'explain', topic: 'Lymph drainage of the breast', chapter: 'Pectoral region', book: 'BD Chaurasia' };
+  if (/cardiac cycle/.test(s)) return { intent: 'explain', topic: 'Cardiac cycle' };
+  if (/osmosis|define|kya hai|simpler/.test(s)) return { intent: 'explain', topic: 'Osmosis', chapter: 'Transport in plants', book: 'Biology Class 11' };
+  if (/explain|chatelier|equilibrium|example|why/.test(s)) return { intent: 'explain', topic: "Le Chatelier's principle", chapter: 'Equilibrium' };
+  if (/chapters|syllabus/.test(s)) return { intent: 'question', question: 'syllabus' };
+  if (/due/.test(s)) return { intent: 'question', question: 'due' };
+  if (/move|shift|postpone|later/.test(s)) return { intent: 'move_session', day: 'Thu' };
+  if (/missed/.test(s)) return { intent: 'missed_class', day: 'today' };
+  return null;
+}
+
 function askReply(text: string): any {
   const t = today();
   const s = text.toLowerCase();
@@ -310,9 +324,15 @@ let installed = false;
 export function installAgentFixtures() {
   if (installed) return;
   installed = true;
-  agentDevOverrides.invoke = async (body) => {
+  agentDevOverrides.invoke = async (body, onStage) => {
     const slow = Number(new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('askms')) || 800;
-    await wait(body.action === 'replan' ? 300 : slow);
+    // A streamed ask: what the agent works out comes a third of the way in, as the first AI call ends.
+    const stage = body.action === 'ask' && !body.context && onStage ? askStage(String(body.text ?? '')) : null;
+    if (stage) {
+      await wait(slow / 3);
+      onStage!(stage);
+      await wait((slow * 2) / 3);
+    } else await wait(body.action === 'replan' ? 300 : slow);
     if (body.action === 'replan') return { data: { change: replanChange(), moved: [], missed: [] }, error: null };
     if (body.action === 'plan_exam') return { data: previewPlan(), error: null };
     if (body.action === 'ask' && body.context) return { data: previewBookAnswer(body), error: null };

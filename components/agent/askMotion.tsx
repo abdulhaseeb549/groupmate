@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, Text, TextStyle, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useReduceMotion } from '../home/homeMotion';
+import type { AskStage } from '../../state/studyAgent';
 import { colors, look } from '../../theme';
 import { F, Sparkle } from './parts';
 
@@ -33,16 +34,52 @@ export function fade(hex: string, alpha: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-/** The labels under "Thinking": what the agent does for this kind of ask. */
-export function stepsFor(asked: string): string[] {
-  if (/\b(move|shift|reschedule|postpone|add|remove|delete|cancel|set|remind|put|change|missed|free)\b/i.test(asked)) {
-    return ['Reading what you said', 'Checking your plan', 'Getting the change ready'];
+const PLAN_WORDS = /\b(move|shift|reschedule|postpone|add|remove|delete|cancel|set|remind|put|change|missed|free)\b/i;
+const PLAN_INTENTS = ['add_exam', 'add_deadline', 'add_session', 'move_session', 'busy', 'free_time', 'skip_day', 'missed_class', 'cancelled_class'];
+const DAYS: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+const QUESTION_LINE: Record<string, string> = {
+  due: "Checking what's due",
+  free_time: 'Finding your free time',
+  attendance: 'Counting your attendance',
+  exam: 'Looking at your exams',
+  syllabus: 'Opening your chapter list',
+  topics: 'Opening the chapter',
+};
+
+/**
+ * The lines under "Thinking" (8 Dec, his ask: they follow the question). The first is all
+ * that is known when it is sent; the rest come from what the agent has really worked out
+ * (`stage`, streamed from study-agent): the chapter and topic it found, or the day of the
+ * plan it is changing. No stage (an old server, a reply with nothing to look up): the
+ * first line alone, until the answer.
+ */
+export function stepsFor(asked: string, stage?: AskStage | null): string[] {
+  const first = PLAN_WORDS.test(asked) ? 'Reading what you said' : 'Reading your question';
+  if (!stage) return [first];
+  const { intent, topic, chapter, book, question, day } = stage;
+  if (intent === 'explain') {
+    if (!chapter) return topic ? [first, `Looking for ${topic} in your books`] : [first];
+    return [first, `Found it in ${chapter}${book ? ` · ${book}` : ''}`, topic ? `Writing about ${topic}` : 'Writing the answer'];
   }
-  return ['Reading your question', 'Checking your syllabus and books', 'Writing the answer'];
+  if (intent === 'question') {
+    const line = question ? QUESTION_LINE[question] : undefined;
+    return line ? [first, line] : [first];
+  }
+  if (PLAN_INTENTS.includes(intent)) {
+    const when = day ? (DAYS[day] ?? day) : null;
+    const look =
+      intent === 'missed_class' || intent === 'cancelled_class'
+        ? `Checking your classes ${when === 'today' || when === 'tomorrow' ? when : when ? `on ${when}` : 'today'}`
+        : when
+          ? `Checking your plan for ${when}`
+          : 'Checking your plan';
+    return [first, look, 'Getting the change ready'];
+  }
+  return [first];
 }
 
-/** When each step ticks, from the moment the question was sent (the last one waits for the answer). */
-const STEP_AT = [900, 2100];
+/** A line the agent has found (the chapter) stays running this long before it ticks. */
+const FOUND_MS = 450;
 
 /** How long a block of words takes to come in. */
 export function wordsMs(text: string) {
@@ -310,11 +347,14 @@ function Step({ label, done }: { label: string; done: boolean }) {
  */
 export function AskLoader({
   asked,
+  stage,
   done,
   thought,
   onFolded,
 }: {
   asked: string;
+  /** What the agent has worked out so far (streamed); null until then. */
+  stage?: AskStage | null;
   /** null while the agent works; then the time it took. */
   done: number | null;
   /** Whether the answer will start with "Thought for N seconds". */
@@ -322,7 +362,7 @@ export function AskLoader({
   onFolded: () => void;
 }) {
   const reduce = useReduceMotion();
-  const steps = stepsFor(asked);
+  const steps = stepsFor(asked, stage);
   const wave = useRef(new Animated.Value(0)).current;
   const fold = useRef(new Animated.Value(1)).current;
   const swap = useRef(new Animated.Value(0)).current;
@@ -345,12 +385,16 @@ export function AskLoader({
     return () => a.stop();
   }, [reduce, wave]);
 
-  // Steps tick on their own until the last, which waits for the answer.
+  // The agent has understood the question: the first line ticks, a line it has found
+  // (the chapter) ticks a beat later, and the last waits for the answer.
   useEffect(() => {
-    if (done !== null) return;
-    const ids = STEP_AT.map((at, k) => setTimeout(() => setTicked((n) => Math.max(n, k + 1)), at));
-    return () => ids.forEach(clearTimeout);
-  }, [done]);
+    if (done !== null || !stage) return;
+    setTicked((n) => Math.max(n, 1));
+    if (steps.length < 3) return;
+    const id = setTimeout(() => setTicked((n) => Math.max(n, 2)), FOUND_MS);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, done]);
 
   // The answer is in: the steps still running tick one after another, then the list folds.
   useEffect(() => {
@@ -369,7 +413,7 @@ export function AskLoader({
       n++;
       const k = n;
       at += 160;
-      ids.push(setTimeout(() => setTicked(k), at));
+      ids.push(setTimeout(() => setTicked((m) => Math.max(m, k)), at));
     }
     ids.push(
       setTimeout(() => {
