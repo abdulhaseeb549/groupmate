@@ -247,7 +247,7 @@ export function FocusSettings({ section = 'time', onClose }: { section?: FocusSe
           <View style={s.clip}>
             {FocusLock.available ? (
               <>
-                <ToggleRow first icon="pin" tile={look.lavender} ink={PIN_INK} label="Pin GroupMate" value={pin} onChange={setPin} />
+                <ToggleRow first icon="pin" tile={look.lavender} ink={PIN_INK} label="Pin CapBuddy" value={pin} onChange={setPin} />
                 <ToggleRow icon="moon" tile={look.mintPale} ink={look.mintInk} label="Do Not Disturb" value={dnd && dndAccess} onChange={toggleDnd} />
               </>
             ) : null}

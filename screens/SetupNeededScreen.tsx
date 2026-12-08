@@ -23,7 +23,7 @@ export function SetupNeededScreen() {
       </View>
       <Text style={[type.pageTitle, styles.ink]}>Connect Supabase</Text>
       <Text style={[type.body, styles.muted]}>
-        GroupMate needs a Supabase project before it can create real accounts.
+        CapBuddy needs a Supabase project before it can create real accounts.
       </Text>
 
       <View style={styles.list}>

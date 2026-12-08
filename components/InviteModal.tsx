@@ -68,7 +68,7 @@ export function InviteModal({ visible, onClose }: Props) {
       // through the OS share sheet so it lands in WhatsApp, SMS, anywhere.
       await Share.share({
         message:
-          `Join my "${project.name}" group on GroupMate:\n${inviteLink(project.inviteCode)}\n\n` +
+          `Join my "${project.name}" group on CapBuddy:\n${inviteLink(project.inviteCode)}\n\n` +
           `No app yet? Install it, then enter code ${project.inviteCode} when you sign up.`,
       });
     } catch {

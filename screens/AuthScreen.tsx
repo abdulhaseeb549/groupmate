@@ -350,7 +350,7 @@ function AuthTop({ height, topExtra, tonight }: { height: number; topExtra: numb
           <Sparkle size={20} fill={look.sun} />
         </View>
         <Text style={styles.brandName} accessibilityRole="header">
-          GroupMate
+          CapBuddy
         </Text>
       </Rise>
       <Decor style={StyleSheet.absoluteFill}>

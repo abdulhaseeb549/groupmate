@@ -133,7 +133,7 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
     if (!on) return setRemind(false);
     const p = await askNotifyPermission();
     if (p === 'granted') setRemind(true);
-    else if (p === 'blocked') setProblem('Notifications are off for GroupMate. Turn them on in your phone’s Settings.');
+    else if (p === 'blocked') setProblem('Notifications are off for CapBuddy. Turn them on in your phone’s Settings.');
   }
 
   async function save() {

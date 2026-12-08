@@ -38,7 +38,7 @@ const LATER_DELAY_MS = 250;  // after boot, a quick load never flashes this scre
 const LINGER_MS = 140;       // one loading step handing over to the next
 const OUT_MS = 320;
 const WORD_AT_MS = 1420;     // just after the cap lands
-const WORD = 'GroupMate';
+const WORD = 'CapBuddy';
 /** The native start screen's colour (app.json). The gradient fades in over it. */
 const START = '#6548EA';
 

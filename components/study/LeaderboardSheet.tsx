@@ -43,7 +43,7 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
   async function share() {
     if (!quiz || !code) return;
     await Share.share({
-      message: `Can you beat me on "${quiz.title}"? Open GroupMate → Study → Join a quiz, and type ${code}.`,
+      message: `Can you beat me on "${quiz.title}"? Open CapBuddy → Study → Join a quiz, and type ${code}.`,
     });
   }
 

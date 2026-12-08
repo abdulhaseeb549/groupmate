@@ -271,10 +271,10 @@ function PhoneCard({ pinned, dnd }: { pinned: boolean; dnd: boolean }) {
   );
   if (!pinned) {
     return (
-      <PressScale onPress={relockFocus} accessibilityRole="button" accessibilityLabel="Pin GroupMate" style={s.phone}>
+      <PressScale onPress={relockFocus} accessibilityRole="button" accessibilityLabel="Pin CapBuddy" style={s.phone}>
         {tiles}
         <View style={s.phoneText}>
-          <Text style={s.phoneBig}>Pin GroupMate</Text>
+          <Text style={s.phoneBig}>Pin CapBuddy</Text>
           {dnd ? <Text style={s.phoneSmall}>Do Not Disturb on</Text> : null}
         </View>
         <Icon name="arrow" size={18} color="rgba(255,255,255,0.7)" />

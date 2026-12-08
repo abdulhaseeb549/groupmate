@@ -170,7 +170,7 @@ export function moveRows(preview: ChangePreview | null): MoveRow[] {
 // Calls
 // ---------------------------------------------------------------------------
 
-const NETWORK = "Couldn't reach GroupMate. Try again.";
+const NETWORK = "Couldn't reach CapBuddy. Try again.";
 export const STALE_MESSAGE = 'This changed since. Ask again.';
 
 /**

@@ -35,7 +35,7 @@ export function useChange(initial: AgentChange, onChanged?: (c: AgentChange) => 
     if (!alive.current) return;
     setBusy(null);
     if (err || !next) {
-      setError(err?.message ?? "Couldn't reach GroupMate. Try again.");
+      setError(err?.message ?? "Couldn't reach CapBuddy. Try again.");
       return;
     }
     setChange(next);

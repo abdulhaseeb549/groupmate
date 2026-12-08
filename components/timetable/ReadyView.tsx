@@ -69,7 +69,7 @@ export function ReadyView({ summary, onOpenDay }: Props) {
           <Stat value={String(summary.subjects)} label="subjects" bg={look.butter} ink={look.butterInk} />
         </View>
 
-        <Text style={styles.lab}>GroupMate will</Text>
+        <Text style={styles.lab}>CapBuddy will</Text>
         <View style={styles.card}>
           {ROWS.map((r, i) => (
             <View key={r.key} style={styles.row}>

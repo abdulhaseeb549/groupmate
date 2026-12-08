@@ -214,9 +214,9 @@ export const sharedSetApi = {
 /** "Join my Pectoral region MCQs on GroupMate …": the WhatsApp message. */
 export function setShareMessage(title: string, count: number, code: string): string {
   return (
-    `Try my "${title}" MCQs on GroupMate: ${count} questions, the same for everyone.\n` +
+    `Try my "${title}" MCQs on CapBuddy: ${count} questions, the same for everyone.\n` +
     `${setLink(code)}\n\n` +
-    `No link? Open GroupMate, tap Study, then Join a quiz, and type ${code}.`
+    `No link? Open CapBuddy, tap Study, then Join a quiz, and type ${code}.`
   );
 }
 

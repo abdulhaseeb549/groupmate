@@ -215,14 +215,14 @@ function Menu({
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <View style={styles.tip} accessible accessibilityLabel="Faster, from WhatsApp: hold the message, Share, GroupMate">
+          <View style={styles.tip} accessible accessibilityLabel="Faster, from WhatsApp: hold the message, Share, CapBuddy">
             <Text style={styles.tipEyebrow}>FASTER, FROM WHATSAPP</Text>
             <View style={styles.tipRow}>
               <TipChip label="Hold the message" />
               <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
               <TipChip label="Share" />
               <Glyph name="arrow" size={14} color="rgba(255,255,255,0.6)" strokeWidth={2.4} />
-              <TipChip label="GroupMate" />
+              <TipChip label="CapBuddy" />
             </View>
           </View>
         </Rise>

@@ -73,7 +73,7 @@ export const timetableDevOverrides: {
   savePrefs?: (patch: Partial<StudyPrefs>) => Promise<{ error: string | null }>;
 } = {};
 
-const OFFLINE = 'Could not reach GroupMate. Check your internet and try again.';
+const OFFLINE = 'Could not reach CapBuddy. Check your internet and try again.';
 
 /** A failed invoke() hides the function's own `{ error, code }` in the response body. */
 async function readFnError(error: unknown): Promise<{ error: string; code: string | null }> {

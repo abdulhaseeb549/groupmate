@@ -74,7 +74,7 @@ export function AgentCard({ change: initial, onGone, onOpen, variant, heroAt }: 
     const { change: next, error: err } = applied ? await undoChange(change) : await applyChange(change);
     setBusy(false);
     if (err || !next) {
-      setError(err?.message ?? "Couldn't reach GroupMate. Try again.");
+      setError(err?.message ?? "Couldn't reach CapBuddy. Try again.");
       return;
     }
     setChange(next);

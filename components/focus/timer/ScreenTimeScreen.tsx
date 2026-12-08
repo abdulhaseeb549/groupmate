@@ -472,11 +472,11 @@ function UsageAccess({ onClose }: { onClose: () => void }) {
           <View style={s.lab}>
             <Text style={s.labText}>In Android settings</Text>
           </View>
-          <View style={[s.card, s.setting]} accessible accessibilityLabel="In Android settings, turn on Permit usage access for GroupMate">
+          <View style={[s.card, s.setting]} accessible accessibilityLabel="In Android settings, turn on Permit usage access for CapBuddy">
             <View style={s.gmIcon}>
               <Sparkle size={18} />
             </View>
-            <Text style={s.settingName}>GroupMate</Text>
+            <Text style={s.settingName}>CapBuddy</Text>
             <Text style={s.settingHint}>Permit usage{'\n'}access</Text>
             <View style={s.switch}>
               <View style={s.knob} />

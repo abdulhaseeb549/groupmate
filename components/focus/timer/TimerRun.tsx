@@ -232,12 +232,12 @@ function PhoneCard({ pinned, locked, dnd }: { pinned: boolean; locked: boolean; 
   }
   return (
     <Appear delay={180}>
-      <PressScale onPress={() => void pinPhoneForTimer()} accessibilityRole="button" accessibilityLabel="Pin GroupMate while you focus" style={st.phone}>
+      <PressScale onPress={() => void pinPhoneForTimer()} accessibilityRole="button" accessibilityLabel="Pin CapBuddy while you focus" style={st.phone}>
         <View style={st.phoneTile}>
           <Glyph name="pin" size={20} color={look.sun} strokeWidth={1.9} />
         </View>
         <View style={st.phoneText}>
-          <Text style={st.phoneBig}>Pin GroupMate</Text>
+          <Text style={st.phoneBig}>Pin CapBuddy</Text>
           <Text style={st.phoneSmall}>Stay in the app till it ends</Text>
         </View>
         <Glyph name="arrow" size={18} color="rgba(255,255,255,0.7)" />

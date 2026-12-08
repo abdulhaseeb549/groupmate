@@ -558,9 +558,9 @@ export function VivaCall({ topInset, bottomInset, title, questions, recordings, 
 
   let problemView: CallProblem | null = null;
   if (problem === 'denied') {
-    problemView = { text: 'GroupMate needs the microphone to hear your answers.', action: { label: 'Allow microphone', onPress: () => void connect() } };
+    problemView = { text: 'CapBuddy needs the microphone to hear your answers.', action: { label: 'Allow microphone', onPress: () => void connect() } };
   } else if (problem === 'blocked' || problem === 'mic') {
-    problemView = { text: 'Turn on the microphone for GroupMate in Settings.', action: { label: 'Open settings', onPress: () => void Linking.openSettings() } };
+    problemView = { text: 'Turn on the microphone for CapBuddy in Settings.', action: { label: 'Open settings', onPress: () => void Linking.openSettings() } };
   } else if (problem === 'network') {
     problemView = { text: "Couldn't hear you. Check your internet.", action: { label: 'Try again', onPress: () => setProblem(null) } };
   } else if (problem === 'language') {

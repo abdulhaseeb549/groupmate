@@ -287,7 +287,7 @@ export function ReaderView({ book, topInset, bottomInset, onBack, onMakeQuestion
             </Text>
             <Text style={s.emptyBody}>
               {web
-                ? 'Books open in the GroupMate app.'
+                ? 'Books open in the CapBuddy app.'
                 : isPdf
                   ? 'Pick the same PDF again to read it here.'
                   : 'Pick the same page photos again, in order.'}

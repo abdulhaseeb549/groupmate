@@ -179,7 +179,7 @@ export function AskScreen() {
     const id = nextId++;
     const ms = Date.now() - t0;
     const answer: Turn =
-      error || !result ? { id, who: 'error', text: error?.message ?? "Couldn't reach GroupMate. Try again." } : { id, who: 'agent', result, ms };
+      error || !result ? { id, who: 'error', text: error?.message ?? "Couldn't reach CapBuddy. Try again." } : { id, who: 'agent', result, ms };
     setFresh(id);
     if (answer.who === 'error' || reduce) {
       setTurns((t) => t.map((x) => (x.id === typing ? answer : x)));
@@ -268,7 +268,7 @@ export function AskScreen() {
         <View style={styles.pill}>
           <AgentMark size={28} radius={14} icon={15} />
           <Text style={styles.title} accessibilityRole="header">
-            Ask GroupMate
+            Ask CapBuddy
           </Text>
         </View>
         {/* The talk is kept while the app is open but no list of earlier talks is stored, so no history button. */}

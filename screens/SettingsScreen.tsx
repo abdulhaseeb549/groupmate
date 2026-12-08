@@ -398,7 +398,7 @@ function useNotificationStatus() {
 
   return {
     label: status === 'granted' ? 'On' : status === null ? undefined : 'Off',
-    hint: status === 'ask' ? 'Asks to turn notifications on' : "Opens your phone's settings for GroupMate",
+    hint: status === 'ask' ? 'Asks to turn notifications on' : "Opens your phone's settings for CapBuddy",
     open,
   };
 }

@@ -159,7 +159,7 @@ export async function parseDeadlines(input: {
     deadlines?: Omit<DraftDeadline, 'key'>[];
     error?: string;
   }>('parse-deadline', { body: { ...input, timezone: deviceTimezone() } });
-  if (error) return { deadlines: null, error: 'Could not reach GroupMate. Check your internet and try again.' };
+  if (error) return { deadlines: null, error: 'Could not reach CapBuddy. Check your internet and try again.' };
   if (!data || data.error) return { deadlines: null, error: data?.error ?? 'Could not read that. Try again.' };
   return { deadlines: (data.deadlines ?? []).map((d) => ({ ...d, key: newDraftKey() })), error: null };
 }

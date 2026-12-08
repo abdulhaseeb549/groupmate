@@ -517,7 +517,7 @@ export function PausedScreen({ pkg, kind }: { pkg: string; kind: BlockKind }) {
       </View>
 
       <View style={[a.bottom, a.bottomGap, { bottom: insets.bottom + 24 }]}>
-        <SunAction label="Back to GroupMate" arrow onPress={back} />
+        <SunAction label="Back to CapBuddy" arrow onPress={back} />
         {live && !strict && left !== null && left > 0 ? (
           <QuietText label={`Open for 2 min · ${left} left today`} onPress={() => void open()} />
         ) : null}

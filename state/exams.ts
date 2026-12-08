@@ -49,7 +49,7 @@ export type ExamOverview = {
 
 export type MockSession = { id: string; planned_on: string; starts_at: string | null; minutes: number };
 
-const NETWORK = "Couldn't reach GroupMate. Try again.";
+const NETWORK = "Couldn't reach CapBuddy. Try again.";
 
 /** DEV_PREVIEW swaps these in (dev/PreviewGate); nothing in a release build sets them. */
 export const examDevOverrides: {

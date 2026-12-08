@@ -390,9 +390,9 @@ export function groupLink(code: string): string {
 /** The WhatsApp invite. */
 export function groupInviteMessage(name: string, code: string): string {
   return (
-    `Join my study group "${name}" on GroupMate.\n` +
+    `Join my study group "${name}" on CapBuddy.\n` +
     `${groupLink(code)}\n\n` +
-    `No link? Open GroupMate, tap Study, then Groups, Join with a code, and type ${code}.`
+    `No link? Open CapBuddy, tap Study, then Groups, Join with a code, and type ${code}.`
   );
 }
 

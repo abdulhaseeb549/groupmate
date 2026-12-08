@@ -53,7 +53,7 @@ export type SpaceDetail = {
 
 type Result<T> = { data: T; error: null } | { data: null; error: string };
 
-const OFFLINE = 'Could not reach GroupMate. Check your internet and try again.';
+const OFFLINE = 'Could not reach CapBuddy. Check your internet and try again.';
 
 /** Missing table/function = 0025 not applied on this database yet. */
 function friendly(err: { code?: string; message?: string } | null): string {
@@ -202,7 +202,7 @@ export const classSpaceApi = { mySpaces, detail, create, lookup, join, leave, ne
 /** The text the Share link button sends (WhatsApp, SMS…). */
 export function classShareMessage(space: Pick<MySpace, 'name' | 'inviteCode'>): string {
   return (
-    `Join our class "${space.name}" on GroupMate, so the class deadlines show up in your Home.\n\n` +
-    `In GroupMate: Settings › Class › Join, code ${space.inviteCode}`
+    `Join our class "${space.name}" on CapBuddy, so the class deadlines show up in your Home.\n\n` +
+    `In CapBuddy: Settings › Class › Join, code ${space.inviteCode}`
   );
 }

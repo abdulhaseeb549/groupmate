@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "GroupMate",
+    "name": "CapBuddy",
     "slug": "frontend",
     "version": "1.0.0",
     "scheme": "groupmate",
@@ -55,8 +55,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "GroupMate listens to your answers in a viva call.",
-          "speechRecognitionPermission": "GroupMate turns your viva answers into text to mark them.",
+          "microphonePermission": "CapBuddy listens to your answers in a viva call.",
+          "speechRecognitionPermission": "CapBuddy turns your viva answers into text to mark them.",
           "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
         }
       ]

@@ -14,7 +14,7 @@ import { supabase } from '../lib/supabase';
 export type Fail = { ok: false; error: string; code: string };
 export type Result<T> = { ok: true; data: T } | Fail;
 
-const OFFLINE = "Couldn't reach GroupMate. Check your internet and try again.";
+const OFFLINE = "Couldn't reach CapBuddy. Check your internet and try again.";
 const TOO_LONG = 'That took too long. Try again.';
 /**
  * The longest a function call may take. The server stops a call at 150 s,

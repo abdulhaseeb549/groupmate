@@ -1000,7 +1000,7 @@ export function ReminderStep({
               </View>
               <View style={st.notifWords}>
                 <View style={st.notifTop}>
-                  <Text style={st.meta}>GroupMate</Text>
+                  <Text style={st.meta}>CapBuddy</Text>
                   <Text style={st.meta}>{time}</Text>
                 </View>
                 <Text style={st.notifTitle}>{LEARN_REMINDER_TITLE}</Text>
