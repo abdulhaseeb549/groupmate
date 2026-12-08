@@ -29,6 +29,7 @@ import {
   wallClock,
 } from '../../../state/focusTimer';
 import { look } from '../../../theme';
+import { useRecordScreen } from '../../../state/appEvents';
 import { PausedAppsCard, StrictView } from './AppBlockScreens';
 import {
   announce,
@@ -68,6 +69,7 @@ type Props = {
 };
 
 export function TimerRun(props: Props) {
+  useRecordScreen('focus:timer');
   const { s } = props;
   // Say the change out loud for screen readers ("Break time", "Round 3").
   const first = useRef(true);

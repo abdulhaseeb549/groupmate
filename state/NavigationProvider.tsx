@@ -1,5 +1,6 @@
-import { createContext, ReactNode, useContext, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { NavTab } from '../components/BottomNav';
+import { recordScreen, startAppEvents } from './appEvents';
 import { Conversation } from './messages';
 import type { AgentRoute } from './agentRoutes';
 import type { PackRoute } from './packRoutes';
@@ -105,6 +106,25 @@ export function NavigationProvider({ children, initialTab = 'home' }: { children
   const [packRoute, setPackRoute] = useState<PackRoute | null>(null);
   const [calendarPage, setCalendarPage] = useState<CalendarPage | null>(null);
 
+  // What testers use (state/appEvents, migration 0053): the screen on top, named the same way every time.
+  const screen = settingsOpen
+    ? 'settings'
+    : calendarPage
+      ? `calendar:${calendarPage}`
+      : agentRoutes.length
+        ? `agent:${agentRoutes[agentRoutes.length - 1].name}`
+        : packRoute
+          ? packScreenName(packRoute)
+          : newProjectOpen
+            ? 'project:new'
+            : joinProjectOpen
+              ? 'project:join'
+              : addDeadlineOpen
+                ? 'deadline:add'
+                : `tab:${activeTab}`;
+  useEffect(() => startAppEvents(), []);
+  useEffect(() => recordScreen(screen), [screen]);
+
   function goToNewQuiz() {
     setActiveTab('study');
     setStudySetupRequested(true);
@@ -175,6 +195,13 @@ export function NavigationProvider({ children, initialTab = 'home' }: { children
       {children}
     </NavigationContext.Provider>
   );
+}
+
+/** "pack:books", "pack:chapter:mcq", "pack:pack:written" … for app_events. */
+function packScreenName(r: PackRoute): string {
+  if (r.name === 'chapter') return `pack:chapter:${r.tab ?? 'notes'}`;
+  if (r.name === 'pack') return `pack:pack:${r.step ?? 'start'}`;
+  return `pack:${r.name}`;
 }
 
 export function useNavigation(): NavigationState {

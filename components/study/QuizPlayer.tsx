@@ -13,6 +13,7 @@ import { QuestionFigure } from './QuestionFigure';
 import { BottomBar, CircleButton, Flame, font, Glyph, PrimaryButton, ProgressLine, TimerChip } from './ui';
 import { choiceLabel, QuestionChips, QuestionDetailBlock, questionStem, SlipCard, slipFor } from './QuestionParts';
 import { look } from '../../theme';
+import { useRecordScreen } from '../../state/appEvents';
 
 /**
  * The MCQ question, in the new look of FWritten: close, the pink progress
@@ -81,6 +82,7 @@ export function QuizPlayer({
   onReport,
   reported = false,
 }: Props) {
+  useRecordScreen('quiz');
   const pack = variant === 'pack';
   const reduce = useReduceMotion();
   const question: ExtractedQuestion = quiz.questions[index];

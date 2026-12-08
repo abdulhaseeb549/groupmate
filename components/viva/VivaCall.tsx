@@ -26,6 +26,7 @@ import { CallAnswer, callStep, isLive, lineFor, questionAt, saidAnything, startC
 import { vivaApi, VivaQuestion } from '../../state/viva';
 import { colors, look } from '../../theme';
 import { HangUp, VGlyph } from './vivaGlyphs';
+import { useRecordScreen } from '../../state/appEvents';
 
 /**
  * The viva call (boards VivaCall, VivaCallYou, VivaCallFollow, approved
@@ -321,6 +322,7 @@ type Props = {
 };
 
 export function VivaCall({ topInset, bottomInset, title, questions, recordings, backRef, onOver, onLeave }: Props) {
+  useRecordScreen('viva:call');
   useKeepAwake();
   const [s, dispatch] = useReducer(callStep, questions.length, startCall);
   const sRef = useRef(s);

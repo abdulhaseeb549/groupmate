@@ -9,6 +9,7 @@ import { loadMistakes, Mistake, mistakeState, RETEST_SIZE, whenGroup } from '../
 import { ExtractedQuestion } from '../../state/studyQuiz';
 import { colors, look } from '../../theme';
 import { CircleButton, ErrorNote, font, tint } from './ui';
+import { useRecordScreen } from '../../state/appEvents';
 
 /**
  * Board PrepMistakes (his pick 8 Dec): the Mistakes notebook, a page under
@@ -53,6 +54,7 @@ function Icon({ d, size, color, sw = 2, fill = false }: { d: string; size: numbe
 }
 
 export function MistakesView({ topInset, bottomInset, onBack, onRetest }: Props) {
+  useRecordScreen('mistakes');
   const [list, setList] = useState<Mistake[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [subject, setSubject] = useState<string | null>(null);

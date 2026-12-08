@@ -16,6 +16,7 @@ import {
   useTimerSession,
 } from '../../../state/focusTimer';
 import { look } from '../../../theme';
+import { useRecordScreen } from '../../../state/appEvents';
 import { Appear, DarkChip, Face, font, fx, GlassCircle, LiveDot, PulseRing, Ring, SunAction, useLoop } from './parts';
 import { StatusScrim } from '../../StatusScrim';
 
@@ -28,6 +29,7 @@ import { StatusScrim } from '../../StatusScrim';
 const SHOWN = 9;
 
 export function FocusRoom({ spaceId, spaceName, onClose }: { spaceId: string; spaceName: string; onClose: () => void }) {
+  useRecordScreen('focus:room');
   const insets = useSafeAreaInsets();
   const { session: auth } = useAuth();
   const userId = auth?.user.id ?? null;
