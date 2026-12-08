@@ -15,6 +15,7 @@ import { ReportQuestionSheet } from '../components/study/ReportQuestionSheet';
 import { quizTimeMs, useQuizClock } from '../components/study/quizClock';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
+import { VivaFlow, VivaMarked } from '../components/viva/VivaFlow';
 import { supabase } from '../lib/supabase';
 import { useNavigation } from '../state/NavigationProvider';
 import { asComeBack, makeMistakeRewords, originalChoice } from '../state/mistakeRewords';
@@ -27,6 +28,7 @@ import { query, Result } from '../state/studyCall';
 import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../state/studyPack';
 import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, syllabusApi, TodaysClass } from '../state/syllabus';
+import { VIVA_DEFAULT, vivaApi, VivaSet } from '../state/viva';
 import { MarkedAnswer } from '../state/writtenQuiz';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -34,11 +36,12 @@ import { pickStudyPhotos, StudyPhoto, takeStudyPhoto } from '../utils/studyPhoto
 
 /**
  * Today's prep, start to end (boards BLearned → PrepParts → FNotes (Recap)
- * → PrepTrick (Remember it) → BQuestion → result → FWritten → FDone), drawn
- * over the tabs while `packRoute` is `learned` or `pack`. The MCQs (with up
- * to 4 old mistakes mixed in) and written questions are written in the
- * background while the notes are read; each part's result is saved on the
- * pack as it ends.
+ * → PrepTrick (Remember it) → BQuestion → result → FWritten → the viva call
+ * (VivaPrep … VivaReview) → FDone), drawn over the tabs while `packRoute` is
+ * `learned` or `pack`. The MCQs (with up to 4 old mistakes mixed in), the
+ * written questions and the viva questions are written in the background
+ * while the notes are read; each part's result is saved on the pack as it
+ * ends.
  */
 
 type Stage =
@@ -54,6 +57,8 @@ type Stage =
   | 'mcqResult'
   | 'waitWritten'
   | 'written'
+  | 'waitViva'
+  | 'viva'
   | 'done'
   | 'practice';
 
@@ -225,6 +230,13 @@ export function PackScreen({ route }: { route: PackRoute }) {
   const [mcqWrong, setMcqWrong] = useState<{ question: PackQuiz['questions'][number]; chosen: number }[]>([]);
   const [writtenResult, setWrittenResult] = useState<{ marks: number; total: number } | null>(null);
   const [writtenMissed, setWrittenMissed] = useState<string[]>([]);
+  const [viva, setViva] = useState<VivaSet | null | undefined>(undefined);
+  const [vivaBuild, setVivaBuild] = useState<Build>('idle');
+  const [vivaError, setVivaError] = useState<string | null>(null);
+  const [vivaResult, setVivaResult] = useState<{ marks: number; total: number } | null>(null);
+  const [vivaMissed, setVivaMissed] = useState<string[]>([]);
+  /** The viva's own back (its call's End, its answer page): set while it is open. */
+  const vivaBack = useRef<(() => void) | null>(null);
 
   const [run, setRun] = useState<Run | null>(null);
   // Report this question (the flag on the question): the clock waits while the sheet is open.
@@ -282,6 +294,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
     });
     if (p.mcqTotal != null && p.mcqScore != null) setMcqResult({ score: p.mcqScore, total: p.mcqTotal });
     if (p.writtenTotal != null && p.writtenMarks != null) setWrittenResult({ marks: p.writtenMarks, total: p.writtenTotal });
+    if (p.vivaTotal != null && p.vivaMarks != null) setVivaResult({ marks: p.vivaMarks, total: p.vivaTotal });
     if (p.minutesSpent) startedAt.current = Date.now() - p.minutesSpent * 60_000;
     const finished = step === 'done' || !!p.doneAt;
     // A finished pack opens on FDone; its parts aren't needed again.
@@ -290,6 +303,10 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setWritten(null);
       setWrittenBuild('ready');
     } else if (!finished) void buildWritten(p.id);
+    if (p.vivaCount === 0) {
+      setViva(null);
+      setVivaBuild('ready');
+    } else if (!finished && !(p.vivaTotal != null && p.vivaMarks != null)) void buildViva(p.id);
     if (finished) void openDone(p);
     else if (step === 'notes') setStage('notes');
     else setStage('pack');
@@ -561,6 +578,21 @@ export function PackScreen({ route }: { route: PackRoute }) {
     }
   }
 
+  /** The viva call's questions. A failure shows only when the viva is opened (the call is new; the rest of the prep goes on). */
+  async function buildViva(packId: string) {
+    setVivaBuild('building');
+    setVivaError(null);
+    const out = await vivaApi.forPack(packId);
+    if (!alive.current) return;
+    if (out.ok) {
+      setViva(out.data && out.data.questions.length > 0 ? out.data : null);
+      setVivaBuild('ready');
+    } else {
+      setVivaBuild('failed');
+      setVivaError(out.error);
+    }
+  }
+
   // A part being waited on opens as soon as it's written.
   useEffect(() => {
     if (stage === 'waitMcq' && quizBuild === 'ready' && quiz) {
@@ -577,10 +609,23 @@ export function PackScreen({ route }: { route: PackRoute }) {
     } else if (writtenBuild === 'failed') setStage('pack');
   }, [stage, writtenBuild, written]);
 
+  useEffect(() => {
+    if (stage !== 'waitViva') return;
+    if (vivaBuild === 'ready') {
+      if (viva) setStage('viva');
+      else void openDone();
+    } else if (vivaBuild === 'failed') {
+      setError(vivaError);
+      setStage('pack');
+    }
+  }, [stage, vivaBuild, viva, vivaError]);
+
   /* ---------------------------- the parts ---------------------------- */
 
   const hasWritten = !(writtenBuild === 'ready' && written === null) && pack?.writtenCount !== 0;
-  const shape = useMemo(() => (pack ? prepShape(pack, hasWritten) : null), [pack, hasWritten]);
+  const vivaCount =
+    vivaBuild === 'ready' && viva === null ? 0 : (viva?.questions.length ?? (pack?.vivaCount === 0 ? 0 : (pack?.vivaCount ?? VIVA_DEFAULT)));
+  const shape = useMemo(() => (pack ? prepShape(pack, hasWritten, vivaCount) : null), [pack, hasWritten, vivaCount]);
 
   const parts: Record<PartKey, PartState> = {
     notes: notesDone ? 'done' : 'ready',
@@ -596,6 +641,15 @@ export function PackScreen({ route }: { route: PackRoute }) {
             : writtenBuild === 'ready'
               ? 'ready'
               : 'building',
+    viva: vivaResult
+      ? 'done'
+      : vivaCount === 0
+        ? 'none'
+        : vivaBuild === 'failed'
+          ? 'failed'
+          : vivaBuild === 'ready'
+            ? 'ready'
+            : 'building',
   };
 
   function open(part: PartKey | 'done') {
@@ -618,13 +672,20 @@ export function PackScreen({ route }: { route: PackRoute }) {
       else setStage('waitWritten');
       return;
     }
+    if (part === 'viva') {
+      if (vivaBuild === 'failed' || vivaBuild === 'idle') void buildViva(pack.id);
+      if (vivaBuild === 'ready' && viva) setStage('viva');
+      else if (vivaBuild === 'ready') void openDone();
+      else setStage('waitViva');
+      return;
+    }
     void openDone();
   }
 
   /** After a part: the next one not done yet, or FDone. */
   function next(after: PartKey, doneNow: Partial<Record<PartKey, boolean>>) {
     const isDone = (k: PartKey) => doneNow[k] || parts[k] === 'done' || parts[k] === 'none';
-    const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written'];
+    const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written', 'viva'];
     const rest = order.slice(order.indexOf(after) + 1).concat(order.slice(0, order.indexOf(after)));
     const k = rest.find((x) => !isDone(x));
     if (k) open(k);
@@ -752,6 +813,13 @@ export function PackScreen({ route }: { route: PackRoute }) {
     next('written', { written: true });
   }
 
+  /** The first call's marks: saved on the pack, and what was missed goes to FDone's slips. */
+  function vivaMarked(r: VivaMarked) {
+    setVivaResult({ marks: r.marks, total: r.total });
+    setVivaMissed(r.missed);
+    if (pack) void packApi.saveResults(pack.id, { viva_marks: r.marks, viva_total: r.total });
+  }
+
   async function openDone(p: Pack | null = pack) {
     setStage('done');
     if (p && !p.doneAt) {
@@ -802,8 +870,14 @@ export function PackScreen({ route }: { route: PackRoute }) {
         topics: [{ title: point.slice(0, 120), subjectId }],
       });
     }
+    for (const point of vivaMissed) {
+      out.push({
+        slip: { title: point, sub: 'Missed in your viva' },
+        topics: [{ title: point.slice(0, 120), subjectId }],
+      });
+    }
     return out.slice(0, 4);
-  }, [mcqWrong, writtenMissed, pack]);
+  }, [mcqWrong, writtenMissed, vivaMissed, pack]);
 
   async function practise(i: number) {
     const target = slips[i];
@@ -822,7 +896,18 @@ export function PackScreen({ route }: { route: PackRoute }) {
   /* ---------------------------- back ---------------------------- */
 
   function back() {
-    if (stage === 'notes' || stage === 'tricks' || stage === 'mcq' || stage === 'waitMcq' || stage === 'written' || stage === 'waitWritten') {
+    if (stage === 'viva' && vivaBack.current) {
+      vivaBack.current();
+    } else if (
+      stage === 'notes' ||
+      stage === 'tricks' ||
+      stage === 'mcq' ||
+      stage === 'waitMcq' ||
+      stage === 'written' ||
+      stage === 'waitWritten' ||
+      stage === 'waitViva' ||
+      stage === 'viva'
+    ) {
       setRun(null);
       setStage('pack');
     } else if (stage === 'mcqResult') {
@@ -896,11 +981,11 @@ export function PackScreen({ route }: { route: PackRoute }) {
         sourceLabel={route.name === 'pack' && route.topics?.[0]?.title ? route.topics[0].title : "Today's prep"}
       />
     );
-  } else if (stage === 'waitMcq' || stage === 'waitWritten') {
+  } else if (stage === 'waitMcq' || stage === 'waitWritten' || stage === 'waitViva') {
     body = (
       <MakingView
         topInset={top}
-        count={stage === 'waitMcq' ? mcqCount : writtenCount}
+        count={stage === 'waitMcq' ? mcqCount : stage === 'waitViva' ? vivaCount : writtenCount}
         reading={null}
         pages={null}
         sourceLabel={pack?.topics[0]?.title ?? "Today's prep"}
@@ -966,6 +1051,19 @@ export function PackScreen({ route }: { route: PackRoute }) {
         skipResult
       />
     );
+  } else if (stage === 'viva' && viva && pack) {
+    body = (
+      <VivaFlow
+        topInset={top}
+        bottomInset={bottom}
+        title={pack.topics.map((t) => t.title).join(' · ') || pack.title}
+        viva={viva}
+        backRef={vivaBack}
+        onMarked={vivaMarked}
+        onDone={() => next('viva', { viva: true })}
+        onExit={() => setStage('pack')}
+      />
+    );
   } else if (stage === 'done') {
     body = (
       <PackDone
@@ -997,6 +1095,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
         mcqLevels={levels}
         writtenCount={writtenCount}
         writtenMarksEach={marksEach}
+        vivaCount={vivaCount}
         error={error}
         onClose={close}
         onOpen={open}

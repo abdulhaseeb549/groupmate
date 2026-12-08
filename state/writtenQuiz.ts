@@ -129,6 +129,8 @@ export async function fetchWrittenQuizzes(userId: string): Promise<WrittenSummar
     .from('written_quizzes')
     .select('id, title, questions, total_marks, best_marks')
     .eq('owner_id', userId)
+    // A pack's viva call is saved here too (migration 0052), but it isn't a written set.
+    .or('origin.is.null,origin.neq.viva')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r) => ({

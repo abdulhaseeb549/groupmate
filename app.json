@@ -51,6 +51,14 @@
           "image": "./assets/splash/blank.png",
           "imageWidth": 100
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "GroupMate listens to your answers in a viva call.",
+          "speechRecognitionPermission": "GroupMate turns your viva answers into text to mark them.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+        }
       ]
     ],
     "extra": {

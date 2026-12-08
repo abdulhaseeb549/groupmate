@@ -31,6 +31,7 @@ import { installWeekStatsFixtures } from './weekStatsFixtures';
 import { installPrepFixtures } from './prepFixtures';
 import { installStudyFixtures } from './studyFixtures';
 import { ResultPreview, resultFromQuery } from './resultPreview';
+import { VivaPreview, vivaFromQuery } from './vivaPreview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SnapPromptHost } from '../components/setup/SnapPromptHost';
 import { AfterClassPreview } from '../components/setup/AfterClass';
@@ -90,6 +91,14 @@ export function PreviewGate() {
   // Study groups (0043); ?group=list|chat|empty|join|none opens one.
   installGroupFixtures();
   // ?result=9/10 on web: the result screen alone (each score's mood), no test to play first.
+  // ?viva=call|you|follow|paused|mic|marking|result|answer: one moment of the viva call, no microphone needed.
+  const viva = vivaFromQuery();
+  if (viva)
+    return (
+      <AuthContext.Provider value={FAKE_AUTH}>
+        <VivaPreview screen={viva} />
+      </AuthContext.Provider>
+    );
   const result = resultFromQuery();
   if (result)
     return (

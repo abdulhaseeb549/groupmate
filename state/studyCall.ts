@@ -27,12 +27,13 @@ export function fail(error: string, code = 'server'): Fail {
   return { ok: false, error, code };
 }
 
-export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<Result<T>> {
+/** `limitMs`: a shorter wait where a late answer is no use (the viva call's follow-up). */
+export async function callFn<T>(name: string, body: Record<string, unknown>, limitMs = CALL_LIMIT_MS): Promise<Result<T>> {
   const started = Date.now();
   try {
-    const { data, error } = await supabase.functions.invoke(name, { body, timeout: CALL_LIMIT_MS });
+    const { data, error } = await supabase.functions.invoke(name, { body, timeout: limitMs });
     if (error) {
-      if (Date.now() - started >= CALL_LIMIT_MS - 1000) return fail(TOO_LONG, 'timeout');
+      if (Date.now() - started >= limitMs - 1000) return fail(TOO_LONG, 'timeout');
       // A non-2xx (the 429 daily cap) carries its message in the body;
       // invoke() only says "non-2xx", so read the body when there is one.
       const ctx = (error as { context?: Response }).context;
@@ -58,7 +59,8 @@ export async function callFn<T>(name: string, body: Record<string, unknown>): Pr
     if (typeof d.error === 'string') return fail(d.error, typeof d.code === 'string' ? d.code : 'server');
     return { ok: true, data: data as T };
   } catch {
-    return fail(Date.now() - started >= CALL_LIMIT_MS - 1000 ? TOO_LONG : OFFLINE, Date.now() - started >= CALL_LIMIT_MS - 1000 ? 'timeout' : 'offline');
+    const late = Date.now() - started >= limitMs - 1000;
+    return fail(late ? TOO_LONG : OFFLINE, late ? 'timeout' : 'offline');
   }
 }
 

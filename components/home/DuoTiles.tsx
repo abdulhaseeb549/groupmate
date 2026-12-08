@@ -5,6 +5,7 @@ import { PressScale } from './homeMotion';
 import { Flame, LineIcon, MiniRoad, NotePage, TimetableArt } from './homeArt';
 import { useNavigation } from '../../state/NavigationProvider';
 import { prepShape } from '../../state/prep';
+import { VIVA_DEFAULT } from '../../state/viva';
 import { Pack, packApi } from '../../state/studyPack';
 import type { StudyPath } from '../../state/studyStreak';
 import { colors, look } from '../../theme';
@@ -57,9 +58,10 @@ function PackTile() {
   }, [packRoute, load]);
 
   const done = !!pack?.doneAt;
-  // The prep's parts (PackView): Recap, Remember it when it has tricks, MCQs, and short answers when it has them.
+  // The prep's parts (PackView): Recap, Remember it when it has tricks, MCQs, and short answers and the viva call when it has them.
   const hasWritten = !!pack && (!!pack.writtenQuizId || (pack.writtenCount ?? 0) > 0);
-  const shape = pack ? prepShape(pack, hasWritten) : null;
+  const vivaCount = pack ? (pack.vivaCount ?? (pack.vivaQuizId ? VIVA_DEFAULT : 0)) : 0;
+  const shape = pack ? prepShape(pack, hasWritten, vivaCount) : null;
   const sub = pack && shape ? (done ? 'Done for today' : `${shape.minutes} min · ${shape.parts} parts`) : 'What did you learn?';
 
   return (

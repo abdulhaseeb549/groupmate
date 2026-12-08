@@ -8,18 +8,20 @@ import { card, CircleButton, ErrorNote, font, PlayMark, Sparkle, tint } from '..
 import { Art, ArtName, DoneTick, RowLine, TintSpinner, toneAt } from '../books/bookArt';
 import { PackAlarmRow } from '../focus/PackAlarmRow';
 import { focusIsLive, startFocus } from '../../state/focus';
-import { recapMinutes, trickMinutes } from '../../state/prep';
+import { recapMinutes, trickMinutes, vivaMinutes } from '../../state/prep';
+import { VGlyph } from '../viva/vivaGlyphs';
 import { PackNote } from '../../state/studyPack';
 
 /**
  * Board PrepParts (was BPack): today's prep. A periwinkle hero with the
  * minutes, the sun "start with" card for the next part, the parts in a card
- * (Recap, Remember it, MCQs with old mistakes mixed in, Short answers; no row
- * numbers, his 7 Dec ask), what it was made from, and the study alarm's
- * switch. Start also opens focus mode (components/focus).
+ * (Recap, Remember it, MCQs with old mistakes mixed in, Short answers, the
+ * Viva call (board VivaPrep, 8 Dec); no row numbers, his 7 Dec ask), what it
+ * was made from, and the study alarm's switch. Start also opens focus mode
+ * (components/focus).
  */
 
-export type PartKey = 'notes' | 'tricks' | 'mcq' | 'written';
+export type PartKey = 'notes' | 'tricks' | 'mcq' | 'written' | 'viva';
 export type PartState = 'ready' | 'building' | 'done' | 'failed' | 'none';
 
 type Props = {
@@ -39,6 +41,8 @@ type Props = {
   mcqLevels: number | null;
   writtenCount: number;
   writtenMarksEach: number | null;
+  /** The viva call's questions. */
+  vivaCount: number;
   error: string | null;
   onClose: () => void;
   onOpen: (part: PartKey | 'done') => void;
@@ -57,6 +61,7 @@ export function PackView({
   mcqLevels,
   writtenCount,
   writtenMarksEach,
+  vivaCount,
   error,
   onClose,
   onOpen,
@@ -64,7 +69,7 @@ export function PackView({
   const noteCount = recap.length;
   const topicCount = pack.topics.length;
   const writtenMinutes = writtenCount * 4;
-  const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written'];
+  const order: PartKey[] = ['notes', 'tricks', 'mcq', 'written', 'viva'];
   const next = order.find((k) => parts[k] !== 'done' && parts[k] !== 'none') ?? null;
   const anyDone = order.some((k) => parts[k] === 'done');
 
@@ -77,7 +82,9 @@ export function PackView({
           ? `${mcqCount} questions`
           : next === 'written'
             ? `${writtenCount} short ${writtenCount === 1 ? 'answer' : 'answers'}`
-            : 'Done for today';
+            : next === 'viva'
+              ? 'Viva call'
+              : 'Done for today';
   const startMinutes =
     next === 'notes'
       ? recapMinutes(noteCount)
@@ -87,9 +94,11 @@ export function PackView({
           ? mcqCount
           : next === 'written'
             ? writtenMinutes
-            : null;
+            : next === 'viva'
+              ? vivaMinutes(vivaCount)
+              : null;
 
-  const rows: { key: PartKey; art: ArtName; bg: string; ink: string; title: string; sub: string; minutes: number }[] = [
+  const rows: { key: PartKey; art: ArtName | 'phone'; bg: string; ink: string; title: string; sub: string; minutes: number }[] = [
     {
       key: 'notes',
       art: 'notes',
@@ -137,6 +146,17 @@ export function PackView({
       minutes: writtenMinutes,
     });
   }
+  if (parts.viva !== 'none' && vivaCount > 0) {
+    rows.push({
+      key: 'viva',
+      art: 'phone',
+      bg: look.sky,
+      ink: look.skyInk,
+      title: 'Viva',
+      sub: `A call · ${vivaCount} ${vivaCount === 1 ? 'question' : 'questions'}`,
+      minutes: vivaMinutes(vivaCount),
+    });
+  }
 
   return (
     <View style={s.flex}>
@@ -181,14 +201,22 @@ export function PackView({
               style={s.start}
             >
               <View style={s.startIcon}>
-                <Art name={next === 'mcq' ? 'list' : next === 'written' ? 'pen' : next === 'tricks' ? 'bulb' : 'notes'} size={34} color={look.navy} strokeWidth={1.8} />
+                {next === 'viva' ? (
+                  <VGlyph name="phone" size={30} color={look.navy} strokeWidth={1.8} />
+                ) : (
+                  <Art name={next === 'mcq' ? 'list' : next === 'written' ? 'pen' : next === 'tricks' ? 'bulb' : 'notes'} size={34} color={look.navy} strokeWidth={1.8} />
+                )}
               </View>
               <View style={s.startText}>
                 <Text style={s.startEyebrow}>{anyDone ? 'NEXT' : 'START WITH'}</Text>
                 <Text style={s.startTitle} numberOfLines={1}>
                   {startTitle}
                 </Text>
-                {startMinutes !== null ? <Text style={s.startMin}>{startMinutes} min</Text> : null}
+                {startMinutes !== null ? (
+                  <Text style={s.startMin}>
+                    {next === 'viva' ? `${vivaCount} ${vivaCount === 1 ? 'question' : 'questions'} · ${startMinutes} min` : `${startMinutes} min`}
+                  </Text>
+                ) : null}
               </View>
               <View style={s.startPlay}>
                 {next && parts[next] === 'building' ? <TintSpinner size={16} color={look.sun} /> : <PlayMark size={14} color={look.sun} />}
@@ -203,7 +231,7 @@ export function PackView({
                   <View style={s.step}>
                     {i === 0 ? null : <RowLine left={72} />}
                     <View style={[s.stepIcon, { backgroundColor: r.bg }]}>
-                      <Art name={r.art} size={21} color={r.ink} />
+                      {r.art === 'phone' ? <VGlyph name="phone" size={20} color={r.ink} strokeWidth={1.9} /> : <Art name={r.art} size={21} color={r.ink} />}
                     </View>
                     <View style={s.stepText}>
                       <Text style={s.stepTitle}>{r.title}</Text>

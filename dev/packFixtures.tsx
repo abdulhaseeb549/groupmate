@@ -12,6 +12,8 @@ import { saveRevisionRecord } from '../state/revision';
 import { PREVIEW_USER_ID } from './previewFixtures';
 import { installReaderFixtures, PREVIEW_BIO_ID, PREVIEW_CHEM_ID } from './readerFixtures';
 import { installLearnedFixtures } from './learnedFixtures';
+import { vivaApi } from '../state/viva';
+import { PREVIEW_MARKS, PREVIEW_TURNS, PREVIEW_VIVA } from './vivaPreview';
 
 /**
  * Fake books, syllabus and today's pack for DEV_PREVIEW (boards FSyllabus,
@@ -189,8 +191,10 @@ function chapterPack(id: string): Pack | null {
         ],
         mcqCount: null,
         writtenCount: null,
+        vivaCount: null,
         quizId: `quiz-${id}`,
         writtenQuizId: pectoral ? `written-${id}` : null,
+        vivaQuizId: null,
         notesDoneAt: `${daysAgo(l.ago)}T14:00:00.000Z`,
         // The anatomy packs' MCQ set is the 5 ANAT_QUESTIONS.
         mcqScore: bookId === 'book-anat' ? (pectoral ? 4 : 5) : 10,
@@ -388,13 +392,17 @@ const PACK: Pack = {
   ],
   mcqCount: 4,
   writtenCount: 1,
+  vivaCount: 3,
   quizId: 'preview-quiz',
   writtenQuizId: 'preview-written',
+  vivaQuizId: 'preview-viva',
   notesDoneAt: null,
   mcqScore: null,
   mcqTotal: null,
   writtenMarks: null,
   writtenTotal: null,
+  vivaMarks: null,
+  vivaTotal: null,
   minutesSpent: null,
   doneAt: null,
 };
@@ -650,11 +658,28 @@ export function installPackFixtures() {
         mcqTotal: patch.mcq_total ?? pack.mcqTotal,
         writtenMarks: patch.written_marks ?? pack.writtenMarks,
         writtenTotal: patch.written_total ?? pack.writtenTotal,
+        vivaMarks: patch.viva_marks ?? pack.vivaMarks,
+        vivaTotal: patch.viva_total ?? pack.vivaTotal,
         minutesSpent: patch.minutes_spent ?? pack.minutesSpent,
         doneAt: patch.done_at ?? pack.doneAt,
       };
     }
     return ok(null);
+  };
+  // The viva call (?viva=… draws its screens; here the set, a follow-up and the marks).
+  vivaApi.forPack = async () => {
+    await wait(900);
+    return ok(PREVIEW_VIVA);
+  };
+  vivaApi.follow = async (q) => {
+    await wait(700);
+    const i = PREVIEW_VIVA.questions.findIndex((x) => x.prompt === q.prompt);
+    return PREVIEW_TURNS[i]?.followUp ?? '';
+  };
+  vivaApi.mark = async (q) => {
+    await wait(1400);
+    const i = PREVIEW_VIVA.questions.findIndex((x) => x.prompt === q.prompt);
+    return ok(PREVIEW_MARKS[Math.max(0, i)]);
   };
   packApi.weekDone = async () => {
     await wait(200);

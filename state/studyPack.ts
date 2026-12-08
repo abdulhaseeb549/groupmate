@@ -52,13 +52,18 @@ export type Pack = {
   /** Asked for at `start`; null when the pack was read back from the table. */
   mcqCount: number | null;
   writtenCount: number | null;
+  /** Viva call questions (study-pack `viva`); null when read back from the table (the server's default is 3). */
+  vivaCount: number | null;
   quizId: string | null;
   writtenQuizId: string | null;
+  vivaQuizId: string | null;
   notesDoneAt: string | null;
   mcqScore: number | null;
   mcqTotal: number | null;
   writtenMarks: number | null;
   writtenTotal: number | null;
+  vivaMarks: number | null;
+  vivaTotal: number | null;
   minutesSpent: number | null;
   doneAt: string | null;
 };
@@ -74,12 +79,25 @@ export type PackResults = Partial<{
   mcq_total: number;
   written_marks: number;
   written_total: number;
+  viva_marks: number;
+  viva_total: number;
   minutes_spent: number;
   done_at: string;
 }>;
 
-const PACK_COLUMNS =
+const BASE_COLUMNS =
   'id, pack_on, status, title, minutes, topics, notes, sources, quiz_id, written_quiz_id, notes_done_at, mcq_score, mcq_total, written_marks, written_total, minutes_spent, done_at';
+const PACK_COLUMNS = `${BASE_COLUMNS}, viva_quiz_id, viva_marks, viva_total`;
+
+/** Postgres "no such column": the viva columns (migration 0052) aren't live yet. */
+const NO_COLUMN = '42703';
+
+/** A pack select, with the viva columns when the table has them. */
+async function selectPacks<T>(run: (columns: string) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<Result<T>> {
+  const out = await query<T>(() => run(PACK_COLUMNS));
+  if (out.ok || out.code !== NO_COLUMN) return out;
+  return query<T>(() => run(BASE_COLUMNS));
+}
 
 function fromRow(r: any): Pack {
   return {
@@ -92,13 +110,17 @@ function fromRow(r: any): Pack {
     sources: Array.isArray(r.sources) ? r.sources : [],
     mcqCount: null,
     writtenCount: null,
+    vivaCount: null,
     quizId: r.quiz_id ?? null,
     writtenQuizId: r.written_quiz_id ?? null,
+    vivaQuizId: r.viva_quiz_id ?? null,
     notesDoneAt: r.notes_done_at ?? null,
     mcqScore: r.mcq_score ?? null,
     mcqTotal: r.mcq_total ?? null,
     writtenMarks: r.written_marks ?? null,
     writtenTotal: r.written_total ?? null,
+    vivaMarks: r.viva_marks == null ? null : Number(r.viva_marks),
+    vivaTotal: r.viva_total ?? null,
     minutesSpent: r.minutes_spent ?? null,
     doneAt: r.done_at ?? null,
   };
@@ -115,13 +137,17 @@ function fromStart(p: any): Pack {
     sources: Array.isArray(p.sources) ? p.sources : [],
     mcqCount: p.mcqCount ?? null,
     writtenCount: p.writtenCount ?? null,
+    vivaCount: p.vivaCount ?? null,
     quizId: p.quizId ?? null,
     writtenQuizId: p.writtenQuizId ?? null,
+    vivaQuizId: p.vivaQuizId ?? null,
     notesDoneAt: null,
     mcqScore: null,
     mcqTotal: null,
     writtenMarks: null,
     writtenTotal: null,
+    vivaMarks: null,
+    vivaTotal: null,
     minutesSpent: null,
     doneAt: null,
   };
@@ -159,10 +185,10 @@ function toQuiz(q: any): PackQuiz {
 export const packApi = {
   /** The newest pack made today, or null. */
   async today(): Promise<Result<Pack | null>> {
-    const out = await query<any[]>(() =>
+    const out = await selectPacks<any[]>((columns) =>
       supabase
         .from('daily_packs')
-        .select(PACK_COLUMNS)
+        .select(columns)
         .eq('pack_on', localIso())
         .neq('status', 'failed')
         .order('created_at', { ascending: false })
@@ -174,7 +200,7 @@ export const packApi = {
   },
 
   async get(id: string): Promise<Result<Pack>> {
-    const out = await query<any>(() => supabase.from('daily_packs').select(PACK_COLUMNS).eq('id', id).single());
+    const out = await selectPacks<any>((columns) => supabase.from('daily_packs').select(columns).eq('id', id).single());
     if (!out.ok) return out;
     return { ok: true, data: fromRow(out.data) };
   },
@@ -223,6 +249,7 @@ export const packApi = {
     topics?: PackTopic[];
     mcqCount?: number;
     writtenCount?: number;
+    vivaCount?: number;
   }): Promise<Result<Pack>> {
     const out = await callFn<{ pack: any }>('study-pack', {
       action: 'start',
@@ -230,6 +257,7 @@ export const packApi = {
       topics: input.learnedEntryId ? undefined : input.topics,
       mcqCount: input.mcqCount ?? 12,
       writtenCount: input.writtenCount ?? 2,
+      vivaCount: input.vivaCount ?? 3,
       packOn: localIso(),
     });
     if (!out.ok) return out;
