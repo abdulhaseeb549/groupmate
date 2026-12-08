@@ -24,6 +24,7 @@ import {
   NotePage,
   QUESTIONS_PER_PART,
   QuizSummary,
+  hasMyAttempt,
   recordAttempt,
   recordBestScore,
   StudyMaterial,
@@ -44,7 +45,7 @@ import {
 } from '../state/writtenQuiz';
 import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
 import { packApi } from '../state/studyPack';
-import { asComeBack, originalChoice } from '../state/mistakeRewords';
+import { asComeBack, originalChoice, shuffled } from '../state/mistakeRewords';
 import { sharedSetApi } from '../state/sharedSets';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -93,6 +94,16 @@ const SCAN_PAGE_LIMIT = 20;
 /** The quiz clock: this many seconds for every question (2 questions = 1:20). */
 const SECONDS_PER_QUESTION = 40;
 
+/** A quiz sat again: questions in a new order, and each one's options too (where order doesn't matter). */
+function mixedUp(quiz: ExtractedQuiz): ExtractedQuiz {
+  const qs = quiz.questions.slice();
+  for (let i = qs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [qs[i], qs[j]] = [qs[j], qs[i]];
+  }
+  return { ...quiz, questions: qs.map((q) => shuffled(q)) };
+}
+
 export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -109,6 +120,10 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   // Whether the Mistakes notebook is open: where its Re-test comes back to.
   const [mistakesOpen, setMistakesOpen] = useState(false);
   const [retesting, setRetesting] = useState(false);
+  // A quiz sat before is practice: mixed up, and the score stays as the first try set it.
+  const [practice, setPractice] = useState(false);
+  /** This sitting sets the quiz's score: the first try, finished or left halfway. */
+  const countsRef = useRef(false);
   /** A Re-test is reading its new words: a second tap waits. */
   const retestStarting = useRef(false);
   // Report this question (the flag on the question): the clock waits while the sheet is open.
@@ -582,7 +597,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
         // A new quiz is its own chapter: leaving it goes to the list, where it is first.
         setOpenChapter(null);
         bumpRecent(quiz.title);
-        startQuiz(quiz, null, questionCount);
+        startQuiz(quiz, null, questionCount, 'first');
       } else {
         setActiveQuiz(quiz);
       }
@@ -643,7 +658,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
           setGenerating(false);
           setExpectedTotal(request.count);
           bumpRecent(quiz.title);
-          startQuiz(quiz, null, request.count);
+          startQuiz(quiz, null, request.count, 'first');
         } else {
           setActiveQuiz(quiz);
         }
@@ -677,10 +692,15 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   async function openExistingQuiz(summary: QuizSummary) {
     setListError(null);
     try {
-      const questions = await fetchQuizQuestions(summary.id);
+      const [questions, tried] = await Promise.all([
+        fetchQuizQuestions(summary.id),
+        // A joined quiz's best_score is its owner's: only your own attempts count there.
+        hasMyAttempt(summary.id).catch(() => false),
+      ]);
       setMoreComing(false);
       setExpectedTotal(questions.length);
-      startQuiz({ title: summary.title, questions }, summary.id);
+      const sat = tried || (!summary.joined && summary.bestScore !== null);
+      startQuiz({ title: summary.title, questions }, summary.id, questions.length, sat ? 'practice' : 'first');
     } catch (err) {
       setListError(err instanceof Error ? err.message : 'Could not load that quiz.');
     }
@@ -734,14 +754,25 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     void refreshList();
   }
 
-  /** `plannedTotal`: how many questions the quiz will have once every part lands. */
-  function startQuiz(quiz: ExtractedQuiz, quizId: string | null, plannedTotal = quiz.questions.length) {
+  /**
+   * `plannedTotal`: how many questions the quiz will have once every part lands.
+   * `sitting`: 'first' sets the score; 'practice' (sat before) is mixed up and
+   * saves nothing; 'other' (review, re-test, Ask's quiz) saves no attempt.
+   */
+  function startQuiz(
+    quiz: ExtractedQuiz,
+    quizId: string | null,
+    plannedTotal = quiz.questions.length,
+    sitting: 'first' | 'practice' | 'other' = 'other'
+  ) {
     setReviewing(false);
     setRetesting(false);
     fixingSlips.current = false;
     setFixRound(false);
+    setPractice(sitting === 'practice');
+    countsRef.current = sitting === 'first';
     setAnswers([]);
-    setActiveQuiz(quiz);
+    setActiveQuiz(sitting === 'practice' ? mixedUp(quiz) : quiz);
     setActiveQuizId(quizId);
     quizIdRef.current = quizId;
     pendingAttempt.current = null;
@@ -791,18 +822,27 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setResultTotal(total);
     const durationMs = Date.now() - quizStartedAt.current;
     setResultDurationMs(durationMs);
+    saveFirstTry(total, durationMs);
+    setTimedOut(outOfTime);
+    setPhase('results');
+  }
+
+  /**
+   * The first try sets the score, once: at its end, or when it's left
+   * halfway (unanswered count as wrong). Practice, reviews, re-tests and
+   * "Redo the wrong ones" save nothing here.
+   */
+  function saveFirstTry(total: number, durationMs: number) {
+    if (!countsRef.current) return;
+    countsRef.current = false;
     const id = quizIdRef.current;
-    if (reviewing || fixRound) {
-      // Not a quiz of its own: nothing to save (a review's answers went to record_review).
-    } else if (id) {
+    if (id) {
       void recordBestScore(id, score);
       void recordAttempt(id, score, total, durationMs);
     } else {
       // Still saving (fast student): recorded once the quiz has an id.
       pendingAttempt.current = { score, total, durationMs };
     }
-    setTimedOut(outOfTime);
-    setPhase('results');
   }
 
   /**
@@ -815,7 +855,8 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     if (missed.length === 0) return;
     setReviewing(false);
     setFixRound(true);
-    setActiveQuiz({ title: activeQuiz.title, questions: missed });
+    // Mixed up, so the round is about the answers, not where they sat.
+    setActiveQuiz(mixedUp({ title: activeQuiz.title, questions: missed }));
     setMoreComing(false);
     setExpectedTotal(missed.length);
     quizStartedAt.current = Date.now();
@@ -874,6 +915,13 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
 
   /** Leaving a quiz: back out, and pick up the new scores. */
   function leave() {
+    // A first try left halfway still counts (unanswered = wrong), once anything was answered.
+    if (phase === 'quiz' && activeQuiz && answers.some((a) => a != null)) {
+      const total = Math.min(50, Math.max(expectedTotal, activeQuiz.questions.length));
+      saveFirstTry(total, Date.now() - quizStartedAt.current);
+    }
+    countsRef.current = false;
+    setPractice(false);
     backOut();
     setReviewing(false);
     setRetesting(false);
@@ -1031,7 +1079,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
           <QuizResult
             topInset={top}
             bottomInset={bottom}
-            title={fixRound ? `${activeQuiz.title} · Missed ones` : activeQuiz.title}
+            title={fixRound ? `${activeQuiz.title} · Missed ones` : practice ? `${activeQuiz.title} · Practice` : activeQuiz.title}
             total={resultTotal || activeQuiz.questions.length}
             score={score}
             bestStreak={bestStreak}

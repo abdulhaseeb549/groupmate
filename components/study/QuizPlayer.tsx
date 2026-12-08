@@ -4,25 +4,26 @@ import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import { FadeIn } from '../FadeIn';
-import { Icon } from '../Icon';
 import { fadeLayer, shadowRoom } from '../fadeLayer';
 import { useReduceMotion } from '../home/homeMotion';
 import { ExtractedQuestion, ExtractedQuiz, formatDuration } from '../../state/studyQuiz';
 import { colors } from '../../theme';
 import { QuestionFigure } from './QuestionFigure';
-import { BottomBar, CircleButton, Flame, font, Glyph, PrimaryButton, ProgressLine, TimerChip } from './ui';
-import { choiceLabel, QuestionChips, QuestionDetailBlock, questionStem, SlipCard, slipFor } from './QuestionParts';
+import { BottomBar, CircleButton, font, Glyph, PrimaryButton, ProgressLine, TimerChip } from './ui';
+import { choiceLabel, QuestionChips, QuestionDetailBlock, questionStem } from './QuestionParts';
 import { look } from '../../theme';
 import { useRecordScreen } from '../../state/appEvents';
 
 /**
  * The MCQ question, in the new look of FWritten: close, the pink progress
- * line with "3 / 10", the clock and the streak. Tapping an answer checks it
- * at once; the choices sit in the thumb zone (`.b-opt`).
+ * line with "3 / 10" and the clock. Tapping an answer only picks it (it can
+ * be changed); Next locks it in. Nothing shows right or wrong during the
+ * test: the result page after the marks shows every answer (owner, 8 Dec:
+ * "dont show the choosen option is correct or not, show them at the end").
  *
  * Study-agent questions (board BQuestion) add a level chip, the source page,
- * the statements / lists / passage of their kind, and "Your slip" after a
- * wrong answer. `variant="pack"` is BQuestion itself: no clock or streak, a
+ * the statements / lists / passage of their kind ("Your slip" waits for the
+ * result's review now). `variant="pack"` is BQuestion itself: no clock or streak, a
  * periwinkle line, the choices under the question and Next at the bottom.
  * Every MCQ screen uses it now: books, today's pack and the Study tab's
  * quizzes (owner, 7 Dec: "I thought we designed MCQ screen").
@@ -66,7 +67,6 @@ export function QuizPlayer({
   quiz,
   index,
   selected,
-  streak = 0,
   onAnswer,
   onNext,
   onExit,
@@ -77,8 +77,6 @@ export function QuizPlayer({
   variant = 'timed',
   clock = false,
   timeTotalMs = 0,
-  answers,
-  slip: slipFromServer,
   onReport,
   reported = false,
 }: Props) {
@@ -88,12 +86,34 @@ export function QuizPlayer({
   const question: ExtractedQuestion = quiz.questions[index];
   // While parts are still writing, count against what was asked for.
   const total = moreComing ? Math.max(expectedTotal, quiz.questions.length) : quiz.questions.length;
-  const answered = selected !== null;
-  const isCorrect = answered && selected === question.correctIndex;
+  // `pending`: the option picked but not locked in yet; Next locks it in.
+  const [pending, setPending] = useState<number | null>(null);
+  const locked = selected !== null;
+  const picked = locked ? selected : pending;
+  const answered = picked !== null;
   const waiting = moreComing && index + 1 >= quiz.questions.length;
   const isLast = !moreComing && index + 1 >= total;
   const secs = Math.ceil(timeLeftMs / 1000);
-  const slip = answered && !isCorrect ? slipFor(question, selected, slipFromServer) : null;
+
+  // A new question starts with nothing picked.
+  useEffect(() => setPending(null), [index]);
+  // Next: lock the pick in, then move on once the screen has it (its score
+  // must count before the last question ends the test).
+  const advance = useRef(false);
+  useEffect(() => {
+    if (advance.current && selected !== null) {
+      advance.current = false;
+      onNext();
+    }
+  }, [selected, onNext]);
+  function goNext() {
+    if (!locked && pending !== null) {
+      advance.current = true;
+      onAnswer(pending);
+    } else if (locked) {
+      onNext();
+    }
+  }
 
   // The question block slides in fresh for every question.
   const enter = useRef(new Animated.Value(0)).current;
@@ -123,9 +143,6 @@ export function QuizPlayer({
     // BQuestion v2: the periwinkle head (close, a segment per question, the clock
     // ring, "Question 3 of 5"), the question on a white card over its edge, and
     // the answers as lipped tiles on the sheet.
-    const results = quiz.questions.map((q, i) =>
-      i === index ? (answered ? isCorrect : null) : answers?.[i] == null ? null : answers[i] === q.correctIndex
-    );
     return (
       <View style={styles.pScreen}>
         <StatusBar style="light" />
@@ -136,7 +153,7 @@ export function QuizPlayer({
             </View>
             <View style={styles.pTop}>
               <CircleButton onPress={onExit} label="Exit quiz" glyph="close" tone="onColor" />
-              <Segments total={total} index={index} results={results} />
+              <Segments total={total} index={index} />
               {clock ? <ClockRing leftMs={timeLeftMs} totalMs={timeTotalMs} paused={clockPaused} /> : null}
             </View>
             <Text style={styles.pEyebrow} numberOfLines={1}>
@@ -178,15 +195,6 @@ export function QuizPlayer({
               <View style={styles.pChoices} accessibilityRole="radiogroup" accessibilityLabel="Answers">
                 {question.choices.map((choice, i) => renderOption(choice, i))}
               </View>
-              {answered ? (
-                slip ? (
-                  <FadeIn>
-                    <SlipCard slip={slip} explanation={question.explanation} />
-                  </FadeIn>
-                ) : (
-                  <Explanation correct={isCorrect} text={question.explanation} />
-                )
-              ) : null}
             </Animated.View>
           </View>
         </ScrollView>
@@ -195,11 +203,11 @@ export function QuizPlayer({
           <View style={[styles.pFoot, { paddingBottom: bottomInset + 16 }]}>
             <FadeIn>
               <PrimaryButton
-                label={waiting ? 'Writing the next ones…' : isLast ? 'See how you did' : 'Next'}
-                onPress={onNext}
-                loading={waiting}
-                disabled={waiting}
-                trailing={waiting ? null : <Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
+                label={locked && waiting ? 'Writing the next ones…' : isLast ? 'See how you did' : 'Next'}
+                onPress={goNext}
+                loading={locked && waiting}
+                disabled={locked && waiting}
+                trailing={locked && waiting ? null : <Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
               />
             </FadeIn>
           </View>
@@ -213,7 +221,7 @@ export function QuizPlayer({
       <View style={[styles.topb, { paddingTop: topInset + 20 }]}>
         <CircleButton onPress={onExit} label="Exit quiz" glyph="close" />
         <ProgressLine
-          progress={(index + (answered ? 1 : 0)) / Math.max(1, total)}
+          progress={(index + (locked ? 1 : 0)) / Math.max(1, total)}
           label={`${index + 1} / ${total}`}
           accessibilityLabel={`Question ${index + 1} of ${total}`}
           color={pack ? look.periwinkle : undefined}
@@ -223,13 +231,10 @@ export function QuizPlayer({
             <TimerChip seconds={secs} accessibilityLabel={`${formatDuration(secs * 1000)} left`} />
           ) : null
         ) : (
-          <>
-            <TimerChip
-              seconds={secs}
-              accessibilityLabel={`${formatDuration(secs * 1000)} left${clockPaused ? ', paused while questions are written' : ''}`}
-            />
-            <StreakChip streak={streak} />
-          </>
+          <TimerChip
+            seconds={secs}
+            accessibilityLabel={`${formatDuration(secs * 1000)} left${clockPaused ? ', paused while questions are written' : ''}`}
+          />
         )}
       </View>
 
@@ -249,15 +254,6 @@ export function QuizPlayer({
               {question.choices.map((choice, i) => renderOption(choice, i))}
             </View>
           ) : null}
-          {answered ? (
-            slip ? (
-              <FadeIn>
-                <SlipCard slip={slip} explanation={question.explanation} />
-              </FadeIn>
-            ) : (
-              <Explanation correct={isCorrect} text={question.explanation} />
-            )
-          ) : null}
         </Animated.View>
       </ScrollView>
 
@@ -266,7 +262,7 @@ export function QuizPlayer({
           <BottomBar bottomInset={bottomInset}>
             <PrimaryButton
               label={isLast ? 'See how you did' : 'Next'}
-              onPress={onNext}
+              onPress={goNext}
               trailing={<Glyph name="arrowRight" size={18} color="#FFFFFF" strokeWidth={2.2} />}
               style={styles.flex}
             />
@@ -284,11 +280,11 @@ export function QuizPlayer({
         {answered ? (
           <FadeIn>
             <PrimaryButton
-              label={waiting ? 'Writing the next ones…' : isLast ? 'See results' : 'Next question'}
-              onPress={onNext}
-              loading={waiting}
-              disabled={waiting}
-              trailing={waiting ? null : <Glyph name="arrowRight" size={20} color="#FFFFFF" strokeWidth={2.4} />}
+              label={locked && waiting ? 'Writing the next ones…' : isLast ? 'See results' : 'Next question'}
+              onPress={goNext}
+              loading={locked && waiting}
+              disabled={locked && waiting}
+              trailing={locked && waiting ? null : <Glyph name="arrowRight" size={20} color="#FFFFFF" strokeWidth={2.4} />}
               style={styles.next}
             />
           </FadeIn>
@@ -299,87 +295,28 @@ export function QuizPlayer({
   );
 
   function renderOption(choice: string, i: number) {
-    const isRight = i === question.correctIndex;
-    const state: OptionState = !answered ? 'idle' : isRight ? 'right' : selected === i ? 'wrong' : 'dim';
     return (
       <OptionRow
         key={`${index}-${i}`}
         letter={KEYS[i] ?? String(i + 1)}
         label={choiceLabel(question, choice)}
-        state={state}
+        chosen={picked === i}
         lipped={pack}
-        disabled={answered}
-        onPress={() => onAnswer(i)}
+        disabled={locked}
+        onPress={() => setPending(i)}
       />
     );
   }
 }
 
-function StreakChip({ streak }: { streak: number }) {
-  const reduce = useReduceMotion();
-  const lit = streak > 0;
-  const pop = useRef(new Animated.Value(1)).current;
-  const last = useRef(streak);
-  useEffect(() => {
-    if (streak > last.current && !reduce) {
-      pop.setValue(1.18);
-      Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 12 }).start();
-    }
-    last.current = streak;
-  }, [streak, pop, reduce]);
-
-  return (
-    <Animated.View
-      accessible
-      accessibilityLabel={`${streak} in a row`}
-      style={[styles.streak, lit ? styles.streakLit : styles.streakOff, { transform: [{ scale: pop }] }]}
-    >
-      {lit ? <Flame size={15} /> : <Icon name="flame" size={14} color={colors.faint} strokeWidth={1.8} />}
-      <Text style={[styles.streakText, { color: lit ? colors.yellowText : colors.faint }]}>{streak}</Text>
-    </Animated.View>
-  );
-}
-
-/**
- * The why, right after an answer. No book page here: during a test the page
- * shows nowhere; the result's "What you missed" gives it under each wrong
- * question (his call, 6 Dec).
- */
-function Explanation({ correct, text }: { correct: boolean; text: string }) {
-  return (
-    <FadeIn>
-      <View role="status" style={[styles.explain, { backgroundColor: correct ? colors.mint : colors.redSoft }]}>
-        <View style={[styles.explainMark, { backgroundColor: correct ? colors.green : colors.red }]}>
-          <Glyph name={correct ? 'check' : 'close'} size={12} color="#FFFFFF" strokeWidth={3.2} />
-        </View>
-        <Text style={[styles.explainText, { color: correct ? colors.mintText : colors.redText }]}>{text}</Text>
-      </View>
-    </FadeIn>
-  );
-}
-
 /** BQuestion v2's head: the chapter page's periwinkle. */
 const HEAD_GRADIENT = ['#6C80F6', '#7479EE', '#7A70E9'] as const;
-/** Done segments on the periwinkle: right and wrong, light enough to read on it. */
-const SEG_RIGHT = '#8BE6BF';
-const SEG_WRONG = '#FFA79F';
-
-/** A segment per question: right mint, wrong coral, this one white, the rest faint. */
-function Segments({ total, index, results }: { total: number; index: number; results: (boolean | null)[] }) {
+/** A segment per question: this one white, done ones half white, the rest faint. No right or wrong during the test. */
+function Segments({ total, index }: { total: number; index: number }) {
   return (
     <View style={styles.seg} accessible accessibilityLabel={`Question ${index + 1} of ${total}`}>
       {Array.from({ length: total }, (_, i) => {
-        const r = results[i] ?? null;
-        const bg =
-          r === true
-            ? SEG_RIGHT
-            : r === false
-              ? SEG_WRONG
-              : i === index
-                ? '#FFFFFF'
-                : i < index
-                  ? 'rgba(255,255,255,0.6)'
-                  : 'rgba(255,255,255,0.24)';
+        const bg = i === index ? '#FFFFFF' : i < index ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.24)';
         return <View key={i} style={[styles.segItem, { backgroundColor: bg }]} />;
       })}
     </View>
@@ -420,84 +357,59 @@ function ClockRing({ leftMs, totalMs, paused = false }: { leftMs: number; totalM
   );
 }
 
-type OptionState = 'idle' | 'right' | 'wrong' | 'dim';
-
-/** `.b-opt`: white with a hairline; `.ok` mint with a green ring, `.no` coral with a red ring. */
+/** `.b-opt`: white with a hairline; the picked one gets a periwinkle ring and key. */
 function OptionRow({
   letter,
   label,
-  state,
+  chosen,
   lipped = false,
   disabled,
   onPress,
 }: {
   letter: string;
   label: string;
-  state: OptionState;
+  chosen: boolean;
   /** BQuestion v2: a lipped tile with a square letter key. */
   lipped?: boolean;
   disabled: boolean;
   onPress: () => void;
 }) {
   const reduce = useReduceMotion();
-  // A quick press-in, and a small pop or shake when the answer lands.
+  // A quick press-in, and a small pop when it is picked.
   const scale = useRef(new Animated.Value(1)).current;
-  const shake = useRef(new Animated.Value(0)).current;
-  const dim = useRef(new Animated.Value(1)).current;
-
   useEffect(() => {
-    if (!reduce) {
-      if (state === 'right') {
-        scale.setValue(0.97);
-        Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 10 }).start();
-      } else if (state === 'wrong') {
-        Animated.sequence(
-          [6, -6, 4, -4, 0].map((x) =>
-            Animated.timing(shake, { toValue: x, duration: 55, easing: Easing.linear, useNativeDriver: true })
-          )
-        ).start();
-      }
+    if (chosen && !reduce) {
+      scale.setValue(0.97);
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 10 }).start();
     }
-    Animated.timing(dim, { toValue: state === 'dim' ? 0.45 : 1, duration: reduce ? 0 : 220, useNativeDriver: true }).start();
-  }, [state, scale, shake, dim, reduce]);
+  }, [chosen, scale, reduce]);
 
-  const tone =
-    state === 'right'
-      ? { box: lipped ? styles.tileOk : styles.optOk, key: colors.green, keyFg: '#FFFFFF', fg: colors.ink }
-      : state === 'wrong'
-        ? { box: lipped ? styles.tileNo : styles.optNo, key: colors.red, keyFg: '#FFFFFF', fg: colors.ink }
-        : lipped
-          ? { box: null, key: look.lavender, keyFg: look.lavenderInk, fg: colors.ink }
-          : { box: null, key: '#F4F2F8', keyFg: colors.muted, fg: colors.ink };
+  const key = chosen
+    ? { bg: look.periwinkle, fg: '#FFFFFF' }
+    : lipped
+      ? { bg: look.lavender, fg: look.lavenderInk }
+      : { bg: '#F4F2F8', fg: colors.muted };
 
   return (
-    <Animated.View {...fadeLayer} style={[OPTION_ROOM, { opacity: dim, transform: [{ scale }, { translateX: shake }] }]}>
+    <Animated.View {...fadeLayer} style={[OPTION_ROOM, { transform: [{ scale }] }]}>
       <Pressable
         onPress={onPress}
         onPressIn={() => {
           if (!reduce) Animated.timing(scale, { toValue: 0.98, duration: 90, useNativeDriver: true }).start();
         }}
         onPressOut={() => {
-          if (state === 'idle' && !reduce) Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20 }).start();
+          if (!reduce) Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20 }).start();
         }}
         disabled={disabled}
         accessibilityRole="radio"
-        accessibilityState={{ checked: state === 'right' || state === 'wrong', disabled }}
-        accessibilityLabel={
-          state === 'right' ? `${label}, correct answer` : state === 'wrong' ? `${label}, your answer, wrong` : label
-        }
-        style={[styles.opt, lipped && styles.tile, tone.box]}
+        accessibilityState={{ checked: chosen, disabled }}
+        accessibilityLabel={chosen ? `${label}, your answer` : label}
+        style={[styles.opt, lipped && styles.tile, chosen && (lipped ? styles.tileChosen : styles.optChosen)]}
       >
-        <View style={[styles.key, lipped && styles.keySquare, { backgroundColor: tone.key }]}>
-          {state === 'right' ? (
-            <Glyph name="check" size={15} color="#FFFFFF" strokeWidth={3} />
-          ) : state === 'wrong' ? (
-            <Glyph name="close" size={14} color="#FFFFFF" strokeWidth={3} />
-          ) : (
-            <Text style={[styles.keyText, lipped && styles.keyTextTile, { color: tone.keyFg }]}>{letter}</Text>
-          )}
+        <View style={[styles.key, lipped && styles.keySquare, { backgroundColor: key.bg }]}>
+          <Text style={[styles.keyText, lipped && styles.keyTextTile, { color: key.fg }]}>{letter}</Text>
         </View>
-        <Text style={[styles.optText, { color: tone.fg }]}>{label}</Text>
+        <Text style={[styles.optText, { color: colors.ink }]}>{label}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -554,8 +466,7 @@ const styles = StyleSheet.create({
   // Next, pinned under the scroll once the question is answered.
   pFoot: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg },
   tile: { minHeight: 60, borderRadius: 20, boxShadow: '0 3px 0 #E4E1EE, 0 8px 16px rgba(28,22,51,0.05)' },
-  tileOk: { backgroundColor: '#E9F8F0', boxShadow: `0 3px 0 #A3DEC3, inset 0 0 0 1.5px ${colors.green}` },
-  tileNo: { backgroundColor: colors.redSoft, boxShadow: `0 3px 0 #F4B8B3, inset 0 0 0 1.5px ${colors.red}` },
+  tileChosen: { backgroundColor: '#F1F2FF', boxShadow: `0 3px 0 #C9CEF8, inset 0 0 0 1.5px ${look.periwinkle}` },
   keySquare: { width: 36, height: 36, borderRadius: 12 },
   keyTextTile: { fontSize: 14, lineHeight: 18 },
   topb: {
@@ -577,28 +488,6 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     letterSpacing: -0.2,
     color: colors.ink,
-  },
-  explain: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-  },
-  explainMark: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -1,
-  },
-  explainText: {
-    flex: 1,
-    fontFamily: font.medium,
-    fontSize: 14,
-    lineHeight: 20,
   },
   choices: {
     paddingHorizontal: 20,
@@ -625,13 +514,9 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: 14,
   },
-  optOk: {
-    backgroundColor: '#E9F8F0',
-    boxShadow: `inset 0 0 0 1.5px ${colors.green}`,
-  },
-  optNo: {
-    backgroundColor: colors.redSoft,
-    boxShadow: `inset 0 0 0 1.5px ${colors.red}`,
+  optChosen: {
+    backgroundColor: '#F1F2FF',
+    boxShadow: `inset 0 0 0 1.5px ${look.periwinkle}`,
   },
   key: {
     width: 34,
@@ -653,26 +538,5 @@ const styles = StyleSheet.create({
   },
   next: {
     marginTop: 6,
-  },
-  streak: {
-    marginLeft: 6,
-    height: 32,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  streakLit: {
-    backgroundColor: colors.yellowSoft,
-  },
-  streakOff: {
-    backgroundColor: 'rgba(21,21,26,0.05)',
-  },
-  streakText: {
-    fontFamily: font.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    fontVariant: ['tabular-nums'],
   },
 });

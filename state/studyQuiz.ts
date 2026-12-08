@@ -651,7 +651,16 @@ export type LeaderRow = {
   isMe: boolean;
 };
 
-/** Saves one finished attempt. The board ranks each person's first one. */
+/** Whether you have sat this quiz before: then a sitting is practice and never moves the score. */
+export async function hasMyAttempt(quizId: string): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getUser();
+  const me = auth.user?.id;
+  if (!me) return false;
+  const { data } = await supabase.from('quiz_attempts').select('id').eq('quiz_id', quizId).eq('user_id', me).limit(1);
+  return (data?.length ?? 0) > 0;
+}
+
+/** Saves one attempt (finished, or the first one left halfway). The board ranks each person's first one. */
 export async function recordAttempt(quizId: string, score: number, total: number, durationMs: number): Promise<void> {
   const duration = Math.max(0, Math.min(7_200_000, Math.round(durationMs)));
   await supabase.from('quiz_attempts').insert({ quiz_id: quizId, score, total, duration_ms: duration });
