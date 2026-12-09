@@ -16,11 +16,17 @@
  *
  * Plain JS in a string: no backticks or dollar-brace inside, so it can sit in
  * this template literal untouched.
+ *
+ * pdf.js comes from a pinned CDN path and is checked against its known
+ * hash (Subresource Integrity) before it runs, the same way the book
+ * reader (viewer.ts) loads it: a changed file is refused and the reader
+ * says it couldn't start (10 Dec, after the 9 Dec security check).
  */
-const PDFJS_VERSION = '4.10.38';
+import { PDFJS_VERSION, SRI_LIB, SRI_WORKER } from './viewer';
 
 const ENGINE_JS = String.raw`
 const VERSION = '__V__';
+const SRI = { lib: '__SRI_LIB__', worker: '__SRI_WORKER__' };
 const CDNS = [
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + VERSION + '/',
   'https://unpkg.com/pdfjs-dist@' + VERSION + '/',
@@ -36,21 +42,30 @@ function send(msg) {
   else if (window.parent && window.parent !== window) window.parent.postMessage(text, '*');
 }
 
-async function loadLib() {
-  if (lib) return lib;
+async function fetchVerified(path, sri) {
   let last = null;
   for (const root of CDNS) {
     try {
-      const m = await import(root + 'build/pdf.min.mjs');
-      m.GlobalWorkerOptions.workerSrc = root + 'build/pdf.worker.min.mjs';
-      lib = m;
-      base = root;
-      return m;
+      const res = await fetch(root + path, { integrity: sri, mode: 'cors', credentials: 'omit' });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const blob = await res.blob();
+      return { root: root, url: URL.createObjectURL(new Blob([blob], { type: 'text/javascript' })) };
     } catch (e) {
       last = e;
     }
   }
   throw new Error('reader-load: ' + (last && last.message ? last.message : 'offline'));
+}
+
+async function loadLib() {
+  if (lib) return lib;
+  const main = await fetchVerified('build/pdf.min.mjs', SRI.lib);
+  const m = await import(main.url);
+  const worker = await fetchVerified('build/pdf.worker.min.mjs', SRI.worker);
+  m.GlobalWorkerOptions.workerPort = new Worker(worker.url, { type: 'module' });
+  base = main.root;
+  lib = m;
+  return m;
 }
 
 function b64ToBytes(b64) {
@@ -398,15 +413,8 @@ async function open(msg) {
   class Transport extends m.PDFDataRangeTransport {
     requestDataRange(begin, end) { send({ type: 'range', begin: begin, end: end }); }
   }
-  try {
-    doc = await openWith(m, Transport, msg);
-  } catch (e) {
-    // The worker comes from the CDN too; if it failed, try the other one.
-    if (!/worker/i.test(String(e && e.message))) throw e;
-    const other = CDNS.find(function (r) { return r !== base; });
-    m.GlobalWorkerOptions.workerSrc = other + 'build/pdf.worker.min.mjs';
-    doc = await openWith(m, Transport, msg);
-  }
+  // The worker was fetched and checked with the library, from either CDN.
+  doc = await openWith(m, Transport, msg);
   const outline = await readOutline();
   const scanned = await looksScanned();
   send({ type: 'opened', pages: doc.numPages, outline: outline, scanned: scanned });
@@ -621,7 +629,10 @@ async function handle(raw) {
 window.__gm = handle;
 window.addEventListener('message', function (e) { if (typeof e.data === 'string') handle(e.data); });
 send({ type: 'ready' });
-`.replace('__V__', PDFJS_VERSION);
+`
+  .replace('__V__', PDFJS_VERSION)
+  .replace('__SRI_LIB__', SRI_LIB)
+  .replace('__SRI_WORKER__', SRI_WORKER);
 
 export const ENGINE_HTML =
   '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +

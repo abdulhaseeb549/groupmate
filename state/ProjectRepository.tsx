@@ -393,12 +393,12 @@ function ProjectProviderReady({
 
   function reassignTask(taskId: string, memberId: string | null) {
     setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, assigneeId: memberId } : t)));
-    void persistTaskAssignee(taskId, memberId);
+    const saved = persistTaskAssignee(taskId, memberId);
     // Only when it lands on someone else — assigning a task to yourself
     // (including via this same picker) needs no notification, you already know.
+    // After the save, because send-push checks the task really is theirs.
     if (memberId && memberId !== userId) {
-      const task = tasks.find((t) => t.id === taskId);
-      if (task) notifyTaskAssigned(memberId, task.title, project.name, project.id, taskId);
+      void saved.then(() => notifyTaskAssigned(taskId, memberId));
     }
   }
 

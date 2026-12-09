@@ -147,11 +147,54 @@ export async function sendMessage(
 }
 
 /** Shares a task into the group conversation — task-claim cards are always broadcast to the whole team, not sent as a DM. */
-export async function shareTask(projectId: string, authorId: string, taskId: string): Promise<void> {
-  const { error } = await supabase
+export async function shareTask(projectId: string, authorId: string, taskId: string): Promise<string> {
+  const { data, error } = await supabase
     .from('messages')
-    .insert({ project_id: projectId, author_id: authorId, shared_task_id: taskId });
+    .insert({ project_id: projectId, author_id: authorId, shared_task_id: taskId })
+    .select('id')
+    .single();
   if (error) throw error;
+  // The new message's id, for its push (send-push reads the message itself).
+  return (data as { id: string }).id;
+}
+
+/**
+ * Never sent in chat (migration 0054 refuses them too): apps, and pages or
+ * scripts a browser would run.
+ */
+const BLOCKED_EXTENSIONS = new Set([
+  'apk', 'apks', 'xapk', 'aab', 'dex', 'ipa', 'exe', 'msi', 'bat', 'cmd', 'com', 'scr',
+  'ps1', 'vbs', 'sh', 'js', 'mjs', 'jar', 'html', 'htm', 'xhtml', 'svg', 'php',
+]);
+
+/**
+ * The types the chat bucket keeps as they are (migration 0054). Anything
+ * else is stored as plain bytes, which a browser downloads instead of
+ * opening; the message row still carries the real type.
+ */
+const STORED_AS_IS = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif',
+  'application/pdf', 'text/plain', 'text/csv', 'text/markdown', 'text/rtf', 'application/rtf',
+  'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation', 'application/epub+zip',
+  'application/zip', 'application/x-zip-compressed', 'application/vnd.rar',
+  'application/x-rar-compressed', 'application/x-7z-compressed',
+]);
+
+/** "Notes.PDF" -> "pdf"; '' without a dot. */
+function extensionOf(filename: string): string {
+  const dot = filename.lastIndexOf('.');
+  return dot >= 0 ? filename.slice(dot + 1).toLowerCase() : '';
+}
+
+function uploadType(mimeType: string): string {
+  const type = mimeType.toLowerCase().split(';')[0].trim();
+  if (STORED_AS_IS.has(type) || type.startsWith('video/') || type.startsWith('audio/')) return type;
+  return 'application/octet-stream';
 }
 
 /**
@@ -168,10 +211,13 @@ export async function sendAttachment(
   file: { filename: string; mimeType: string; size: number; bytes: ArrayBuffer },
   recipientId: string | null = null
 ): Promise<Message> {
+  if (BLOCKED_EXTENSIONS.has(extensionOf(file.filename))) {
+    throw new Error("Apps and web pages can't be sent in chat.");
+  }
   const path = `${projectId}/${authorId}-${Date.now()}-${file.filename}`;
   const { error: uploadError } = await supabase.storage
     .from('chat-attachments')
-    .upload(path, file.bytes, { contentType: file.mimeType });
+    .upload(path, file.bytes, { contentType: uploadType(file.mimeType) });
   if (uploadError) throw uploadError;
 
   const { data, error } = await supabase

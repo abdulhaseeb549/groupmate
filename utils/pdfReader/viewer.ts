@@ -29,10 +29,11 @@
  *
  * Plain JS in a string: no backticks or dollar-brace inside.
  */
-const PDFJS_VERSION = '4.10.38';
+/** The one pinned pdf.js both readers load (engine.ts imports these three). */
+export const PDFJS_VERSION = '4.10.38';
 /** sha384 of pdfjs-dist@4.10.38 build/pdf.min.mjs and build/pdf.worker.min.mjs (npm, jsDelivr and unpkg all match). */
-const SRI_LIB = 'sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7';
-const SRI_WORKER = 'sha384-ToeVvShCxKc6CEvhHeMt0Q8A06pSPDbAlngO9nokrDmh914gk/pYd0N7D0a4Lz2o';
+export const SRI_LIB = 'sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7';
+export const SRI_WORKER = 'sha384-ToeVvShCxKc6CEvhHeMt0Q8A06pSPDbAlngO9nokrDmh914gk/pYd0N7D0a4Lz2o';
 
 const VIEWER_JS = String.raw`
 const VERSION = '__V__';

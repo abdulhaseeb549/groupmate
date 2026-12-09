@@ -91,7 +91,7 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   const isForgotPassword = mode === 'forgotPassword';
   const canSubmit = isForgotPassword
     ? email.trim().length > 0
-    : email.trim().length > 0 && password.length >= 6 && (!isSignUp || fullName.trim().length > 0);
+    : email.trim().length > 0 && password.length >= (isSignUp ? 8 : 6) && (!isSignUp || fullName.trim().length > 0);
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -163,7 +163,7 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   const topHeight = (isSignUp ? 210 : 250) + topExtra;
   const sheetTop = (isSignUp ? 176 : 214) + topExtra;
   const strength = passwordStrength(password);
-  const tooShort = isSignUp && passwordTouched && password.length > 0 && password.length < 6;
+  const tooShort = isSignUp && passwordTouched && password.length > 0 && password.length < 8;
   const showGoogle = googleAvailable && !isForgotPassword;
 
   return (
@@ -238,7 +238,7 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
                 )}
 
                 {isSignUp && password.length > 0 ? <StrengthMeter level={strength} /> : null}
-                {tooShort ? <Text style={styles.fieldError}>Use at least 6 characters.</Text> : null}
+                {tooShort ? <Text style={styles.fieldError}>Use at least 8 characters.</Text> : null}
 
                 {isSignUp && inviteOpen ? (
                   <>
@@ -437,7 +437,7 @@ const LEVELS = [
 /** 0 = empty; 1–4 = Weak, OK, Good, Strong, from its length and how many kinds of character it mixes. */
 function passwordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
   if (password.length === 0) return 0;
-  if (password.length < 6) return 1;
+  if (password.length < 8) return 1;
   const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
   let points = 0;
   if (password.length >= 8) points += 1;

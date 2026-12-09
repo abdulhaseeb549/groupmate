@@ -46,12 +46,15 @@ function uniqueTopic(base: string): string {
  * already registered under the same topic — including one still leaving
  * after a quick unmount, which never joins again — so any leftover is
  * removed first and a brand-new channel created.
+ *
+ * Always private (migration 0054): the server lets only the project's or
+ * the class's members join, listen or send, however they got the topic.
  */
 export async function freshChannel(topic: string, params?: RealtimeChannelOptions): Promise<RealtimeChannel> {
   const fullTopic = `realtime:${topic}`;
   const stale = supabase.getChannels().filter((c) => c.topic === fullTopic);
   await Promise.all(stale.map((c) => supabase.removeChannel(c)));
-  return supabase.channel(topic, params);
+  return supabase.channel(topic, { ...params, config: { ...params?.config, private: true } });
 }
 
 /**

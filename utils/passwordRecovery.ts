@@ -18,6 +18,43 @@ export function passwordResetRedirectUrl(): string {
   return Linking.createURL('reset-password', { scheme: 'groupmate' });
 }
 
+/**
+ * Where the "confirm your email" link brings people back to (sign-up needs
+ * a confirmed email since 10 Dec). Like the reset link, it must be on
+ * Supabase's Redirect URLs list; if it isn't, the link still confirms the
+ * email and then opens the Site URL instead.
+ */
+export function emailConfirmRedirectUrl(): string {
+  return Linking.createURL('signed-up', { scheme: 'groupmate' });
+}
+
+/**
+ * The app opened from the "confirm your email" link on the phone that
+ * signed up: trades the link's code for a session, so they land signed in.
+ * Anywhere else (another phone, a laptop) the email is still confirmed and
+ * they sign in with their password, which the sign-up screen tells them.
+ */
+export function useIncomingEmailConfirm(): void {
+  useEffect(() => {
+    async function handle(url: string | null) {
+      if (!url || !url.includes('signed-up')) return;
+      const params = new URLSearchParams(url.replace(/^[^?#]*/, '').replace('#', '&').replace(/^[?&]/, ''));
+      const code = params.get('code');
+      const tokenHash = params.get('token_hash');
+      try {
+        if (code) await supabase.auth.exchangeCodeForSession(code);
+        else if (tokenHash) await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+      } catch {
+        // Already used, or opened on another phone: the password still works.
+      }
+    }
+
+    void Linking.getInitialURL().then((url) => void handle(url));
+    const subscription = Linking.addEventListener('url', ({ url }) => void handle(url));
+    return () => subscription.remove();
+  }, []);
+}
+
 type RecoveryParams =
   | { kind: 'code'; code: string }
   | { kind: 'tokens'; accessToken: string; refreshToken: string }

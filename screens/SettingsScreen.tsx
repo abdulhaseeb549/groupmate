@@ -469,7 +469,7 @@ function ChangePasswordView() {
   const [saved, setSaved] = useState(false);
 
   const mismatch = confirm.length > 0 && password !== confirm;
-  const canSubmit = password.length >= 6 && password === confirm;
+  const canSubmit = password.length >= 8 && password === confirm;
 
   async function submit() {
     if (!canSubmit || submitting) return;

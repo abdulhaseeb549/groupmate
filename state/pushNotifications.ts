@@ -110,58 +110,38 @@ export async function removeLastPushToken(): Promise<void> {
 }
 
 /**
- * Fire-and-forget, same reasoning as the send-push Edge Function itself
- * never returning a fatal error: a push failing must never surface as an
- * error on the message/task action that triggered it. The caller already
- * has everything needed to write the notification itself (its own display
- * name, the text it just sent) — send-push is a thin relay, not a second
- * copy of message-preview logic, so the text is assembled here, not
- * server-side. Called once per recipient — a group thread loops this at
- * the call site (ChatScreen).
+ * Fire-and-forget: a push failing must never surface as an error on the
+ * message or task action that triggered it. Since 10 Dec (migration 0054)
+ * the app only says WHAT just happened. send-push checks it against the
+ * database, writes the words from the saved rows and picks who gets it, so
+ * nobody can push their own words or read anyone's push token.
+ *
+ * A project chat message this person just posted: a thread message, a DM,
+ * a shared task card or a file. Once per message; the server reaches the
+ * DM's other person or the rest of the team.
  */
-export function notifyMessage(
-  recipientId: string,
-  senderName: string,
-  preview: string,
-  projectId: string,
-  /** Set only for a DM — the sender's id, so the recipient's tap opens a DM with them rather than the group. Omitted for a group message. */
-  dmSenderId?: string
-): void {
-  void supabase.functions.invoke('send-push', {
-    body: {
-      targetUserId: recipientId,
-      title: senderName,
-      body: preview,
-      data: { kind: 'message', projectId, conversationOtherUserId: dmSenderId ?? null },
-    },
-  });
-}
-
-/** Fire-and-forget — see notifyMessage. Only call this when the new assignee isn't the person making the change; they already know. */
-export function notifyTaskAssigned(assigneeId: string, taskTitle: string, projectName: string, projectId: string, taskId: string): void {
-  void supabase.functions.invoke('send-push', {
-    body: {
-      targetUserId: assigneeId,
-      title: 'New task assigned',
-      body: `${taskTitle} · ${projectName}`,
-      data: { kind: 'task_assigned', projectId, taskId },
-    },
-  });
+export function notifyMessagePosted(messageId: string): void {
+  void supabase.functions.invoke('send-push', { body: { messageId } }).catch(() => undefined);
 }
 
 /**
- * Fire-and-forget — see notifyMessage. The Workload view's one-tap "Nudge":
- * peer pressure instead of another AI suggestion nobody opens. Deliberately
- * generic wording — this points at "the team's workload", not at the one
- * person's slice of it, so it reads as a nudge, not an accusation.
+ * Fire-and-forget — see notifyMessagePosted. A task this person just gave
+ * someone else; call it after the save, since the server checks the task
+ * really is theirs. Never for assigning yourself.
  */
-export function notifyNudge(recipientId: string, senderName: string, projectName: string, projectId: string): void {
-  void supabase.functions.invoke('send-push', {
-    body: {
-      targetUserId: recipientId,
-      title: `${senderName} nudged you`,
-      body: `Your team could use a hand on ${projectName}.`,
-      data: { kind: 'nudge', projectId },
-    },
-  });
+export function notifyTaskAssigned(taskId: string, assigneeId: string): void {
+  void supabase.functions.invoke('send-push', { body: { taskId, assigneeId } }).catch(() => undefined);
+}
+
+/**
+ * Fire-and-forget — see notifyMessagePosted. The Workload view's one-tap
+ * "Nudge": peer pressure instead of another AI suggestion nobody opens.
+ * The server writes deliberately generic words ("Your team could use a
+ * hand on …"), so it reads as a nudge, not an accusation, and sends at
+ * most one a day from one teammate to another.
+ */
+export function notifyNudge(recipientId: string, projectId: string): void {
+  void supabase.functions
+    .invoke('send-push', { body: { nudgeProjectId: projectId, targetUserId: recipientId } })
+    .catch(() => undefined);
 }

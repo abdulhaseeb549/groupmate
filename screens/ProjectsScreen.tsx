@@ -67,7 +67,7 @@ export function ProjectsScreen({ activeTab, onSelectTab }: Props) {
   function handleNudge(memberId: string) {
     if (nudgedIds.has(memberId)) return;
     setNudgedIds((prev) => new Set(prev).add(memberId));
-    notifyNudge(memberId, profile?.fullName ?? 'Someone', project.name, project.id);
+    notifyNudge(memberId, project.id);
   }
 
   const filteredMemberIds =

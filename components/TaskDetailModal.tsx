@@ -16,7 +16,7 @@ import { Task, Priority, TaskStatus } from '../data/tasks';
 import { useAuth } from '../state/AuthProvider';
 import { shareTask } from '../state/messages';
 import { useNavigation } from '../state/NavigationProvider';
-import { notifyMessage } from '../state/pushNotifications';
+import { notifyMessagePosted } from '../state/pushNotifications';
 import { useProject } from '../state/ProjectRepository';
 import { TaskSchedule } from '../state/projectSchedule';
 import { colors, look } from '../theme';
@@ -160,13 +160,9 @@ export function TaskDetailModal({ taskId, onClose, onClaimed }: Props) {
     setSharing(true);
     setShareError(null);
     try {
-      await shareTask(project.id, currentUserId, task.id);
-      // Task cards always go to the whole group: notify every other member.
-      const senderName = profile?.fullName ?? 'Someone';
-      for (const member of members) {
-        if (member.id === currentUserId) continue;
-        notifyMessage(member.id, senderName, `Shared a task: ${task.title}`, project.id);
-      }
+      const messageId = await shareTask(project.id, currentUserId, task.id);
+      // Task cards always go to the whole group: send-push tells every other member.
+      notifyMessagePosted(messageId);
       setSharing(false);
       // Land where it landed.
       close();

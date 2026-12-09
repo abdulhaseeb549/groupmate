@@ -190,7 +190,8 @@ export const groupApi = {
     if (groupDevOverrides.quiet) return { ok: true, data: 'grp-new' };
     const out = friendly(await callRpc<string>('join_group', { p_code: cleanCode(code) }));
     if (!out.ok) return out;
-    if (!out.data) return fail('Could not join. Try again.');
+    // A wrong code comes back empty (migration 0054 counts wrong guesses).
+    if (!out.data) return fail('That code is wrong, or the link was reset.', 'not_found');
     return { ok: true, data: out.data };
   },
 

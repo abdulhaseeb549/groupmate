@@ -675,8 +675,17 @@ export async function shareQuiz(quizId: string): Promise<{ code: string | null; 
 export async function joinQuiz(code: string): Promise<{ quizId: string | null; error: string | null }> {
   const { data, error } = await supabase.rpc('join_quiz', { p_code: code });
   if (error || typeof data !== 'string') {
-    const notFound = error?.message?.includes('No quiz has that code');
-    return { quizId: null, error: notFound ? 'No quiz has that code. Check it and try again.' : 'Could not join. Try again.' };
+    // A wrong code comes back empty (migration 0054); older servers said so in the error.
+    const notFound = (!error && data == null) || error?.message?.includes('No quiz has that code');
+    const tooMany = error?.message?.includes('Too many wrong codes');
+    return {
+      quizId: null,
+      error: notFound
+        ? 'No quiz has that code. Check it and try again.'
+        : tooMany
+          ? 'Too many wrong codes. Try again in an hour.'
+          : 'Could not join. Try again.',
+    };
   }
   return { quizId: data, error: null };
 }

@@ -4,7 +4,7 @@ import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { computeInitials } from '../utils/initials';
-import { passwordResetRedirectUrl } from '../utils/passwordRecovery';
+import { emailConfirmRedirectUrl, passwordResetRedirectUrl, useIncomingEmailConfirm } from '../utils/passwordRecovery';
 import { removeLastPushToken } from './pushNotifications';
 
 // Lets the in-app browser hand control back to the app when the OAuth
@@ -65,6 +65,8 @@ function toProfile(row: {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null>(null);
+  // The "confirm your email" link, opened on this phone, signs them in.
+  useIncomingEmailConfirm();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -98,13 +100,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName, invite_code: inviteCode || undefined } },
+      options: {
+        data: { full_name: fullName, invite_code: inviteCode || undefined },
+        // Sign-up needs a confirmed email (10 Dec): the link opens the app.
+        emailRedirectTo: emailConfirmRedirectUrl(),
+      },
     });
     return { error: error?.message ?? null };
   }
 
   async function signIn(email: string, password: string): Promise<AuthResult> {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error && (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message))) {
+      return { error: 'Confirm your email first: tap the link we sent you, then sign in.' };
+    }
     return { error: error?.message ?? null };
   }
 

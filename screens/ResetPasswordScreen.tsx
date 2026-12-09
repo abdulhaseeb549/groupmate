@@ -31,7 +31,7 @@ export function ResetPasswordScreen({ status, onDone }: Props) {
   const [done, setDone] = useState(false);
 
   const mismatch = confirm.length > 0 && password !== confirm;
-  const canSubmit = password.length >= 6 && password === confirm;
+  const canSubmit = password.length >= 8 && password === confirm;
 
   async function submit() {
     if (!canSubmit || submitting) return;
@@ -103,7 +103,7 @@ export function ResetPasswordScreen({ status, onDone }: Props) {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 placeholderTextColor={colors.faint}
                 secureTextEntry
                 autoComplete="new-password"

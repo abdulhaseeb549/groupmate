@@ -179,7 +179,9 @@ async function join(code: string): Promise<Result<string>> {
   if (classSpaceDevOverrides.join) return classSpaceDevOverrides.join(code);
   const { data, error } = await supabase.rpc('join_class_space', { p_code: code.trim().toUpperCase() });
   if (error) return { data: null, error: friendly(error) };
-  return { data: data as string, error: null };
+  // A wrong code comes back empty (migration 0054 counts wrong guesses).
+  if (typeof data !== 'string' || !data) return { data: null, error: 'That class code is wrong or has been changed.' };
+  return { data, error: null };
 }
 
 async function leave(spaceId: string): Promise<Result<true>> {

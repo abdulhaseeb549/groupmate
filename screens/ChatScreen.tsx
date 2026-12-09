@@ -62,7 +62,7 @@ import {
 import { ChatHub } from '../state/chatRealtime';
 import { setOpenConversation } from '../state/chatSignals';
 import { useChatHub, useChatUnread } from '../state/chatUnread';
-import { notifyMessage } from '../state/pushNotifications';
+import { notifyMessagePosted } from '../state/pushNotifications';
 import { pickDocument, pickMedia } from '../utils/filePicker';
 import { useProject } from '../state/ProjectRepository';
 import { colors, gradients, layout, look, radius, type } from '../theme';
@@ -650,23 +650,13 @@ export function ChatScreen({ conversation, onBack }: Props) {
   }
 
   /**
-   * Fire-and-forget push to everyone else in this conversation — the
-   * sender's own display name and the text just sent are already in
-   * scope here, so there's no need to re-fetch anything to write the
-   * notification (see state/pushNotifications.ts). A group thread loops
-   * every member but the sender; a DM has exactly one recipient.
+   * Fire-and-forget push for a message just posted here: send-push reads
+   * the saved message and sends it to the DM's other person, or to every
+   * other member for a group thread (see state/pushNotifications.ts).
    */
-  function notifyOthers(preview: string) {
+  function notifyOthers(messageId: string) {
     if (!currentUserId) return;
-    const senderName = profile?.fullName ?? 'Someone';
-    if (conversation.type === 'dm') {
-      notifyMessage(conversation.otherUserId, senderName, preview, project.id, currentUserId);
-    } else {
-      for (const member of members) {
-        if (member.id === currentUserId) continue;
-        notifyMessage(member.id, senderName, preview, project.id);
-      }
-    }
+    notifyMessagePosted(messageId);
   }
 
   async function handleSend() {
@@ -685,7 +675,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
         setLoadError(null);
         void refreshLatest();
       }
-      notifyOthers(body);
+      notifyOthers(sent.id);
     } catch {
       // Put the text back, but never over something typed since.
       setInput((current) => (current.trim().length === 0 ? body : current));
@@ -708,7 +698,7 @@ export function ChatScreen({ conversation, onBack }: Props) {
     try {
       const sent = await sendAttachment(project.id, currentUserId, file, conversation.type === 'dm' ? conversation.otherUserId : null);
       addMessage(sent);
-      notifyOthers(`Sent ${file.filename}`);
+      notifyOthers(sent.id);
     } catch (err) {
       setAttachError(err instanceof Error ? err.message : 'Could not send that file.');
     }
