@@ -76,6 +76,20 @@ jobs:
           echo "--- tail of gradle.properties ---"
           tail -6 android/gradle.properties
 
+      - name: Test builds carry only the 64-bit phone code
+        # A universal APK carries native code for 4 CPU types (arm64-v8a,
+        # armeabi-v7a, x86, x86_64) and came to 98 MB; on 9 Dec GitHub's
+        # release download host crawled at ~50 KB/s in India. Test builds
+        # now build arm64-v8a only (almost every phone from the last
+        # several years). Master builds keep every type: real installs may
+        # be old 32-bit phones. Must run after prebuild, which rewrites
+        # gradle.properties.
+        if: github.ref == 'refs/heads/test-apk'
+        run: |
+          sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a/' android/gradle.properties
+          grep -q '^reactNativeArchitectures=arm64-v8a$' android/gradle.properties || echo 'reactNativeArchitectures=arm64-v8a' >> android/gradle.properties
+          grep '^reactNativeArchitectures' android/gradle.properties
+
       - name: Sign with the GroupMate key
         # Release builds used to fall back to the template's debug keystore,
         # which is public (the same file ships in every React Native project),
@@ -189,9 +203,41 @@ jobs:
           fi
           echo "Signed with the GroupMate key."
 
+      - name: Copy the test APK to Supabase Storage (fast download in India)
+        # GitHub's release download host crawled at ~50 KB/s in India on
+        # 9 Dec (0 bytes in 60 s from his PC); Supabase Storage is served by
+        # Cloudflare from Mumbai. The app's update button
+        # (utils/checkForUpdate.ts) uses this copy when it exists and falls
+        # back to GitHub. Keys are Supabase S3 access keys (storage only),
+        # kept as repo secrets. Runs before the release is published, so
+        # the app never offers a build whose fast copy isn't there yet.
+        # Not fatal: without keys, or if the APK is over the Free plan's
+        # 50 MB file limit, the APK is still published on GitHub.
+        if: github.ref == 'refs/heads/test-apk'
+        id: fastcopy
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.SUPABASE_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_S3_SECRET }}
+          AWS_DEFAULT_REGION: ap-northeast-1
+          TAG: test-build-${{ github.run_number }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::warning::No Supabase storage keys (SUPABASE_S3_KEY_ID / SUPABASE_S3_SECRET), so this APK is only on GitHub."
+            exit 1
+          fi
+          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
+          ls -l "$apk"
+          aws configure set default.s3.addressing_style path
+          aws s3 cp "$apk" "s3://apk/$TAG.apk" \
+            --endpoint-url "$EXPO_PUBLIC_SUPABASE_URL/storage/v1/s3" \
+            --content-type application/vnd.android.package-archive
+          echo "url=$EXPO_PUBLIC_SUPABASE_URL/storage/v1/object/public/apk/$TAG.apk" >> "$GITHUB_OUTPUT"
+
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2
         with:
+          body: "${{ steps.fastcopy.outputs.url && format('Fast download (India): {0}', steps.fastcopy.outputs.url) || '' }}"
           tag_name: ${{ github.ref == 'refs/heads/master' && 'build' || 'test-build' }}-${{ github.run_number }}
           name: ${{ github.ref == 'refs/heads/master' && 'Build' || 'Test build' }} ${{ github.run_number }}
           prerelease: ${{ github.ref != 'refs/heads/master' }}

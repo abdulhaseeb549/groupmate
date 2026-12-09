@@ -55,10 +55,33 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       status: 'update_available',
       currentBuild,
       latestBuild,
-      downloadUrl: asset.browser_download_url,
+      downloadUrl: (await fastCopy(data.tag_name ?? '')) ?? asset.browser_download_url,
       releaseUrl: data.html_url ?? '',
     };
   } catch {
     return { status: 'unknown', message: 'Could not reach GitHub to check for updates.' };
+  }
+}
+
+/**
+ * build-apk.yml also copies each test APK to Supabase Storage
+ * (apk/<tag>.apk), because GitHub's release download host crawled at
+ * ~50 KB/s in India (9 Dec 2026) while Supabase is served from Mumbai.
+ * Returns that copy's link when it is really there (a 1-byte range read),
+ * otherwise null, so the GitHub file is used.
+ */
+async function fastCopy(tag: string): Promise<string | null> {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (!base || !/^(?:test-)?build-\d+$/.test(tag)) return null;
+  const url = `${base}/storage/v1/object/public/apk/${tag}.apk`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: controller.signal });
+    return res.ok ? url : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
