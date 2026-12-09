@@ -37,10 +37,14 @@ import {
   saveLearnReminder,
 } from '../../state/learnReminder';
 import {
+  COURSE_LABEL,
+  courseBody,
+  courseYears,
+  isMedCourse,
   loadMbbsSavedYears,
   markMbbsYearSaved,
-  MBBS_YEARS,
   MbbsYear,
+  MedCourse,
   mbbsTone,
   mbbsYearPhrase,
   nmcChunks,
@@ -88,6 +92,9 @@ type TrackTile = { id: StudyTrack; title: string; sub: string; icon: MIconName; 
 
 const TILES: TrackTile[] = [
   { id: 'mbbs', title: 'MBBS', sub: 'Medical college', icon: 'steth', top: '#FFF1F6', bg: '#FDE6EF', ink: '#A33461', lip: '#E46A9A' },
+  // His 9 Dec ask: BAMS and BHMS students get their own tile, year and syllabus.
+  { id: 'bams', title: 'BAMS', sub: 'Ayurveda', icon: 'leaf', top: '#EEFAF3', bg: '#DDF3E8', ink: '#147A52', lip: '#20A875' },
+  { id: 'bhms', title: 'BHMS', sub: 'Homoeopathy', icon: 'drop', top: '#EAF9F9', bg: '#DDF4F4', ink: '#127075', lip: '#1FA3A8' },
   { id: 'college', title: 'College', sub: 'Semester exams', icon: 'cap', top: '#F4F4FF', bg: look.lavender, ink: look.lavenderInk, lip: tint.periwinkle },
   { id: 'class11_12', title: 'Class 11–12', sub: 'Board exams', icon: 'book', top: '#FFF7DF', bg: look.butter, ink: look.sunInk, lip: look.sun },
   { id: 'neet_jee', title: 'NEET · JEE', sub: 'Entrance exams', icon: 'atom', top: '#EEF5FF', bg: look.sky, ink: look.skyInk, lip: '#4A86E0' },
@@ -107,7 +114,7 @@ export function AboutStep({
   onSkip,
 }: {
   initial: AboutYou | null;
-  /** How many steps the bar shows for a pick (MBBS 5, others 3; 0 = no bar). */
+  /** How many steps the bar shows for a pick (MBBS, BAMS, BHMS 5; others 3; 0 = no bar). */
   stepsFor: (track: StudyTrack | null) => number;
   /** "Next", or "Save" where a pick ends here. */
   nextLabel?: (track: StudyTrack | null) => string;
@@ -119,16 +126,18 @@ export function AboutStep({
 }) {
   const insets = useSafeAreaInsets();
   const [track, setTrack] = useState<StudyTrack | null>(initial?.track ?? null);
-  const [className, setClassName] = useState(initial?.track === 'mbbs' ? '' : initial?.className ?? '');
+  const [className, setClassName] = useState(isMedCourse(initial?.track) ? '' : initial?.className ?? '');
   useHardwareBackHandler(onBack ?? onSkip);
 
   const picked = tileOf(track);
-  const needsClass = picked !== null && picked !== 'mbbs';
+  const needsClass = picked !== null && !isMedCourse(picked);
   const total = stepsFor(track);
 
   function next() {
-    if (track === 'mbbs') {
-      onNext({ track, className: initial?.track === 'mbbs' ? initial.className : null, mbbsYear: initial?.mbbsYear ?? null });
+    if (isMedCourse(track)) {
+      // The college and year carry over only within the same course.
+      const same = initial?.track === track;
+      onNext({ track, className: same ? initial.className : null, mbbsYear: same ? initial.mbbsYear ?? null : null });
       return;
     }
     onNext({ track, className: className.trim() || null, mbbsYear: null });
@@ -182,7 +191,7 @@ export function AboutStep({
   );
 }
 
-/** .n-opt: 168 high, a pastel gradient; picked = white with its colour lip and the navy tick. */
+/** .n-opt: 132 high (168 on the board, before BAMS and BHMS), a pastel gradient; picked = white with its colour lip and the navy tick. */
 function TrackOption({ tile, on, onPress }: { tile: TrackTile; on: boolean; onPress: () => void }) {
   const reduce = useReduceMotion();
   const t = useRef(new Animated.Value(on ? 1 : 0)).current;
@@ -260,7 +269,6 @@ function ClassField({ value, onChangeText, onSubmit }: { value: string; onChange
 
 const ROAD_X = [58, 106, 58, 106, 82];
 const ROW_H = 88;
-const ROAD_H = 440;
 
 /** pathbuild's smooth(): a Catmull-Rom line through the stops, as cubic curves. */
 function smooth(pts: [number, number][], t = 1 / 6): string {
@@ -277,23 +285,37 @@ function smooth(pts: [number, number][], t = 1 / 6): string {
   return d;
 }
 
-const ROAD = smooth([[86, -50], ...ROAD_X.map((x, i): [number, number] => [x, 44 + i * ROW_H]), [66, 500]]);
+/** Where each stop sits across: left, right, left… and the last one (intern) in the middle. */
+function stopsX(count: number): number[] {
+  return Array.from({ length: count }, (_, i) => (i === count - 1 ? ROAD_X[4] : ROAD_X[i % 4]));
+}
+
+/** The year path through `count` stops (MBBS and BHMS 5, BAMS 4). */
+function roadFor(count: number): string {
+  return smooth([[86, -50], ...stopsX(count).map((x, i): [number, number] => [x, 44 + i * ROW_H]), [66, count * ROW_H + 60]]);
+}
 
 export function YearStep({
+  course,
   initialYear,
   initialCollege,
   onNext,
   onBack,
 }: {
+  course: MedCourse;
   initialYear: MbbsYear | null;
   initialCollege: string | null;
   onNext: (year: MbbsYear, college: string | null) => void;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [year, setYear] = useState<MbbsYear>(initialYear ?? 1);
+  const years = courseYears(course);
+  const [year, setYear] = useState<MbbsYear>(initialYear && years.some((y) => y.year === initialYear) ? initialYear : 1);
   const [college, setCollege] = useState(initialCollege ?? '');
   useHardwareBackHandler(onBack);
+  // BAMS has 3 years and intern: the path is drawn for as many stops as there are.
+  const roadH = years.length * ROW_H;
+  const road = roadFor(years.length);
 
   return (
     <KeyboardAvoider style={st.screen}>
@@ -307,25 +329,25 @@ export function YearStep({
           <Rise style={st.yearTitleRow}>
             <HeadTitle>Which year?</HeadTitle>
             <View style={st.glass}>
-              <MIcon name="steth" size={15} color="#FFFFFF" strokeWidth={2} />
-              <Text style={st.glassText}>MBBS</Text>
+              <MIcon name={course === 'bams' ? 'leaf' : course === 'bhms' ? 'drop' : 'steth'} size={15} color="#FFFFFF" strokeWidth={2} />
+              <Text style={st.glassText}>{COURSE_LABEL[course]}</Text>
             </View>
           </Rise>
         </SetupHead>
 
         <Sheet style={st.yearSheet}>
-          <View style={st.road} accessibilityRole="radiogroup" accessibilityLabel="Which year?">
+          <View style={[st.road, { height: roadH }]} accessibilityRole="radiogroup" accessibilityLabel="Which year?">
             <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Svg width={160} height={ROAD_H} viewBox={`0 0 160 ${ROAD_H}`}>
-                <Path d={ROAD} fill="none" stroke="#ECEBFF" strokeWidth={44} strokeLinecap="round" />
-                <Path d={ROAD} fill="none" stroke="#F5F4FF" strokeWidth={26} strokeLinecap="round" />
-                <Path d={ROAD} fill="none" stroke="#D9D8FA" strokeWidth={2.4} strokeLinecap="round" strokeDasharray="1 9" />
+              <Svg width={160} height={roadH} viewBox={`0 0 160 ${roadH}`}>
+                <Path d={road} fill="none" stroke="#ECEBFF" strokeWidth={44} strokeLinecap="round" />
+                <Path d={road} fill="none" stroke="#F5F4FF" strokeWidth={26} strokeLinecap="round" />
+                <Path d={road} fill="none" stroke="#D9D8FA" strokeWidth={2.4} strokeLinecap="round" strokeDasharray="1 9" />
               </Svg>
               <LinearGradient colors={[colors.bg, 'rgba(250,249,247,0)']} style={st.roadFadeTop} />
               <LinearGradient colors={['rgba(250,249,247,0)', colors.bg]} style={st.roadFadeBottom} />
             </View>
-            {MBBS_YEARS.map((y, i) => (
-              <YearRow key={String(y.year)} index={i} label={y.label} line={y.line} intern={y.year === 'intern'} on={year === y.year} onPress={() => setYear(y.year)} />
+            {years.map((y, i) => (
+              <YearRow key={String(y.year)} index={i} x={stopsX(years.length)[i]} label={y.label} line={y.line} intern={y.year === 'intern'} on={year === y.year} onPress={() => setYear(y.year)} />
             ))}
           </View>
 
@@ -343,7 +365,7 @@ export function YearStep({
 }
 
 /** .n-yr: a stop on the path and its label; picked = the yellow stop, the white card and the navy tick. */
-function YearRow({ index, label, line, intern, on, onPress }: { index: number; label: string; line: string; intern: boolean; on: boolean; onPress: () => void }) {
+function YearRow({ index, x, label, line, intern, on, onPress }: { index: number; x: number; label: string; line: string; intern: boolean; on: boolean; onPress: () => void }) {
   const reduce = useReduceMotion();
   const t = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
@@ -365,7 +387,7 @@ function YearRow({ index, label, line, intern, on, onPress }: { index: number; l
       <Animated.View
         style={[
           st.stop,
-          { left: ROAD_X[index] - 23 },
+          { left: x - 23 },
           on ? st.stopOn : null,
           { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.2] }) }] },
         ]}
@@ -449,12 +471,15 @@ const SHOWN_TOPICS = 5;
 
 export function SyllabusStep({
   userId,
+  course = 'mbbs',
   year,
   onNext,
   onBack,
   previewOpen,
 }: {
   userId: string;
+  /** MBBS (NMC), BAMS (NCISM) or BHMS (NCH). */
+  course?: MedCourse;
   year: MbbsYear;
   onNext: () => void;
   onBack: () => void;
@@ -462,8 +487,8 @@ export function SyllabusStep({
   previewOpen?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const subjects = useMemo(() => nmcSubjectsForYear(year), [year]);
-  const chunks = useMemo(() => nmcChunks(year), [year]);
+  const subjects = useMemo(() => nmcSubjectsForYear(year, course), [year, course]);
+  const chunks = useMemo(() => nmcChunks(year, 2, course), [year, course]);
   const [code, setCode] = useState(subjects[0]?.code ?? 'AN');
   const [open, setOpen] = useState(!!previewOpen);
   const [saved, setSaved] = useState<MbbsYear[] | null>(null);
@@ -475,11 +500,11 @@ export function SyllabusStep({
 
   useEffect(() => {
     let alive = true;
-    void loadMbbsSavedYears(userId).then((y) => alive && setSaved(y));
+    void loadMbbsSavedYears(userId, course).then((y) => alive && setSaved(y));
     return () => {
       alive = false;
     };
-  }, [userId]);
+  }, [userId, course]);
 
   const subject = nmcSubject(code);
   const tone = mbbsTone({ code }) ?? { strong: tint.periwinkle, pale: look.lavender, ink: look.lavenderInk };
@@ -497,7 +522,7 @@ export function SyllabusStep({
     setProgress(sent.current / chunks.length);
     // A big year goes in parts; a retry carries on from the part that failed.
     for (let i = sent.current; i < chunks.length; i++) {
-      const out = await syllabusApi.save(nmcSyllabus(year, chunks[i]));
+      const out = await syllabusApi.save(nmcSyllabus(year, chunks[i], course));
       if (!out.ok) {
         setError(out.error);
         setProgress(null);
@@ -506,7 +531,7 @@ export function SyllabusStep({
       sent.current = i + 1;
       setProgress(sent.current / chunks.length);
     }
-    await markMbbsYearSaved(userId, year);
+    await markMbbsYearSaved(userId, year, course);
     setSaved((y) => [...(y ?? []), year]);
     setProgress(null);
     onNext();
@@ -563,7 +588,7 @@ export function SyllabusStep({
             </Rise>
           </View>
           <Rise>
-            <Text style={st.eye}>{`${mbbsYearPhrase(year)} · NMC 2024`}</Text>
+            <Text style={st.eye}>{`${mbbsYearPhrase(year, course)} · ${courseBody(course)}`}</Text>
             <HeadTitle style={st.eyeGap}>Your syllabus</HeadTitle>
           </Rise>
           {many ? (
@@ -647,7 +672,17 @@ function splitVol(title: string): { title: string; vol: string | null } {
   return { title: rest || title, vol: `VOL ${m[1]}` };
 }
 
-export function BooksStep({ year, onNext, onBack }: { year: MbbsYear; onNext: () => void; onBack: () => void }) {
+export function BooksStep({
+  course = 'mbbs',
+  year,
+  onNext,
+  onBack,
+}: {
+  course?: MedCourse;
+  year: MbbsYear;
+  onNext: () => void;
+  onBack: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const [saved, setSaved] = useState<Subject[] | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
@@ -664,7 +699,7 @@ export function BooksStep({ year, onNext, onBack }: { year: MbbsYear; onNext: ()
     void load();
   }, [load]);
 
-  const slots = nmcSubjectsForYear(year).map((n) => {
+  const slots = nmcSubjectsForYear(year, course).map((n) => {
     const subject = saved?.find((x) => nmcSubjectCode(x) === n.code) ?? null;
     const book = subject ? books.find((b) => b.subjectId === subject.id) ?? null : null;
     return { n, subject, book, tone: mbbsTone({ code: n.code }) ?? { strong: tint.periwinkle, pale: look.lavender, ink: look.lavenderInk } };
@@ -1143,7 +1178,8 @@ const st = StyleSheet.create({
   aboutArt: { position: 'absolute', right: 2, bottom: 26 },
   opts: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   optCell: { width: '47.9%', flexGrow: 1 },
-  opt: { height: 168, borderRadius: 24 },
+  // 132 (was 168): six tiles (MBBS, BAMS, BHMS, College, Class 11–12, NEET · JEE) fit above the button.
+  opt: { height: 132, borderRadius: 24 },
   optFill: { flex: 1, borderRadius: 24, padding: 14, justifyContent: 'space-between' },
   optIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   optWords: { gap: 1 },
@@ -1188,7 +1224,7 @@ const st = StyleSheet.create({
   },
   glassText: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, color: '#FFFFFF' },
   yearSheet: { paddingTop: 16 },
-  road: { height: ROAD_H },
+  road: { height: 5 * ROW_H },
   roadFadeTop: { position: 'absolute', left: 0, width: 160, top: 0, height: 36 },
   roadFadeBottom: { position: 'absolute', left: 0, width: 160, bottom: 0, height: 36 },
   yr: { position: 'absolute', left: 0, right: 0, height: ROW_H },

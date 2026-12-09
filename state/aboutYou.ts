@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { MbbsYear } from './mbbs';
+import { COURSE_LABEL, isMedCourse, type MbbsYear } from './mbbs';
 
 /**
  * "About you" from the first-run setup (boards MAbout, MYear): what the
@@ -13,10 +13,12 @@ import type { MbbsYear } from './mbbs';
  */
 
 /** 'neet' and 'jee' are older choices (one tile each before "NEET · JEE"); kept so saved ones still read. */
-export type StudyTrack = 'mbbs' | 'college' | 'class11_12' | 'neet_jee' | 'neet' | 'jee';
+export type StudyTrack = 'mbbs' | 'bams' | 'bhms' | 'college' | 'class11_12' | 'neet_jee' | 'neet' | 'jee';
 
 export const TRACK_LABEL: Record<StudyTrack, string> = {
   mbbs: 'MBBS',
+  bams: 'BAMS',
+  bhms: 'BHMS',
   college: 'College',
   class11_12: 'Class 11–12',
   neet_jee: 'NEET · JEE',
@@ -28,7 +30,7 @@ export type AboutYou = {
   track: StudyTrack | null;
   /** "CSE 3B, Govt. Engineering College"; for MBBS the college ("Govt. Medical College, Nagpur"). */
   className: string | null;
-  /** MBBS only: the year picked on MYear. */
+  /** MBBS, BAMS and BHMS: the year picked on MYear. */
   mbbsYear?: MbbsYear | null;
 };
 
@@ -46,7 +48,7 @@ export async function loadAboutYou(userId: string): Promise<AboutYou | null> {
     const parsed = JSON.parse(raw) as Partial<AboutYou>;
     const track = parsed.track && parsed.track in TRACK_LABEL ? parsed.track : null;
     const className = typeof parsed.className === 'string' && parsed.className.trim() ? parsed.className.trim() : null;
-    const mbbsYear = track === 'mbbs' ? cleanYear(parsed.mbbsYear) : null;
+    const mbbsYear = isMedCourse(track) ? cleanYear(parsed.mbbsYear) : null;
     return { track, className, mbbsYear };
   } catch {
     return null;
@@ -61,10 +63,13 @@ export async function saveAboutYou(userId: string, about: AboutYou): Promise<voi
   }
 }
 
-/** "MBBS year 1", "MBBS intern", else the track's own label. */
+/** "MBBS year 1", "BAMS intern", else the track's own label. */
 export function trackLabel(about: AboutYou | null): string | null {
   if (!about?.track) return null;
-  if (about.track === 'mbbs' && about.mbbsYear) return about.mbbsYear === 'intern' ? 'MBBS intern' : `MBBS year ${about.mbbsYear}`;
+  if (isMedCourse(about.track) && about.mbbsYear) {
+    const label = COURSE_LABEL[about.track];
+    return about.mbbsYear === 'intern' ? `${label} intern` : `${label} year ${about.mbbsYear}`;
+  }
   return TRACK_LABEL[about.track];
 }
 

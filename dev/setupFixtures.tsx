@@ -175,7 +175,7 @@ export function SetupPreviewStart() {
           onNext={(a) => setPage(a.track === 'mbbs' ? 'year' : 'allow')}
         />
       ) : page === 'year' ? (
-        <YearStep initialYear={param('year') ? year : null} initialCollege={param('college')} onBack={() => setPage('about')} onNext={() => setPage('syllabus')} />
+        <YearStep course={param('course') === 'bams' || param('course') === 'bhms' ? (param('course') as 'bams' | 'bhms') : 'mbbs'} initialYear={param('year') ? year : null} initialCollege={param('college')} onBack={() => setPage('about')} onNext={() => setPage('syllabus')} />
       ) : page === 'syllabus' ? (
         <SyllabusStep
           userId={`${PREVIEW_USER_ID}-${Date.now()}`}

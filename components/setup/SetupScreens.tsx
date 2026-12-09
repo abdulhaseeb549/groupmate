@@ -8,6 +8,7 @@ import { Pop, Rise } from '../intro/motion';
 import { ActionButton, CircleButton, StartGlyph } from '../start/parts';
 import { CalendarOverlay } from '../../screens/CalendarScreen';
 import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen } from '../../state/aboutYou';
+import { isMedCourse, type MedCourse } from '../../state/mbbs';
 import { useNavigation } from '../../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../../state/pushNotifications';
 import { useHardwareBackHandler } from '../../utils/hardwareBack';
@@ -135,28 +136,31 @@ export function SetupFlow({
     return (
       <AboutStep
         initial={about}
-        stepsFor={(t) => (t === 'mbbs' || t === null ? 5 : settings ? 0 : 3)}
-        nextLabel={(t) => (settings && t !== 'mbbs' ? 'Save' : 'Next')}
+        stepsFor={(t) => (isMedCourse(t) || t === null ? 5 : settings ? 0 : 3)}
+        nextLabel={(t) => (settings && !isMedCourse(t) ? 'Save' : 'Next')}
         onBack={settings ? onClose : undefined}
         onSkip={onClose}
         onNext={(next) => {
           setAbout(next);
           if (next.track || next.className) void saveAboutYou(userId, next);
-          if (next.track === 'mbbs') setStep('year');
+          if (isMedCourse(next.track)) setStep('year');
           else if (settings) onClose();
           else setStep('allow');
         }}
       />
     );
   }
+  // MBBS, BAMS or BHMS: the same year, syllabus and books steps, each with its own syllabus.
+  const course: MedCourse = isMedCourse(about?.track) ? about.track : 'mbbs';
   if (step === 'year') {
     return (
       <YearStep
+        course={course}
         initialYear={about?.mbbsYear ?? null}
-        initialCollege={about?.track === 'mbbs' ? about.className : null}
+        initialCollege={isMedCourse(about?.track) ? about.className : null}
         onBack={() => setStep('about')}
         onNext={(year, college) => {
-          const next: AboutYou = { track: 'mbbs', className: college, mbbsYear: year };
+          const next: AboutYou = { track: course, className: college, mbbsYear: year };
           setAbout(next);
           void saveAboutYou(userId, next);
           setStep('syllabus');
@@ -165,10 +169,12 @@ export function SetupFlow({
     );
   }
   if (step === 'syllabus') {
-    return <SyllabusStep userId={userId} year={about?.mbbsYear ?? 1} onBack={() => setStep('year')} onNext={() => setStep('books')} />;
+    return (
+      <SyllabusStep userId={userId} course={course} year={about?.mbbsYear ?? 1} onBack={() => setStep('year')} onNext={() => setStep('books')} />
+    );
   }
   if (step === 'books') {
-    return <BooksStep year={about?.mbbsYear ?? 1} onBack={() => setStep('syllabus')} onNext={() => setStep('reminder')} />;
+    return <BooksStep course={course} year={about?.mbbsYear ?? 1} onBack={() => setStep('syllabus')} onNext={() => setStep('reminder')} />;
   }
   return (
     <AllowScreen
