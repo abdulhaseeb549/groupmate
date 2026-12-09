@@ -229,8 +229,9 @@ jobs:
           apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
           ls -l "$apk"
           aws configure set default.s3.addressing_style path
+          # Supabase's direct storage host: the one it recommends for large uploads.
           aws s3 cp "$apk" "s3://apk/$TAG.apk" \
-            --endpoint-url "$EXPO_PUBLIC_SUPABASE_URL/storage/v1/s3" \
+            --endpoint-url https://ywcynwkhezupyqxsxshe.storage.supabase.co/storage/v1/s3 \
             --content-type application/vnd.android.package-archive
           echo "url=$EXPO_PUBLIC_SUPABASE_URL/storage/v1/object/public/apk/$TAG.apk" >> "$GITHUB_OUTPUT"
 
