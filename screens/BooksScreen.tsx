@@ -17,6 +17,7 @@ import { useAuth } from '../state/AuthProvider';
 import { Book, BookChapter, booksApi, ChapterLearned } from '../state/books';
 import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
+import { openedPdf } from '../state/openedPdf';
 import { PackRoute } from '../state/packRoutes';
 import { ChapterRevision, loadBookRevisions, markRevised, RevisionDay } from '../state/revision';
 import { OutlineSubject, Subject, SubjectProgress, syllabusApi } from '../state/syllabus';
@@ -56,6 +57,11 @@ export function BooksScreen({ route }: { route: PackRoute }) {
         ? { name: route.name }
         : { name: 'books' };
   const [view, setView] = useState<View_>(start);
+  /** A PDF opened with CapBuddy from another app, for Add a book: taken once, on open. */
+  const [openedFile] = useState(() => (route.name === 'addBook' && route.opened ? (openedPdf.get()?.pdf ?? null) : null));
+  useEffect(() => {
+    if (openedFile) openedPdf.clear();
+  }, [openedFile]);
   /** Open page from a test's review: the reader over the chapter page, which keeps its result. */
   const [glance, setGlance] = useState<{ bookId: string; page: number } | null>(null);
 
@@ -346,6 +352,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           bottomInset={bottom}
           subjects={subjects}
           subjectOrder={subjectOrder}
+          file={openedFile}
           onBack={back}
           onDone={async (bookId) => {
             await load();

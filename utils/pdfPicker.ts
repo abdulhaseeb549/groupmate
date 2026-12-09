@@ -115,3 +115,58 @@ export async function pickStudyPdf(): Promise<{ pdf: PickedStudyPdf | null; erro
     error: null,
   };
 }
+
+/** A link Android hands over when a PDF is opened with CapBuddy ("Open with"). */
+export function isOpenedFileLink(url: string | null): url is string {
+  return !!url && (url.startsWith('content://') || url.startsWith('file://'));
+}
+
+/**
+ * A PDF opened from another app (Files, WhatsApp, Downloads): copied into
+ * the cache first, because the other app's permission to read it can end,
+ * then the same as a picked one.
+ */
+export async function studyPdfFromLink(url: string): Promise<{ pdf: PickedStudyPdf | null; error: string | null }> {
+  if (Platform.OS === 'web') return { pdf: null, error: null };
+  const name = linkFileName(url);
+  const dir = `${LegacyFileSystem.cacheDirectory}opened/`;
+  const to = `${dir}${Date.now()}.pdf`;
+  try {
+    await LegacyFileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+    await LegacyFileSystem.copyAsync({ from: url, to });
+  } catch {
+    return { pdf: null, error: 'Could not open that PDF. Try opening it again.' };
+  }
+  const info = await LegacyFileSystem.getInfoAsync(to);
+  const size = info.exists ? ((info as { size?: number }).size ?? 0) : 0;
+  if (size > MAX_STUDY_PDF_BYTES) {
+    return { pdf: null, error: 'That PDF is over 500 MB. Try a smaller copy, or split the book into parts.' };
+  }
+  if (size <= 0) return { pdf: null, error: 'Could not read that PDF — try a different file.' };
+  return {
+    pdf: {
+      name,
+      size,
+      uri: to,
+      source: fileSource(to, size),
+      readAll: async () => {
+        if (size > MAX_PDF_BYTES) return null;
+        const bytes = await readPickedBytes({ uri: to });
+        return bytes ? { filename: name, base64: encode(bytes) } : null;
+      },
+    },
+    error: null,
+  };
+}
+
+/** "jesc103.pdf" when the link carries the name (Files does); else a plain one. */
+function linkFileName(url: string): string {
+  try {
+    const path = decodeURIComponent(decodeURIComponent(url.split('?')[0]));
+    const tail = path.split(/[/:]/).pop() ?? '';
+    if (/\.pdf$/i.test(tail) && tail.length > 4) return tail;
+  } catch {
+    // A link that won't decode: the plain name.
+  }
+  return 'Your PDF.pdf';
+}

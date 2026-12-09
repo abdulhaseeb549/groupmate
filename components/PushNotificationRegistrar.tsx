@@ -6,6 +6,7 @@ import { configureNotificationHandler, registerForPushNotificationsAsync, savePu
 import { useOptionalProject, useProjectLoader } from '../state/ProjectRepository';
 import { useIncomingSetLinks } from '../utils/setLink';
 import { useIncomingGroupLinks } from '../state/groups';
+import { OpenedPdfHost } from './OpenedPdfHost';
 
 type NotificationData = {
   kind?: 'message' | 'task_assigned' | 'nudge' | 'class_set' | 'group_message';
@@ -18,7 +19,7 @@ type NotificationData = {
 };
 
 /**
- * Renders nothing. Registers this device for push once signed in, and
+ * Renders only the "Open with" PDF reader (OpenedPdfHost). Registers this device for push once signed in, and
  * routes a tapped notification to the right place — a message opens its
  * conversation through the same goToChat() "Share to chat" already uses;
  * a task push just switches to Projects, since there's no existing global
@@ -98,5 +99,6 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
     return () => subscription.remove();
   }, [currentProjectId, switchProject, goToChat, setActiveTab, openPack]);
 
-  return null;
+  // A PDF opened with CapBuddy from another app ("Open with"): its own reader, over everything.
+  return <OpenedPdfHost />;
 }

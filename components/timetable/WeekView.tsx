@@ -7,7 +7,7 @@ import { LookSheet } from '../projects/LookSheet';
 import { abbreviations, ErrorLine, font, Glyph, ink, MainButton, RoundButton, Tone, TONES } from '../calendar/parts';
 import { ClassForm, ClassValues } from './ClassForm';
 import { clock, WEEKDAY_SHORT } from '../../state/calendar';
-import { addSlot, patchSlot, subjectFor, summarise, toMinutes, TtCheck, TtSlot, Week } from '../../state/timetable';
+import { addSlot, patchSlot, subjectFor, summarise, toMinutes, TtPatch, TtSlot, Week } from '../../state/timetable';
 import { colors, look } from '../../theme';
 import { StatusScrim } from '../StatusScrim';
 
@@ -28,6 +28,13 @@ const BREAK_ROW = 24;
 
 type Row = { start: number; kind: 'class' | 'break' };
 
+/** One question under the grid: the photo reader's (TtCheck) or a clash this screen found. */
+type Ask = {
+  slotIndex: number;
+  question: string;
+  options: { label: string; patch?: TtPatch; fix?: boolean; keep?: boolean }[];
+};
+
 /**
  * Board AWeek: the week as a grid, a legend, and the photo's doubts asked
  * one at a time. Tap any class to fix it; Edit lets the student add a
@@ -38,6 +45,8 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
   const [width, setWidth] = useState(0);
   const [editing, setEditing] = useState(false);
   const [answered, setAnswered] = useState<Set<number>>(new Set());
+  /** Clashes the student said are right (or fixed by hand): not asked again. */
+  const [kept, setKept] = useState<Set<number>>(new Set());
   const [form, setForm] = useState<{ slot: TtSlot | null; initial: ClassValues } | null>(null);
   const [rename, setRename] = useState<{ key: string; name: string } | null>(null);
 
@@ -59,10 +68,74 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
       const m = toMinutes(b.start);
       if (!starts.has(m)) starts.set(m, 'break');
     });
+    // A time with no class on any day (lunch) gets its own band, so 12:00
+    // then 2:00 never looks like one hour (his 9 Dec screenshot).
+    const spans = week.slots.map((s) => [toMinutes(s.start), toMinutes(s.end)] as const).sort((a, b) => a[0] - b[0]);
+    let reach = spans.length ? spans[0][1] : 0;
+    for (const [s, e] of spans.slice(1)) {
+      if (s - reach >= 30 && ![...starts.keys()].some((m) => m >= reach && m < s)) starts.set(reach, 'break');
+      reach = Math.max(reach, e);
+    }
     return Array.from(starts.entries())
       .sort((a, b) => a[0] - b[0])
       .map(([start, kind]) => ({ start, kind }));
   }, [week.slots, week.breaks]);
+
+  // Classes that overlap on one day sit side by side, so none hides another.
+  const lanes = useMemo(() => {
+    const pos = new Map<number, { lane: number; of: number }>();
+    const weekdays = [...new Set(week.slots.map((s) => s.weekday))];
+    for (const d of weekdays) {
+      const list = week.slots
+        .filter((s) => s.weekday === d)
+        .sort((a, b) => toMinutes(a.start) - toMinutes(b.start) || toMinutes(b.end) - toMinutes(a.end));
+      let group: TtSlot[] = [];
+      let ends: number[] = [];
+      let groupEnd = -1;
+      const close = () => {
+        group.forEach((s) => pos.set(s.index, { lane: pos.get(s.index)?.lane ?? 0, of: ends.length }));
+        group = [];
+        ends = [];
+        groupEnd = -1;
+      };
+      for (const s of list) {
+        const st = toMinutes(s.start);
+        const en = toMinutes(s.end);
+        if (group.length && st >= groupEnd) close();
+        let lane = ends.findIndex((e) => e <= st);
+        if (lane < 0) {
+          lane = ends.length;
+          ends.push(en);
+        } else ends[lane] = en;
+        pos.set(s.index, { lane, of: 1 });
+        group.push(s);
+        groupEnd = Math.max(groupEnd, en);
+      }
+      close();
+    }
+    return pos;
+  }, [week.slots]);
+
+  // Clashes: two classes at once on a day is usually a misread time ("8-3"
+  // for "8-9"). The likely wrong one clashes with the most, then is the longest.
+  const clash = useMemo(() => {
+    const overlaps = (a: TtSlot, b: TtSlot) =>
+      a.weekday === b.weekday && toMinutes(a.start) < toMinutes(b.end) && toMinutes(b.start) < toMinutes(a.end);
+    const len = (s: TtSlot) => toMinutes(s.end) - toMinutes(s.start);
+    const found = week.slots
+      .map((s) => ({ s, others: week.slots.filter((o) => o.index !== s.index && overlaps(s, o)) }))
+      .filter((x) => x.others.length > 0)
+      .sort((a, b) => b.others.length - a.others.length || len(b.s) - len(a.s));
+    const seen = new Set<number>();
+    const culprits: { slot: TtSlot; others: number }[] = [];
+    for (const x of found) {
+      if (seen.has(x.s.index)) continue;
+      seen.add(x.s.index);
+      x.others.forEach((o) => seen.add(o.index));
+      culprits.push({ slot: x.s, others: x.others.length });
+    }
+    return { clashing: new Set(found.map((x) => x.s.index)), culprits };
+  }, [week.slots]);
 
   const tops: number[] = [];
   let y = HEAD + GAP;
@@ -91,16 +164,50 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
   });
 
   const live = new Set(week.slots.map((s) => s.index));
-  const total = week.checks.filter((c) => live.has(c.slotIndex) || answered.has(c.slotIndex)).length;
   const open = week.checks.filter((c) => live.has(c.slotIndex) && !answered.has(c.slotIndex));
-  const current: TtCheck | undefined = open[0];
-  const asking = new Set(open.map((c) => c.slotIndex));
-  const currentSlot = current ? week.slots.find((s) => s.index === current.slotIndex) : undefined;
+  const openSlots = new Set(open.map((c) => c.slotIndex));
+  // A clash the photo reader didn't ask about: this screen asks it.
+  const clashAsks: Ask[] = clash.culprits
+    .filter((c) => !openSlots.has(c.slot.index) && !kept.has(c.slot.index))
+    .map(({ slot, others }) => ({
+      slotIndex: slot.index,
+      question: `${nameOf[slot.subjectKey] ?? 'This class'}, ${clock(slot.start)} to ${clock(slot.end)}, clashes with ${others === 1 ? 'another class' : `${others} classes`}.`,
+      options: [
+        { label: 'Fix the time', fix: true },
+        { label: "It's right", keep: true },
+      ],
+    }));
+  const slotOf = (a: Ask) => week.slots.find((s) => s.index === a.slotIndex);
+  const byTime = (a: Ask, b: Ask) => {
+    const sa = slotOf(a);
+    const sb = slotOf(b);
+    if (!sa || !sb) return 0;
+    return sa.weekday - sb.weekday || toMinutes(sa.start) - toMinutes(sb.start);
+  };
+  // Clashes first, in day and time order; then the rest as the reader asked them.
+  const queue: Ask[] = [
+    ...[...open.filter((c) => clash.clashing.has(c.slotIndex)), ...clashAsks].sort(byTime),
+    ...open.filter((c) => !clash.clashing.has(c.slotIndex)),
+  ];
+  const done = week.checks.filter((c) => answered.has(c.slotIndex)).length + kept.size;
+  const current: Ask | undefined = queue[0];
+  const asking = new Set(queue.map((c) => c.slotIndex));
+  const currentSlot = current ? slotOf(current) : undefined;
 
-  function answer(check: TtCheck, i: number) {
-    setAnswered((prev) => new Set(prev).add(check.slotIndex));
-    const patch = check.options[i]?.patch ?? {};
-    if (Object.keys(patch).length) onChange(patchSlot(week, check.slotIndex, patch));
+  function answer(ask: Ask, i: number) {
+    const o = ask.options[i];
+    if (!o) return;
+    if (o.fix) {
+      const slot = slotOf(ask);
+      if (slot) openSlot(slot);
+      return;
+    }
+    if (o.keep) {
+      setKept((prev) => new Set(prev).add(ask.slotIndex));
+      return;
+    }
+    setAnswered((prev) => new Set(prev).add(ask.slotIndex));
+    if (o.patch && Object.keys(o.patch).length) onChange(patchSlot(week, ask.slotIndex, o.patch));
   }
 
   function openSlot(slot: TtSlot) {
@@ -126,7 +233,10 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
     const fields = { subjectKey: key, weekday: v.weekday, start: v.start, end: v.end, room: v.room || null, kind: v.kind };
     next = form.slot ? patchSlot(next, form.slot.index, fields) : addSlot(next, { ...fields, teacher: null });
     // A fixed class needs no more checking.
-    if (form.slot) setAnswered((prev) => new Set(prev).add(form.slot!.index));
+    if (form.slot) {
+      setAnswered((prev) => new Set(prev).add(form.slot!.index));
+      setKept((prev) => new Set(prev).add(form.slot!.index));
+    }
     onChange(next);
     setForm(null);
   }
@@ -191,12 +301,13 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
                     <Glyph name="cup" size={13} color={look.soft} />
                     <Text style={styles.breakText}>Break</Text>
                   </View>
-                ) : (
-                  <Text key={`t${i}`} style={[styles.time, { top: tops[i] + 3 }]}>
-                    {clock(`${Math.floor(r.start / 60)}:${r.start % 60}`)}
-                  </Text>
-                )
+                ) : null
               )}
+              {rows.map((r, i) => (
+                <Text key={`t${i}`} style={[styles.time, { top: tops[i] + (r.kind === 'break' ? 5 : 3) }]}>
+                  {clock(`${Math.floor(r.start / 60)}:${r.start % 60}`)}
+                </Text>
+              ))}
               {days.map((d) =>
                 rows.map((r, i) =>
                   r.kind === 'class' && !covered.has(`${d}:${i}`) ? (
@@ -219,12 +330,14 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
                 const height = tops[b] + (rows[b].kind === 'break' ? BREAK_ROW : ROW) - top;
                 const tone = tones[s.subjectKey] ?? TONES[0];
                 const small = s.room ?? (s.kind === 'lab' ? 'lab' : null);
+                const lane = lanes.get(s.index) ?? { lane: 0, of: 1 };
+                const laneW = (colW - (lane.of - 1) * 2) / lane.of;
                 return (
                   <Cell
                     key={`s${s.index}`}
-                    left={colX(s.weekday)}
+                    left={colX(s.weekday) + lane.lane * (laneW + 2)}
                     top={top}
-                    width={colW}
+                    width={laneW}
                     height={height}
                     tone={tone}
                     code={abbr[s.subjectKey] ?? '?'}
@@ -265,7 +378,7 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
                   <Text style={styles.qText}>?</Text>
                 </View>
                 <Text style={styles.checkMeta}>
-                  {total - open.length + 1} of {total} to check
+                  {done + 1} of {done + queue.length} to check
                 </Text>
               </View>
               <Text style={styles.checkMeta}>
@@ -282,7 +395,8 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
                   style={({ pressed }) => [styles.answer, i === 0 ? styles.answerMain : styles.answerOther, pressed && styles.pressed]}
                 >
                   <Text style={[styles.answerText, i === 0 && styles.answerTextMain]} numberOfLines={2}>
-                    {o.label}
+                    {/* Not "Looks right" twice on one screen: the save button below says it for the week. */}
+                    {o.label === 'Looks right' ? 'Yes, keep it' : o.label}
                   </Text>
                 </Pressable>
               ))}
@@ -301,7 +415,7 @@ export function WeekView({ week, onChange, onBack, onSave, saving, error }: Prop
         style={[styles.fade, { height: 120 + insets.bottom }]}
       />
       <View style={[styles.bottom, { bottom: insets.bottom + 26 }]}>
-        <MainButton label="Looks right" onPress={onSave} loading={saving} disabled={week.slots.length === 0} />
+        <MainButton label="Save my week" onPress={onSave} loading={saving} disabled={week.slots.length === 0} />
       </View>
 
       {form ? (
@@ -535,23 +649,22 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     opacity: 0.7,
   },
+  // Inside the box's corner: outside it, the last column's badge was cut off.
   askBadge: {
     position: 'absolute',
-    right: -5,
-    top: -6,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    right: 4,
+    top: 4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: ink.askAmber,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.bg,
   },
   askBadgeText: {
     fontFamily: font.medium,
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: 9,
+    lineHeight: 11,
     color: '#fff',
   },
   legend: {

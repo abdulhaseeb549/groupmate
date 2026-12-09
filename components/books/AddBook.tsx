@@ -6,7 +6,7 @@ import { booksApi, BookKind, PHOTO_PAGES_PER_CALL } from '../../state/books';
 import { Subject } from '../../state/syllabus';
 import { colors, look } from '../../theme';
 import { bookFiles } from '../../utils/bookFiles';
-import { pickStudyPdf } from '../../utils/pdfPicker';
+import { pickStudyPdf, PickedStudyPdf } from '../../utils/pdfPicker';
 import { pdfReader, readerErrorText } from '../../utils/pdfReader/reader';
 import { pickStudyPhotos } from '../../utils/studyPhotos';
 import { stripPdf } from '../study/QuizSetup';
@@ -35,6 +35,8 @@ type Props = {
   initialKind?: BookKind;
   /** Optional: open the PDF or photo picker straight away (LBooks' "Upload a PDF", "Snap your notes"). */
   start?: 'pdf' | 'photos';
+  /** Optional: a PDF opened with CapBuddy from another app; its tile uses it instead of the picker. */
+  file?: PickedStudyPdf | null;
 };
 
 /** Text pages read per reader call, and photos per gallery pick. */
@@ -53,6 +55,7 @@ export function AddBook({
   initialSubjectId,
   initialKind,
   start,
+  file,
 }: Props) {
   const [title, setTitle] = useState('');
   const [subjectId, setSubjectId] = useState<string | null>(
@@ -71,9 +74,9 @@ export function AddBook({
     onDone(bookId);
   }
 
-  async function fromPdf() {
+  async function fromPdf(given?: PickedStudyPdf) {
     setError(null);
-    const { pdf, error: e } = await pickStudyPdf();
+    const { pdf, error: e } = given ? { pdf: given, error: null } : await pickStudyPdf();
     if (e) return setError(e);
     if (!pdf) return;
     setProgress({ done: 0, total: 0, stage: 'reading' });
@@ -175,7 +178,13 @@ export function AddBook({
   }, []);
 
   const options: { art: ArtName; label: string; onPress: () => void; bg: string; ink: string }[] = [
-    { art: 'file', label: 'Pick a PDF', onPress: fromPdf, bg: look.lavender, ink: look.lavenderInk },
+    {
+      art: 'file',
+      label: file ? stripPdf(file.name) : 'Pick a PDF',
+      onPress: () => void fromPdf(file ?? undefined),
+      bg: look.lavender,
+      ink: look.lavenderInk,
+    },
     { art: 'image', label: 'From your photos', onPress: fromPhotos, bg: look.sky, ink: look.skyInk },
   ];
 

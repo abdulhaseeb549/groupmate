@@ -18,8 +18,8 @@ export type PackRoute =
   | { name: 'syllabus' }
   /** The Syllabus page: subjects, units with ticks, a unit's topics. */
   | { name: 'mySyllabus' }
-  /** Add a book from a PDF or photos. */
-  | { name: 'addBook' }
+  /** Add a book from a PDF or photos. `opened`: with the PDF opened from another app (state/openedPdf). */
+  | { name: 'addBook'; opened?: boolean }
   /** BLearned: what did you learn today. `back`: where closing returns to. */
   | { name: 'learned'; back?: PackRoute }
   /**

@@ -95,10 +95,10 @@ export type ShareInput = {
   subject: string | null;
   difficulty: Difficulty;
   spaceIds: string[];
-  /** Your result: it goes on the ranking as your first try. */
-  score: number;
-  total: number;
-  durationMs: number;
+  /** Your result: it goes on the ranking as your first try. Null = not played yet. */
+  score: number | null;
+  total: number | null;
+  durationMs: number | null;
 };
 
 export const sharedSetApi = {
@@ -140,7 +140,7 @@ export const sharedSetApi = {
         p_space_ids: input.spaceIds,
         p_score: input.score,
         p_total: input.total,
-        p_duration_ms: Math.max(0, Math.min(7_200_000, Math.round(input.durationMs))),
+        p_duration_ms: input.durationMs === null ? null : Math.max(0, Math.min(7_200_000, Math.round(input.durationMs))),
       })
     );
     if (!out.ok) return out;
@@ -200,6 +200,30 @@ export const sharedSetApi = {
     }
   },
 
+  /**
+   * Sharing a chapter's MCQs straight from the chapter (no result screen):
+   * the same one copy and code, with your first try on the chapter's own set
+   * as your score, so you are on the ranking your friends join.
+   */
+  async codeFor(quiz: { id: string; title: string; difficulty: Difficulty }): Promise<Result<{ quizId: string; code: string }>> {
+    let mine: LeaderRow | undefined;
+    try {
+      mine = (await fetchLeaderboard(quiz.id)).find((r) => r.isMe);
+    } catch {
+      mine = undefined;
+    }
+    return sharedSetApi.share({
+      quizId: quiz.id,
+      title: setTitle(quiz.title),
+      subject: null,
+      difficulty: quiz.difficulty,
+      spaceIds: [],
+      score: mine?.score ?? null,
+      total: mine?.total ?? null,
+      durationMs: mine?.durationMs ?? null,
+    });
+  },
+
   /** Your go on it. Only your first one counts on the ranking; the server keeps that rule. */
   async attempt(quizId: string, score: number, total: number, durationMs: number): Promise<void> {
     if (sharedSetDevOverrides.attempt) return sharedSetDevOverrides.attempt(quizId, score, total, durationMs);
@@ -210,6 +234,11 @@ export const sharedSetApi = {
     }
   },
 };
+
+/** "Metals and Non-metals · MCQs" → "Metals and Non-metals", for the share words. */
+export function setTitle(title: string): string {
+  return title.replace(/\s*·\s*MCQs?\s*$/i, '').trim() || title;
+}
 
 /** "Join my Pectoral region MCQs on GroupMate …": the WhatsApp message. */
 export function setShareMessage(title: string, count: number, code: string): string {

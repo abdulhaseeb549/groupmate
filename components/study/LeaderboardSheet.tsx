@@ -2,13 +2,24 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../Sheet';
-import { fetchLeaderboard, formatDuration, LeaderRow, shareQuiz } from '../../state/studyQuiz';
+import { Difficulty, fetchLeaderboard, formatDuration, LeaderRow, shareQuiz } from '../../state/studyQuiz';
+import { setShareMessage, sharedSetApi, setTitle } from '../../state/sharedSets';
 import { colors, look } from '../../theme';
 import { card, font, Glyph, PrimaryButton, tint } from './ui';
 
+export type BoardQuiz = {
+  id: string;
+  title: string;
+  joined: boolean;
+  /** QuizSummary.origin: anything but 'study' is shared as one fixed copy. */
+  origin?: string;
+  difficulty?: Difficulty;
+  questionCount?: number;
+};
+
 type Props = {
   /** Null = closed. */
-  quiz: { id: string; title: string; joined: boolean } | null;
+  quiz: BoardQuiz | null;
   onClose: () => void;
 };
 
@@ -22,6 +33,12 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
   const [rows, setRows] = useState<LeaderRow[] | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [codeFailed, setCodeFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  // A chapter's MCQs (origin 'pack' / 'practice') can't get a code of their
+  // own (share_quiz refuses them, and the sheet used to spin for ever): they
+  // are shared as one fixed copy, whose code and ranking this sheet shows.
+  const asSet = !!quiz && !quiz.joined && (quiz.origin ?? 'study') !== 'study';
 
   useEffect(() => {
     if (!quiz) return;
@@ -29,22 +46,51 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
     setRows(null);
     setCode(null);
     setError(null);
-    fetchLeaderboard(quiz.id)
-      .then((r) => !cancelled && setRows(r))
-      .catch(() => !cancelled && setError('Could not load the board. Try again.'));
-    if (!quiz.joined) {
-      shareQuiz(quiz.id).then((r) => !cancelled && setCode(r.code));
+    setCodeFailed(false);
+    const loadBoard = (id: string) =>
+      fetchLeaderboard(id)
+        .then((r) => !cancelled && setRows(r))
+        .catch(() => !cancelled && setError('Could not load the board. Try again.'));
+    if (asSet) {
+      void sharedSetApi.codeFor({ id: quiz.id, title: quiz.title, difficulty: quiz.difficulty ?? 'medium' }).then((out) => {
+        if (cancelled) return;
+        if (!out.ok) {
+          setCodeFailed(true);
+          void loadBoard(quiz.id);
+          return;
+        }
+        setCode(out.data.code);
+        void loadBoard(out.data.quizId);
+      });
+    } else {
+      void loadBoard(quiz.id);
+      if (!quiz.joined) {
+        shareQuiz(quiz.id).then((r) => {
+          if (cancelled) return;
+          if (r.code) setCode(r.code);
+          else setCodeFailed(true);
+        });
+      }
     }
     return () => {
       cancelled = true;
     };
-  }, [quiz?.id]);
+  }, [quiz?.id, tries]);
 
   async function share() {
-    if (!quiz || !code) return;
-    await Share.share({
-      message: `Can you beat me on "${quiz.title}"? Open CapBuddy → Study → Join a quiz, and type ${code}.`,
-    });
+    if (!quiz) return;
+    if (!code) {
+      setTries((n) => n + 1);
+      return;
+    }
+    const message = asSet
+      ? setShareMessage(setTitle(quiz.title), quiz.questionCount ?? rows?.[0]?.total ?? 0, code)
+      : `Can you beat me on "${quiz.title}"? Open CapBuddy → Study → Join a quiz, and type ${code}.`;
+    try {
+      await Share.share({ message });
+    } catch {
+      // The share sheet was closed: nothing to do.
+    }
   }
 
   return (
@@ -70,14 +116,16 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
                   <Text style={styles.code} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
                     {code}
                   </Text>
+                ) : codeFailed ? (
+                  <Text style={styles.codeFailed}>Couldn't make a code</Text>
                 ) : (
                   <ActivityIndicator color={colors.purple} style={styles.codeLoading} />
                 )}
               </View>
               <PrimaryButton
-                label="Challenge"
+                label={!code && codeFailed ? 'Try again' : 'Challenge'}
                 onPress={share}
-                disabled={!code}
+                disabled={!code && !codeFailed}
                 leading={<Glyph name="share" size={17} color="#FFFFFF" strokeWidth={2.1} />}
                 style={styles.challenge}
               />
@@ -208,6 +256,13 @@ const styles = StyleSheet.create({
   codeLoading: {
     alignSelf: 'flex-start',
     marginVertical: 8,
+  },
+  codeFailed: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    marginVertical: 5,
+    color: colors.redText,
   },
   challenge: {
     width: 150,

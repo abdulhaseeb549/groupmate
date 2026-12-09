@@ -29,6 +29,10 @@ type Props = {
   onOpenPart: (part: ChapterPart) => void;
   onMakeMore: () => void;
   onBoard: (quiz: QuizSummary) => void;
+  /** The Share button on an MCQ row (his 9 Dec ask): code, then the phone's share list. */
+  onShare: (quiz: QuizSummary) => void;
+  /** The quiz whose code is being made, so its Share button can show it. */
+  sharing: string | null;
   onDeleteQuiz: (quiz: QuizSummary) => void;
   onDeleteWritten: (written: WrittenSummary) => void;
 };
@@ -45,6 +49,8 @@ export function ChapterView({
   onOpenPart,
   onMakeMore,
   onBoard,
+  onShare,
+  sharing,
   onDeleteQuiz,
   onDeleteWritten,
 }: Props) {
@@ -142,6 +148,24 @@ export function ChapterView({
                     {sub}
                   </Text>
                 </View>
+                {p.kind === 'mcq' && !p.quiz.joined ? (
+                  <Pressable
+                    onPress={() => onShare(p.quiz)}
+                    disabled={sharing !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${title}`}
+                    hitSlop={4}
+                    style={({ pressed }) => [styles.go, pressed && styles.pressedLink]}
+                  >
+                    {sharing === p.quiz.id ? (
+                      <ActivityIndicator color={colors.purple} size="small" />
+                    ) : (
+                      <View style={styles.shareDot}>
+                        <Glyph name="share" size={17} color={colors.purple} strokeWidth={2} />
+                      </View>
+                    )}
+                  </Pressable>
+                ) : null}
                 <View style={styles.go}>
                   {opening === key ? (
                     <ActivityIndicator color={colors.purple} size="small" />
@@ -484,6 +508,14 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  shareDot: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(116,121,238,0.12)',
   },
   goDot: {
     width: 36,

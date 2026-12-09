@@ -46,6 +46,8 @@ const STRIP_DAYS = 60;
  * are read from them as they are typed ("… by Friday" picks Fri 11 with a
  * tick) and the chips show what was read, so a wrong guess is one tap to
  * fix. A pick by hand stays until the words name another day or subject.
+ * Time (his 9 Dec ask): Anytime, or a time picked from a strip of half
+ * hours like the day strip; "at 5pm" typed in the words still sets it.
  * Remind me: a notification at a sensible time (state/todos.ts
  * defaultRemindAt), on by default once notifications are allowed.
  * Opened on a to-do it edits it, with Delete.
@@ -55,8 +57,11 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
   const [text, setText] = useState('');
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [pickedSubject, setPickedSubject] = useState<{ id: string | null } | null>(null);
+  /** A time picked by hand; { at: null } = Anytime picked. Null = none picked. */
+  const [pickedTime, setPickedTime] = useState<{ at: string | null } | null>(null);
   const [remind, setRemind] = useState(false);
   const [stripOpen, setStripOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,6 +76,7 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
   // What the words said last: a new guess replaces a pick made by hand.
   const lastDayGuess = useRef<string | null>(null);
   const lastSubjectGuess = useRef<string | null>(null);
+  const lastTimeGuess = useRef<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -79,11 +85,14 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
     setText(todo?.title ?? '');
     setPickedDay(todo?.dueOn ?? null);
     setPickedSubject(todo ? { id: todo.subjectId } : null);
+    setPickedTime(null);
     setStripOpen(false);
+    setTimeOpen(false);
     setSaving(false);
     setProblem(null);
     lastDayGuess.current = todo ? (guessDay(todo.title, now)?.value ?? null) : null;
     lastSubjectGuess.current = null;
+    lastTimeGuess.current = null;
     if (todo) setRemind(!!todo.remindAt);
     else {
       setRemind(false);
@@ -108,8 +117,16 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
     }
   }, [subjectGuess]);
 
+  useEffect(() => {
+    const g = timeGuess?.value ?? null;
+    if (g !== lastTimeGuess.current) {
+      lastTimeGuess.current = g;
+      if (g) setPickedTime(null);
+    }
+  }, [timeGuess?.value]);
+
   const day = pickedDay ?? dayGuess?.value ?? (initialDay < today ? today : initialDay);
-  const dueAt = timeGuess?.value ?? todo?.dueAt ?? null;
+  const dueAt = pickedTime ? pickedTime.at : (timeGuess?.value ?? todo?.dueAt ?? null);
   const subjectId = pickedSubject ? pickedSubject.id : (subjectGuess ?? null);
   const keepsReminder = !!todo?.remindAt && todo.dueOn === day && todo.dueAt === dueAt && new Date(todo.remindAt).getTime() > Date.now();
   const remindAt = remind ? (keepsReminder ? new Date(todo!.remindAt!) : defaultRemindAt(day, dueAt)) : null;
@@ -121,6 +138,29 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
     if (!list.includes(day)) list.push(day);
     return list;
   }, [today, day]);
+  // Half hours, 6 AM to 11:30 PM; today starts from the next half hour.
+  const times = useMemo(() => {
+    const at = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
+    const last = 23 * 60 + 30;
+    let from = 6 * 60;
+    if (day === today) {
+      const n = new Date();
+      from = Math.max(from, Math.ceil((n.getHours() * 60 + n.getMinutes() + 1) / 30) * 30);
+    }
+    if (from > last) from = 6 * 60;
+    const list: string[] = [];
+    for (let m = from; m <= last; m += 30) list.push(at(m));
+    if (dueAt && !list.includes(dueAt)) {
+      list.push(dueAt);
+      list.sort();
+    }
+    return list;
+  }, [day, today, dueAt]);
+
+  function pickTime(at: string | null) {
+    setPickedTime({ at });
+    setTimeOpen(false);
+  }
   const toneFor = useMemo(() => subjectTones(subjects), [subjects]);
 
   function pickDay(d: string) {
@@ -139,7 +179,9 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
   async function save() {
     if (saving) return;
     const usedDay = dayGuess && day === dayGuess.value ? dayGuess.phrase : '';
-    const title = cleanTitle(text, [usedDay, timeGuess?.phrase ?? '']).slice(0, 200);
+    // The typed time leaves the words only when it is the time used.
+    const usedTime = timeGuess && dueAt === timeGuess.value ? timeGuess.phrase : '';
+    const title = cleanTitle(text, [usedDay, usedTime]).slice(0, 200);
     if (!title.trim()) return setProblem('Write what to do.');
     setProblem(null);
     setSaving(true);
@@ -165,8 +207,6 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
     if (error) return setProblem(error);
     onDeleted?.(todo);
   }
-
-  const timeWords = dueAt ? `, ${shortClock(dueAt)}` : '';
 
   return (
     <LookSheet visible={visible} onClose={onClose} accessibilityLabel={todo ? 'Edit to-do' : 'Add a to-do'}>
@@ -196,9 +236,9 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
 
         <FieldLabel>Day</FieldLabel>
         <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Day">
-          <Chip label={day === today ? `Today${timeWords}` : 'Today'} on={day === today} onPress={() => pickDay(today)} />
-          <Chip label={day === tomorrow ? `Tomorrow${timeWords}` : 'Tomorrow'} on={day === tomorrow} onPress={() => pickDay(tomorrow)} />
-          {other ? <Chip label={`${dayWords(other)}${timeWords}`} on onPress={() => setStripOpen((o) => !o)} /> : null}
+          <Chip label="Today" on={day === today} onPress={() => pickDay(today)} />
+          <Chip label="Tomorrow" on={day === tomorrow} onPress={() => pickDay(tomorrow)} />
+          {other ? <Chip label={dayWords(other)} on onPress={() => setStripOpen((o) => !o)} /> : null}
           <Pressable
             onPress={() => setStripOpen((o) => !o)}
             accessibilityRole="button"
@@ -225,6 +265,48 @@ export function TodoSheet({ visible, todo, initialDay, subjects, onClose, onSave
                 >
                   <Text style={[styles.sdW, on && styles.onText]}>{WEEKDAY_SHORT[date.getDay()]}</Text>
                   <Text style={[styles.sdN, on && styles.onText]}>{date.getDate()}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        <FieldLabel>Time</FieldLabel>
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Time">
+          <Chip label="Anytime" on={!dueAt} onPress={() => pickTime(null)} />
+          <Pressable
+            onPress={() => setTimeOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityLabel={dueAt ? `At ${shortClock(dueAt)}, change the time` : 'Set a time'}
+            accessibilityState={{ expanded: timeOpen }}
+            style={({ pressed }) => [styles.chip, dueAt ? styles.chipOn : timeOpen && styles.calChipOpen, pressed && styles.pressed]}
+          >
+            {dueAt ? (
+              <Glyph name="check" size={14} color="#fff" strokeWidth={2.6} />
+            ) : (
+              <ClockIcon color={timeOpen ? colors.purple : colors.ink} />
+            )}
+            <Text style={[styles.chipText, !!dueAt && styles.onText]} numberOfLines={1}>
+              {dueAt ? shortClock(dueAt) : 'Set a time'}
+            </Text>
+          </Pressable>
+        </View>
+        {timeOpen ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.strip} style={styles.stripWrap}>
+            {times.map((t) => {
+              const on = t === dueAt;
+              const [h, m] = t.split(':').map(Number);
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => pickTime(t)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={shortClock(t)}
+                  style={({ pressed }) => [styles.sd, styles.st, on && styles.sdOn, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.sdN, on && styles.onText]}>{`${h % 12 || 12}:${String(m).padStart(2, '0')}`}</Text>
+                  <Text style={[styles.sdW, on && styles.onText]}>{h < 12 ? 'AM' : 'PM'}</Text>
                 </Pressable>
               );
             })}
@@ -312,6 +394,15 @@ function CalendarIcon({ color }: { color: string }) {
     <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
       <Rect x={3.5} y={5} width={17} height={15.5} rx={3.5} stroke={color} strokeWidth={2} />
       <Path d="M3.5 10h17M8 3v4M16 3v4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function ClockIcon({ color }: { color: string }) {
+  return (
+    <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Z" stroke={color} strokeWidth={2} />
+      <Path d="M12 7.5V12l3 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -431,6 +522,10 @@ const styles = StyleSheet.create({
   },
   sdOn: {
     backgroundColor: look.navy,
+  },
+  /** A time in the strip: "10:30" needs more room than a date. */
+  st: {
+    width: 62,
   },
   sdW: {
     fontFamily: font.regular,

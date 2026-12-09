@@ -30,6 +30,14 @@
             { "scheme": "https", "host": "groupmate-app.pages.dev", "pathPrefix": "/s/" }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            { "scheme": "content", "mimeType": "application/pdf" },
+            { "scheme": "file", "mimeType": "application/pdf" }
+          ],
+          "category": ["DEFAULT"]
         }
       ]
     },

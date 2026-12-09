@@ -104,6 +104,12 @@ export type QuizSummary = {
   noteCount: number;
   /** Someone else's quiz you joined with a code (you can take it, not edit or delete it). */
   joined: boolean;
+  /**
+   * 'study' (made on Study), 'pack' (a chapter's MCQs) or 'practice'. Only
+   * 'study' quizzes get a code of their own (share_quiz); the others are
+   * shared as one fixed copy (share_set, 0042). Missing = 'study'.
+   */
+  origin?: string;
 };
 
 type RawQuizQuestion = {
@@ -422,7 +428,7 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
     // No owner filter: RLS returns your own quizzes plus the ones you joined
     // with a code (migration 0027). Shared sets (0042) have their own place,
     // "From your class" on Study, so they never double up as chapters here.
-    .select('id, owner_id, title, difficulty, question_count, best_score, notes')
+    .select('id, owner_id, title, difficulty, question_count, best_score, notes, origin')
     .neq('origin', 'shared')
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -435,6 +441,7 @@ export async function fetchQuizzes(userId: string): Promise<QuizSummary[]> {
     bestScore: row.best_score as number | null,
     noteCount: Array.isArray(row.notes) ? (row.notes as NotePage[]).length : 0,
     joined: row.owner_id !== userId,
+    origin: (row.origin as string | null) ?? 'study',
   }));
 }
 

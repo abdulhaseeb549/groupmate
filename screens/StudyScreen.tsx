@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Share, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav, NavTab } from '../components/BottomNav';
 import { GlassScene, GlassTarget } from '../components/Glass';
@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../state/AuthProvider';
 import { useChatUnread } from '../state/chatUnread';
 import { BookQuestionsRequest, useNavigation } from '../state/NavigationProvider';
+import { openedPdf, useOpenedPdf } from '../state/openedPdf';
 import {
   attachQuizNotes,
   commitQuiz,
@@ -27,6 +28,7 @@ import {
   hasMyAttempt,
   recordAttempt,
   recordBestScore,
+  shareQuiz,
   StudyMaterial,
   studyDevOverrides,
 } from '../state/studyQuiz';
@@ -46,7 +48,7 @@ import {
 import { fetchDueReview, fetchDueReviewCount, recordReview } from '../state/dailyReview';
 import { packApi } from '../state/studyPack';
 import { asComeBack, originalChoice, shuffled } from '../state/mistakeRewords';
-import { sharedSetApi } from '../state/sharedSets';
+import { setShareMessage, sharedSetApi, setTitle } from '../state/sharedSets';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { PdfFileInput, pickStudyPdf, PickedStudyPdf } from '../utils/pdfPicker';
@@ -54,7 +56,7 @@ import { pdfReader, ReaderError, ReaderInfo, readerErrorText } from '../utils/pd
 import { PdfReaderHost } from '../components/study/PdfReaderHost';
 import { PageRange, rangeProblem } from '../components/study/PagePicker';
 import { JoinQuizSheet } from '../components/study/JoinQuizSheet';
-import { LeaderboardSheet } from '../components/study/LeaderboardSheet';
+import { BoardQuiz, LeaderboardSheet } from '../components/study/LeaderboardSheet';
 import { WrittenPlayer } from '../components/study/WrittenPlayer';
 import { StudyHome } from '../components/study/StudyHome';
 import { StudyFront } from '../components/study/StudyFront';
@@ -196,7 +198,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
   const quizStartedAt = useRef(0);
   const quizIdRef = useRef<string | null>(null);
   const pendingAttempt = useRef<{ score: number; total: number; durationMs: number } | null>(null);
-  const [board, setBoard] = useState<{ id: string; title: string; joined: boolean } | null>(null);
+  const [board, setBoard] = useState<BoardQuiz | null>(null);
+  // The Share button on a chapter's MCQ row: the quiz whose code is being made.
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   // Daily review (migration 0024): the due count for the Study row, and
   // whether the quiz on screen is a review sitting (each answer is then
@@ -361,6 +365,17 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     void makeFromBook(request);
   }, [bookQuestions]);
 
+  // "Make MCQs" on a PDF opened with CapBuddy from another app: the setup, with that PDF in it.
+  const opened = useOpenedPdf();
+  useEffect(() => {
+    if (opened?.goingTo !== 'study') return;
+    const file = opened.pdf;
+    openedPdf.clear();
+    setOpenChapter(null);
+    openSetup();
+    void takePdf(file);
+  }, [opened]);
+
   // Ask's "Quiz me": the slips to fix, played straight away.
   useEffect(() => {
     if (!quizToPlay) return;
@@ -400,6 +415,11 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       return;
     }
     if (!picked) return;
+    await takePdf(picked);
+  }
+
+  /** A picked PDF, or one opened with CapBuddy from another app ("Make MCQs" in OpenedPdfHost). */
+  async function takePdf(picked: PickedStudyPdf) {
     setSetupError(null);
     setPdf(picked);
     setPdfInfo(null);
@@ -741,6 +761,34 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setPhase('chapter');
   }
 
+  /**
+   * The Share button on a chapter's MCQ row: get the code (a chapter's MCQs
+   * share one fixed copy, share_set; a Study quiz has its own code), then
+   * the phone's share list straight away.
+   */
+  async function shareChapterQuiz(q: QuizSummary) {
+    if (sharingId) return;
+    setSharingId(q.id);
+    setListError(null);
+    let message: string | null = null;
+    if ((q.origin ?? 'study') === 'study') {
+      const out = await shareQuiz(q.id);
+      if (out.code) message = `Can you beat me on "${q.title}"? Open CapBuddy → Study → Join a quiz, and type ${out.code}.`;
+      else setListError(out.error ?? 'Could not make a code. Try again.');
+    } else {
+      const out = await sharedSetApi.codeFor({ id: q.id, title: q.title, difficulty: q.difficulty });
+      if (out.ok) message = setShareMessage(setTitle(q.title), q.questionCount, out.data.code);
+      else setListError(out.error);
+    }
+    setSharingId(null);
+    if (!message) return;
+    try {
+      await Share.share({ message });
+    } catch {
+      // The share sheet was closed: nothing to do.
+    }
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -999,7 +1047,18 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             onBack={() => setPhase(listOrHome)}
             onOpenPart={openPart}
             onMakeMore={openSetup}
-            onBoard={(q) => setBoard({ id: q.id, title: q.title, joined: q.joined })}
+            onBoard={(q) =>
+              setBoard({
+                id: q.id,
+                title: q.title,
+                joined: q.joined,
+                origin: q.origin,
+                difficulty: q.difficulty,
+                questionCount: q.questionCount,
+              })
+            }
+            onShare={(q) => void shareChapterQuiz(q)}
+            sharing={sharingId}
             onDeleteQuiz={setDeleteTarget}
             onDeleteWritten={setWrittenDelete}
           />
@@ -1093,6 +1152,9 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
                       id: activeQuizId,
                       title: activeQuiz.title,
                       joined: quizzes?.find((q) => q.id === activeQuizId)?.joined ?? false,
+                      origin: quizzes?.find((q) => q.id === activeQuizId)?.origin,
+                      difficulty: quizzes?.find((q) => q.id === activeQuizId)?.difficulty,
+                      questionCount: quizzes?.find((q) => q.id === activeQuizId)?.questionCount,
                     })
                 : undefined
             }
