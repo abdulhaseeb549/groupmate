@@ -386,6 +386,44 @@ export async function askAboutPage(
   return { points: lines.slice(0, 5), error: null };
 }
 
+/** One missed question as the review showed it (state/explainMiss). */
+export type MissQuestion = {
+  prompt: string;
+  choices: string[];
+  right: string;
+  /** null: not answered (the clock ran out). */
+  picked: string | null;
+  /** The quiz's own short why, so the explanation agrees with it. */
+  explanation: string;
+  bookId: string | null;
+  page: number | null;
+};
+
+export type MissAnswer = { points: string[]; story: string | null; trick: string | null };
+
+/**
+ * Explain under a missed question (study-agent `explain_miss`, 11 Dec): one AI call for
+ * any question the app showed, from a book page or not. 2 or 3 points, the same idea as
+ * a short story, and a memory trick. One of the same 40 asks a day.
+ */
+export async function explainMissedQuestion(q: MissQuestion): Promise<{ answer: MissAnswer | null; error: AgentError | null }> {
+  const { data, error } = await invokeAgent<any>({
+    action: 'explain_miss',
+    prompt: q.prompt.slice(0, 500),
+    choices: q.choices.slice(0, 6).map((c) => c.slice(0, 200)),
+    right: q.right.slice(0, 200),
+    picked: q.picked ? q.picked.slice(0, 200) : null,
+    explanation: q.explanation.slice(0, 500),
+    ...(q.bookId && q.page ? { bookId: q.bookId, page: q.page } : {}),
+  });
+  if (error || !data) return { answer: null, error: error ?? { message: NETWORK, code: 'server' } };
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const points = (Array.isArray(data.points) ? (data.points as unknown[]) : []).map(text).filter((p): p is string => !!p);
+  if (points.length === 0) return { answer: null, error: { message: 'No answer came back. Try again.', code: 'server' } };
+  const trick = text(data.trick)?.replace(/^remember(\s+it)?\s*[:\-–—,]\s*/i, '') || null;
+  return { answer: { points: points.slice(0, 4), story: text(data.story), trick }, error: null };
+}
+
 async function replanOnce(): Promise<AgentChange | null> {
   const { data } = await invokeAgent<{ change: AgentChange | null }>({ action: 'replan', autoApply: true });
   if (data?.change) requestAlarmReschedule();

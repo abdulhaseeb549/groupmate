@@ -163,7 +163,15 @@ function MissCard({
   async function run() {
     if (ex.status === 'loading') return;
     setEx({ status: 'loading' });
-    const out = await explainMiss({ prompt: m.prompt, right: answer, picked: pick ?? null, bookId, page });
+    const out = await explainMiss({
+      prompt: m.prompt,
+      choices: m.choices,
+      right: answer,
+      picked: pick ?? null,
+      explanation: m.explanation,
+      bookId,
+      page,
+    });
     if (!alive.current) return;
     setEx(out.explained ? { status: 'done', explained: out.explained } : { status: 'error', error: out.error ?? 'No answer came back. Try again.' });
   }
@@ -262,6 +270,12 @@ function MissCard({
                   </View>
                 ))}
               </View>
+              {ex.explained.story ? (
+                <View style={t.story}>
+                  <Text style={t.storyLabel}>As a story</Text>
+                  <Text style={t.storyText}>{ex.explained.story}</Text>
+                </View>
+              ) : null}
               {ex.explained.trick ? (
                 <View style={t.trick}>
                   <Text style={t.trickLabel}>Remember it</Text>
@@ -380,6 +394,10 @@ const t = StyleSheet.create({
   numText: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: look.lavenderInk },
   ptText: { flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: colors.ink },
   bone: { height: 12, borderRadius: 6, marginTop: 4, backgroundColor: look.field, flexShrink: 1 },
+  // The same idea told for fun (11 Dec): plain text under its label, no box.
+  story: { marginTop: 16 },
+  storyLabel: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: look.navy },
+  storyText: { marginTop: 4, fontFamily: font.regular, fontSize: 14, lineHeight: 21, color: colors.ink },
   trick: { marginTop: 14, paddingVertical: 11, paddingHorizontal: 13, borderRadius: 14, backgroundColor: look.butter },
   trickLabel: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: look.butterInk },
   trickText: { marginTop: 3, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },

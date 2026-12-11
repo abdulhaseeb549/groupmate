@@ -324,6 +324,28 @@ function todaysClasses(): CalItem[] {
   );
 }
 
+/** Explain under a missed question (explain_miss): points, the story and the trick, as the function sends them. */
+function previewMissExplained(body: Record<string, unknown>) {
+  if (/pectoralis major is inserted/i.test(String(body.prompt ?? ''))) {
+    return {
+      points: [
+        'Pectoralis major is inserted into the lateral lip of the bicipital groove of the humerus.',
+        'The lesser tubercle takes subscapularis, so it is a neighbour, not the answer.',
+      ],
+      story:
+        'The bicipital groove is a narrow lane with two majors and a lady. Pectoralis major lives on the lateral lip, teres major on the medial lip, and latissimus dorsi, the lady, sits on the floor between them. Subscapularis has its own house up the road, on the lesser tubercle.',
+      trick: 'A lady between two majors: pec major lateral, latissimus floor, teres major medial.',
+    };
+  }
+  const right = String(body.right ?? 'The right answer');
+  const picked = typeof body.picked === 'string' ? body.picked : null;
+  return {
+    points: [`${right} is right: ${String(body.explanation ?? '').trim() || 'it is what the page says.'}`, ...(picked ? [`${picked} sits close by, which is why it tempts.`] : [])],
+    story: `Picture the chapter as a hostel corridor. ${right} has its own room with its name on the door${picked ? `, and ${picked} lives next door` : ''}. Knock on the right door and the answer opens.`,
+    trick: `Right room, right name: ${right}.`,
+  };
+}
+
 let installed = false;
 
 export function installAgentFixtures() {
@@ -342,6 +364,7 @@ export function installAgentFixtures() {
     if (body.action === 'plan_exam') return { data: previewPlan(), error: null };
     if (body.action === 'ask' && body.context) return { data: previewBookAnswer(body), error: null };
     if (body.action === 'ask') return { data: askReply(String(body.text ?? '')), error: null };
+    if (body.action === 'explain_miss') return { data: previewMissExplained(body), error: null };
     return { data: null, error: { message: 'Not in the preview.', code: 'input' } };
   };
   agentDevOverrides.rpc = async (fn, change) => {
