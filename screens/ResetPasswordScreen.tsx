@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
 import { useAuth } from '../state/AuthProvider';
 import { RecoveryStatus } from '../utils/passwordRecovery';
+import { MIN_PASSWORD, PASSWORD_RULE } from '../utils/passwordRule';
 import { colors, layout, type } from '../theme';
 
 type Props = {
@@ -26,12 +27,14 @@ export function ResetPasswordScreen({ status, onDone }: Props) {
   const { updatePassword } = useAuth();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
   const mismatch = confirm.length > 0 && password !== confirm;
-  const canSubmit = password.length >= 8 && password === confirm;
+  const tooShort = passwordTouched && password.length > 0 && password.length < MIN_PASSWORD;
+  const canSubmit = password.length >= MIN_PASSWORD && password === confirm;
 
   async function submit() {
     if (!canSubmit || submitting) return;
@@ -103,12 +106,14 @@ export function ResetPasswordScreen({ status, onDone }: Props) {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder="At least 8 characters"
+                onBlur={() => setPasswordTouched(true)}
+                placeholder={PASSWORD_RULE}
                 placeholderTextColor={colors.faint}
                 secureTextEntry
                 autoComplete="new-password"
                 style={styles.input}
               />
+              {tooShort ? <Text style={[type.caption, styles.errorInline]}>{PASSWORD_RULE}.</Text> : null}
             </Field>
 
             <Field label="Confirm password">

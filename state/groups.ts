@@ -381,7 +381,7 @@ function cleanCode(code: string): string {
 /**
  * The invite link: a web page on Cloudflare Pages (source in the backend
  * repo's invite-page folder) that WhatsApp makes tappable. It opens the app
- * on groupmate://group/CODE, or shows the code and Get GroupMate when the
+ * on groupmate://group/CODE, or shows the code and Get CapBuddy when the
  * app isn't installed.
  */
 export function groupLink(code: string): string {
@@ -393,7 +393,7 @@ export function groupInviteMessage(name: string, code: string): string {
   return (
     `Join my study group "${name}" on CapBuddy.\n` +
     `${groupLink(code)}\n\n` +
-    `No link? Open CapBuddy, tap Study, then Groups, Join with a code, and type ${code}.`
+    `No link? Open CapBuddy, tap Study, then Groups, then Join, and type ${code}.`
   );
 }
 

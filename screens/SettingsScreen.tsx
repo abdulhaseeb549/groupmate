@@ -22,6 +22,7 @@ import { StudyTimeGroup } from '../components/focus/StudyTimeGroup';
 import { colors, look } from '../theme';
 import { checkForUpdate, UpdateCheckResult } from '../utils/checkForUpdate';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
+import { MIN_PASSWORD, PASSWORD_RULE } from '../utils/passwordRule';
 import { StatusScrim } from '../components/StatusScrim';
 import { BlockedPeopleView, useBlockedCount } from '../components/settings/BlockedPeople';
 
@@ -464,12 +465,14 @@ function ChangePasswordView() {
   const { updatePassword } = useAuth();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const mismatch = confirm.length > 0 && password !== confirm;
-  const canSubmit = password.length >= 8 && password === confirm;
+  const tooShort = passwordTouched && password.length > 0 && password.length < MIN_PASSWORD;
+  const canSubmit = password.length >= MIN_PASSWORD && password === confirm;
 
   async function submit() {
     if (!canSubmit || submitting) return;
@@ -497,11 +500,13 @@ function ChangePasswordView() {
               setPassword(next);
               setSaved(false);
             }}
-            placeholder="New password, 6 or more"
+            onBlur={() => setPasswordTouched(true)}
+            placeholder={`New password, ${MIN_PASSWORD} or more`}
             accessibilityLabel="New password"
             secureTextEntry
             autoComplete="new-password"
           />
+          {tooShort ? <Text style={styles.fieldError}>{PASSWORD_RULE}.</Text> : null}
           <SoftField
             glyph="lock"
             value={confirm}

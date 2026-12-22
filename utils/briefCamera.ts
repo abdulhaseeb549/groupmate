@@ -10,7 +10,7 @@ export const MAX_BRIEF_PHOTO_BYTES = 15 * 1024 * 1024;
 export async function captureBriefPhoto(): Promise<{ file: BriefPhotoInput | null; error: string | null }> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) {
-    return { file: null, error: 'GroupMate needs camera permission to photograph the brief.' };
+    return { file: null, error: 'CapBuddy needs camera permission to photograph the brief.' };
   }
 
   const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 });

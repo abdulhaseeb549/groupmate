@@ -21,7 +21,7 @@ export async function getDeadlinePhoto(
   if (!permission.granted) {
     return {
       photo: null,
-      error: from === 'camera' ? 'GroupMate needs the camera to read a notice.' : 'GroupMate needs your photos to read a screenshot.',
+      error: from === 'camera' ? 'CapBuddy needs the camera to read a notice.' : 'CapBuddy needs your photos to read a screenshot.',
     };
   }
 
