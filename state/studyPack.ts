@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { Difficulty, ExtractedQuestion, NoteCardParts, QuestionDetail, QuestionKind, QuestionLevel } from './studyQuiz';
 import { WrittenQuiz } from './writtenQuiz';
 import { callFn, callRpc, fail, localIso, query, Result } from './studyCall';
+import { ChapterPart, readPart } from './chapterPath';
 
 /**
  * Today's pack (migration 0033, `study-pack`): what the student learned
@@ -18,6 +19,11 @@ export type PackTopic = {
   unitId?: string | null;
   topicId?: string | null;
   from?: 'notebook' | 'picked';
+  /** A chapter of the student's own book: the pack takes its next pages (state/chapterPath). */
+  bookId?: string | null;
+  chapterId?: string | null;
+  /** Practice only: just these pages of the chapter (first, last). */
+  pages?: [number, number];
 };
 
 export type NoteSource = {
@@ -39,7 +45,26 @@ export type PackNote = {
 
 export type PackSource =
   | { kind: 'notebook'; pages: number }
-  | { kind: 'book'; bookId: string; title: string; subject: string | null; chapter: string | null; pages: number[] };
+  | {
+      kind: 'book';
+      bookId: string;
+      title: string;
+      subject: string | null;
+      chapter: string | null;
+      pages: number[];
+      /** A pack on one chapter (22 Dec): which chapter, and which day of it. */
+      chapterId?: string | null;
+      part?: unknown;
+    };
+
+/** The chapter and pages a pack covers, when it is one day of a chapter. */
+export function packChapter(pack: Pick<Pack, 'sources'>): { bookId: string; chapterId: string | null; part: ChapterPart } | null {
+  for (const src of pack.sources) {
+    const part = src.kind === 'book' ? readPart(src.part) : null;
+    if (src.kind === 'book' && part) return { bookId: src.bookId, chapterId: src.chapterId ?? null, part };
+  }
+  return null;
+}
 
 export type Pack = {
   id: string;
@@ -126,6 +151,7 @@ function fromRow(r: any): Pack {
   };
 }
 
+/** A pack from `start`: new, or (22 Dec) an unfinished day of a chapter opened again, with what is already done on it. */
 function fromStart(p: any): Pack {
   return {
     id: p.id,
@@ -141,15 +167,15 @@ function fromStart(p: any): Pack {
     quizId: p.quizId ?? null,
     writtenQuizId: p.writtenQuizId ?? null,
     vivaQuizId: p.vivaQuizId ?? null,
-    notesDoneAt: null,
-    mcqScore: null,
-    mcqTotal: null,
-    writtenMarks: null,
-    writtenTotal: null,
-    vivaMarks: null,
-    vivaTotal: null,
-    minutesSpent: null,
-    doneAt: null,
+    notesDoneAt: p.notesDoneAt ?? null,
+    mcqScore: p.mcqScore ?? null,
+    mcqTotal: p.mcqTotal ?? null,
+    writtenMarks: p.writtenMarks == null ? null : Number(p.writtenMarks),
+    writtenTotal: p.writtenTotal ?? null,
+    vivaMarks: p.vivaMarks == null ? null : Number(p.vivaMarks),
+    vivaTotal: p.vivaTotal ?? null,
+    minutesSpent: p.minutesSpent ?? null,
+    doneAt: p.doneAt ?? null,
   };
 }
 
@@ -203,6 +229,14 @@ export const packApi = {
     const out = await selectPacks<any>((columns) => supabase.from('daily_packs').select(columns).eq('id', id).single());
     if (!out.ok) return out;
     return { ok: true, data: fromRow(out.data) };
+  },
+
+  /** The notes of these packs as one list, in the order given (a chapter learned over several days). */
+  async notesOf(ids: string[]): Promise<Result<PackNote[]>> {
+    const out = await query<any[]>(() => supabase.from('daily_packs').select('id, notes').in('id', ids));
+    if (!out.ok) return out;
+    const byId = new Map((out.data ?? []).map((r) => [r.id as string, Array.isArray(r.notes) ? (r.notes as PackNote[]) : []]));
+    return { ok: true, data: ids.flatMap((id) => byId.get(id) ?? []) };
   },
 
   /** Up to 6 notebook photos (JPEG base64) read into text and topics. */
@@ -279,7 +313,15 @@ export const packApi = {
   async practice(topics: PackTopic[], questionCount = 4, difficulty: Difficulty = 'medium'): Promise<Result<PackQuiz>> {
     const out = await callFn<{ quiz: any }>('study-pack', {
       action: 'mcq',
-      topics: topics.map((t) => ({ title: t.title, subjectId: t.subjectId, unitId: t.unitId, topicId: t.topicId })),
+      topics: topics.map((t) => ({
+        title: t.title,
+        subjectId: t.subjectId,
+        unitId: t.unitId,
+        topicId: t.topicId,
+        bookId: t.bookId ?? undefined,
+        chapterId: t.chapterId ?? undefined,
+        pages: t.pages,
+      })),
       questionCount: Math.max(4, Math.min(30, questionCount)),
       difficulty,
     });

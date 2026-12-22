@@ -471,7 +471,7 @@ async function loadQuestions(by: { quizId: string } | { ids: string[] }): Promis
   };
   // The study-agent columns (0033) when the server has them, else the old ones.
   const first = await run(
-    'id, prompt, choices, correct_index, explanation, image_path, kind, level, detail, subject_id, unit_id, topic_id'
+    'id, prompt, choices, correct_index, explanation, image_path, kind, level, detail, subject_id, unit_id, topic_id, source_book_id, source_page'
   );
   let rows = first.data as unknown as Record<string, unknown>[] | null;
   let error = first.error;
@@ -505,6 +505,8 @@ async function loadQuestions(by: { quizId: string } | { ids: string[] }): Promis
       level: (row.level as QuestionLevel | null | undefined) ?? null,
       detail,
       sourceLabel: detail?.sourceLabel ?? null,
+      sourceBookId: (row.source_book_id as string | null | undefined) ?? null,
+      sourcePage: (row.source_page as number | null | undefined) ?? null,
       subjectId: (row.subject_id as string | null | undefined) ?? null,
       unitId: (row.unit_id as string | null | undefined) ?? null,
       topicId: (row.topic_id as string | null | undefined) ?? null,

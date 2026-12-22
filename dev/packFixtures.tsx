@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Book, BookChapter, booksApi } from '../state/books';
+import { ChapterNext } from '../state/chapterPath';
 import { useNavigation } from '../state/NavigationProvider';
 import type { PackRoute } from '../state/packRoutes';
 import { localIso } from '../state/studyCall';
@@ -218,6 +219,12 @@ const LEARNED: Record<string, Record<string, { pack: string; ago: number }>> = {
     'book-physio-c1': { pack: 'pack-py-1', ago: 12 },
     'book-physio-c2': { pack: 'pack-py-2', ago: 5 },
   },
+};
+
+/** Chapters started and not finished: the next day's pages (state/chapterPath). */
+const PART_WAY: Record<string, ChapterNext> = {
+  'book-anat-c5': { no: 2, of: 2, from: 80, to: 84, lastOn: daysAgo(1) },
+  'book-anat-c7': { no: 3, of: 4, from: 101, to: 103, lastOn: daysAgo(6) },
 };
 
 /** `?rev=done`: the pectoral region's day-3 revision already done (nothing due). */
@@ -623,10 +630,22 @@ export function installPackFixtures() {
     await wait(300);
     return ok(book.id === 'book-reading' || STUCK_BOOKS.some((b) => b.id === book.id) ? [] : chaptersFor(book.id));
   };
-  booksApi.learnedChapters = async (book) => {
+  booksApi.chapterPlaces = async (book) => {
     await wait(150);
     const learned = LEARNED[book.id] ?? {};
-    return ok(Object.fromEntries(Object.entries(learned).map(([id, l]) => [id, { packId: l.pack, learnedOn: daysAgo(l.ago) }])));
+    return ok({
+      learned: Object.fromEntries(Object.entries(learned).map(([id, l]) => [id, { packId: l.pack, learnedOn: daysAgo(l.ago) }])),
+      next: book.id === 'book-anat' ? PART_WAY : {},
+    });
+  };
+  // "Continue" on What you learned today; `&next=none`: no chapter part-way.
+  booksApi.nextUp = async () => {
+    await wait(150);
+    if (queryParam('next') === 'none') return ok(null);
+    const id = queryParam('next') === 'long' ? 'book-anat-c7' : 'book-anat-c5';
+    const c = chaptersFor('book-anat').find((x) => x.id === id)!;
+    const n = PART_WAY[id];
+    return ok({ topic: { title: c.title, subjectId: 'sub-anat', unitId: c.unitId, bookId: 'book-anat', chapterId: id }, from: n.from, to: n.to });
   };
   seedRevisions();
   booksApi.findChapters = async () => {
@@ -730,6 +749,15 @@ export function installPackFixtures() {
   packApi.start = async (input) => {
     await wait(1600);
     pack = { ...PACK, topics: input.topics?.length ? input.topics : PACK.topics };
+    // A chapter: the pack is one day of it.
+    const chapterId = input.topics?.[0]?.chapterId;
+    const c = chapterId ? chaptersFor('book-anat').find((x) => x.id === chapterId) : null;
+    if (c) {
+      const n = PART_WAY[c.id] ?? { no: 1, of: 1, from: c.pageFrom ?? 1, to: c.pageTo ?? 1 };
+      const pages = Array.from({ length: n.to - n.from + 1 }, (_, i) => n.from + i);
+      const part = { no: n.no, of: n.of, from: n.from, to: n.to, next: null, round: 1 };
+      pack.sources = [{ kind: 'book', bookId: 'book-anat', title: 'BD Chaurasia Vol 1', subject: 'Anatomy', chapter: `ch. ${c.position}`, pages, chapterId: c.id, part }];
+    }
     return ok(pack);
   };
   packApi.mcq = async (packId) => {

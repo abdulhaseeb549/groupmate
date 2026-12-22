@@ -144,19 +144,36 @@ export async function countMistakes(): Promise<number | null> {
   }
 }
 
+/** Mistakes this many pages from today's count as the same chapter's. */
+const NEAR_PAGES = 40;
+
 /**
  * Up to `n` open mistakes to mix into today's MCQs (board PrepParts: "15
- * questions · 4 mistakes"), the ones on today's topics first, never one the
- * set already has.
+ * questions · 4 mistakes"), never one the set already has. On a day of a
+ * chapter (`place`), the ones from the pages before it come first, the
+ * closest pages first; then the ones on today's topics; then the newest.
  */
-export async function mistakesFor(topicIds: string[], skip: Set<string>, n = 4): Promise<ExtractedQuestion[]> {
+export async function mistakesFor(
+  topicIds: string[],
+  skip: Set<string>,
+  place: { bookId: string; from: number; to: number } | null = null,
+  n = 4
+): Promise<ExtractedQuestion[]> {
   const out = await loadMistakes();
   if (!out.ok) return [];
   const wanted = new Set(topicIds);
   const list = out.data.filter((m) => m.question.id && !skip.has(m.question.id));
-  const near = list.filter((m) => m.question.topicId && wanted.has(m.question.topicId));
-  const rest = list.filter((m) => !near.includes(m));
-  return [...near, ...rest].slice(0, n).map((m) => m.question);
+  const away = (m: Mistake): number | null => {
+    const { sourceBookId, sourcePage } = m.question;
+    if (!place || sourceBookId !== place.bookId || !sourcePage || sourcePage > place.to) return null;
+    const pages = Math.max(0, place.from - sourcePage);
+    return pages <= NEAR_PAGES ? pages : null;
+  };
+  // The list is newest first, and a sort keeps that order between equals.
+  const chapter = list.filter((m) => away(m) !== null).sort((a, b) => (away(a) ?? 0) - (away(b) ?? 0));
+  const topic = list.filter((m) => !chapter.includes(m) && m.question.topicId && wanted.has(m.question.topicId));
+  const rest = list.filter((m) => !chapter.includes(m) && !topic.includes(m));
+  return [...chapter, ...topic, ...rest].slice(0, n).map((m) => m.question);
 }
 
 /** "Missed 3 times" / "Missed once" / "Right once". */

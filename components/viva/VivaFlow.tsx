@@ -9,7 +9,7 @@ import { TintSpinner } from '../books/bookArt';
 import { Result } from '../../state/studyCall';
 import { isGood, vivaApi, VivaQuestion, VivaSet, VivaTurn } from '../../state/viva';
 import { wordCount } from '../../state/vivaCall';
-import { MarkedAnswer } from '../../state/writtenQuiz';
+import { MarkedAnswer, MissedPoints, missedPoints } from '../../state/writtenQuiz';
 import { look } from '../../theme';
 import { CallOver, VivaCall, VivaRecording } from './VivaCall';
 import { dropRecordings, VivaAnswer, VivaReview } from './VivaReview';
@@ -21,7 +21,13 @@ import { dropRecordings, VivaAnswer, VivaReview } from './VivaReview';
  * answers under 80% (not saved on the pack; only the first call is).
  */
 
-export type VivaMarked = { marks: number; total: number; missed: string[] };
+export type VivaMarked = {
+  marks: number;
+  total: number;
+  missed: string[];
+  /** The same, question by question. */
+  byQuestion: MissedPoints[];
+};
 
 type Stage = { at: 'call' } | { at: 'marking' } | { at: 'result' } | { at: 'answer'; i: number };
 
@@ -101,6 +107,7 @@ export function VivaFlow({ topInset, bottomInset, title, viva, backRef, onMarked
         marks: all.reduce((n, m) => n + m.total, 0),
         total: all.reduce((n, m) => n + m.outOf, 0),
         missed: all.flatMap((m) => m.points.filter((p) => p.got < p.marks).map((p) => p.point)).slice(0, 3),
+        byQuestion: missedPoints(questions, all),
       });
     }
     setStage({ at: 'result' });

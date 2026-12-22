@@ -6,17 +6,19 @@ import { PressScale, Rise } from '../home/homeMotion';
 import { BookReading, CHAPTER_PAGES } from '../../state/bookPages';
 import { Book, BookChapter } from '../../state/books';
 import { colors, look } from '../../theme';
-import { BottomBar, CircleButton, ErrorNote, font, Glyph, PlayMark, PrimaryButton, SoftButton, Sparkle, Spinner } from '../study/ui';
+import { BottomBar, CircleButton, ErrorNote, font, Glyph, PrimaryButton, SoftButton, Sparkle, Spinner } from '../study/ui';
 import { Art, CoverDrawing, coverMark, PillButton, ReviseIcon, Ring, TintSpinner } from './bookArt';
 import { bookSubjectCode, bookTone, ChapterStatus, pagesLabel, splitVolume } from './chapterStatus';
+import { ContinueBar } from './ContinueBar';
 
 /**
  * Board LBook: one book. The periwinkle header with the book's cover drawn
  * in its subject's colour, its name and "4 of 11 learned"; a white bar over
  * the header's edge with today's revision (or the next chapter to learn);
  * then every chapter with where it stands; "Open the book" at the bottom.
- * A chapter not learned yet plays (a pack on it); a learned one opens its
- * chapter page (board LRevise).
+ * A chapter not learned yet plays (a pack on its next pages); a learned one
+ * opens its chapter page (board LRevise). A chapter part-way through has a
+ * ring and its day, and is what the bar continues with.
  *
  * A page that couldn't be read says so, with Try again (22 Dec): the wheel
  * turns only while pages are really being read. A book with no chapters (a
@@ -85,9 +87,13 @@ export function BookView({
   const { name, volume } = splitVolume(book.title);
   const tone = bookTone(book);
 
-  // The bar over the header: today's revision first, else the next chapter to learn.
+  // The bar over the header: today's revision first, then the chapter part-way through, else the next one to learn.
   const due = ready ? list.find((c) => status(c)?.kind === 'due') ?? null : null;
-  const next = ready && !due ? list.find((c) => status(c)?.kind === 'open') ?? null : null;
+  const open = ready ? list.filter((c) => status(c)?.kind === 'open') : [];
+  const lastOn = (c: BookChapter) => status(c)?.next?.lastOn ?? '';
+  const going = open.filter((c) => status(c)?.next).sort((a, b) => (lastOn(a) < lastOn(b) ? 1 : lastOn(a) > lastOn(b) ? -1 : 0))[0] ?? null;
+  const next = due ? null : going ?? open[0] ?? null;
+  const nextPages = next ? (going ? pagesLabel(status(going)!.next!.from, status(going)!.next!.to) : pagesLabel(next.pageFrom, next.pageTo)) : '';
   const dueDay = due ? status(due)?.revision?.due?.day : null;
 
   const chip = running
@@ -139,26 +145,13 @@ export function BookView({
 
         {due || next ? (
           <Rise delay={60} style={s.contWrap}>
-            <PressScale
+            <ContinueBar
+              title={due ? 'Revise today' : 'Continue'}
+              name={due ? due.title : next!.title}
+              end={due ? `day ${dueDay ?? ''}` : nextPages}
+              label={due ? `Revise today: ${due.title}, day ${dueDay ?? ''}` : [`Continue with ${next!.title}`, nextPages].filter(Boolean).join(', ')}
               onPress={() => (due ? onOpenChapter(due, 'revise') : next && onPlay(next))}
-              accessibilityRole="button"
-              accessibilityLabel={
-                due ? `Revise today: ${due.title}, day ${dueDay ?? ''}` : `Continue with ${next!.title}`
-              }
-              style={s.cont}
-            >
-              <View style={s.flexText}>
-                <Text style={s.contTitle}>{due ? 'Revise today' : 'Continue'}</Text>
-                <Text style={s.contSub} numberOfLines={1}>
-                  {due
-                    ? `${due.title} · day ${dueDay ?? ''}`
-                    : [next!.title, pagesLabel(next!.pageFrom, next!.pageTo)].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-              <View style={s.gold}>
-                <PlayMark size={14} color={look.navy} />
-              </View>
-            </PressScale>
+            />
           </Rise>
         ) : null}
 
@@ -305,7 +298,8 @@ function ChapterRow({ chapter, status, onPress }: { chapter: BookChapter; status
   const kind = status?.kind ?? 'open';
   const now = kind === 'due';
   const meta = status?.meta ?? pagesLabel(chapter.pageFrom, chapter.pageTo);
-  const action = kind === 'open' ? 'make a pack on it' : now ? 'revise it' : 'open it';
+  const going = kind === 'open' ? status?.next ?? null : null;
+  const action = going ? 'continue it' : kind === 'open' ? 'make a pack on it' : now ? 'revise it' : 'open it';
   return (
     <PressScale
       onPress={onPress}
@@ -333,6 +327,10 @@ function ChapterRow({ chapter, status, onPress }: { chapter: BookChapter; status
           <View style={[s.goDot, { backgroundColor: look.lavender }]}>
             <Sparkle size={15} color={PERI_INK} />
           </View>
+        ) : going ? (
+          <Ring size={34} stroke={3.5} progress={(going.no - 1) / going.of} track={look.lavender} fill={look.periwinkle}>
+            <Glyph name="chevronRight" size={14} color={CHEVRON} strokeWidth={2.2} />
+          </Ring>
         ) : (
           <View style={[s.goDot, { backgroundColor: 'rgba(21,21,26,0.05)' }]}>
             <Glyph name="chevronRight" size={16} color={CHEVRON} strokeWidth={2.2} />
@@ -429,28 +427,8 @@ const s = StyleSheet.create({
   glassSpin: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
   glassText: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, color: '#FFFFFF' },
   contWrap: { marginTop: -32, marginHorizontal: 24 },
-  cont: {
-    height: 64,
-    paddingLeft: 18,
-    paddingRight: 8,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    boxShadow: '0 14px 30px rgba(36,34,90,0.16), 0 0 0 0.5px rgba(17,17,17,0.05)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
   contTitle: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
   contSub: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 16, color: colors.muted },
-  gold: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: look.sun,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 6px 14px rgba(255,170,30,0.35)',
-  },
   sheet: { marginTop: 20, marginHorizontal: 14 },
   error: { marginBottom: 14, marginHorizontal: 6 },
   lab: {

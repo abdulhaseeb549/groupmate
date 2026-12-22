@@ -13,6 +13,9 @@ import { colors, look } from '../../theme';
 import { StudyPhoto } from '../../utils/studyPhotos';
 import { BottomBar, font, Glyph, PrimaryButton, Sparkle, Spinner } from '../study/ui';
 import { Art, toneFor } from '../books/bookArt';
+import { pagesLabel } from '../books/chapterStatus';
+import { ContinueBar } from '../books/ContinueBar';
+import { NextUp } from '../../state/books';
 
 /**
  * Board LLearned (6 Dec): "What you learned today". The snapped notebook
@@ -21,7 +24,8 @@ import { Art, toneFor } from '../books/bookArt';
  * and each topic found in them is a row of one list: its subject, its NMC code
  * ("AN 10") and the matching pages of the student's own book. Today's
  * classes' next topics follow. Tap a row to leave it out; "+" types one
- * more. "Make notes and MCQs" sends the kept ones on.
+ * more. "Make notes and MCQs" sends the kept ones on. A chapter part-way
+ * through comes first, until a page is snapped: its next pages, in one tap.
  */
 
 /** The most notebook pages `read-study` reads at once. */
@@ -47,6 +51,9 @@ type Props = {
   read: PagesRead;
   onRetryRead: () => void;
   onSnapAgain: () => void;
+  /** The chapter to go on with (its next pages); null when none is part-way. */
+  nextUp: NextUp | null;
+  onContinue: () => void;
   /** Today's classes with their next topics; null while loading. */
   classes: TodaysClass[] | null;
   subjects: Subject[];
@@ -104,6 +111,8 @@ export function LearnedView({
   read,
   onRetryRead,
   onSnapAgain,
+  nextUp,
+  onContinue,
   classes,
   subjects,
   unitTitles,
@@ -325,6 +334,19 @@ export function LearnedView({
 
           <View onLayout={scrim.onEdgeLayout} style={s.sheet}>
             {error ? <Note text={error} /> : null}
+
+            {nextUp && photos.length === 0 ? (
+              <Rise style={s.next}>
+                <ContinueBar
+                  title="Continue"
+                  name={nextUp.topic.title}
+                  end={pagesLabel(nextUp.from, nextUp.to)}
+                  label={`Continue with ${nextUp.topic.title}, ${pagesLabel(nextUp.from, nextUp.to)}`}
+                  onPress={onContinue}
+                  disabled={busy}
+                />
+              </Rise>
+            ) : null}
 
             {photos.length > 0 ? (
               <>
@@ -603,6 +625,7 @@ const s = StyleSheet.create({
     paddingTop: 22,
     paddingHorizontal: 20,
   },
+  next: { marginBottom: 24 },
   lab: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 2, marginBottom: 10 },
   labAfter: { marginTop: 24 },
   h2: { fontFamily: font.medium, fontSize: 16, lineHeight: 21, color: colors.ink },

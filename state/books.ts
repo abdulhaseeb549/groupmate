@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
-import { callFn, fail, query, Result } from './studyCall';
+import { chapterPlace, ChapterNext, partDays } from './chapterPath';
+import { callFn, fail, localIso, query, Result } from './studyCall';
+import type { PackTopic } from './studyPack';
 
 /**
  * The student's own books (migration 0032). A PDF with a text layer is read
@@ -45,7 +47,18 @@ export type BookChapter = {
  * by the chapter's unit, its title, or its pages in the book. A chapter whose
  * unit was ticked off with no pack has `packId` null and its done day.
  */
-export type ChapterLearned = { packId: string | null; learnedOn: string };
+export type ChapterLearned = {
+  packId: string | null;
+  learnedOn: string;
+  /** A chapter gone through over several days: every day's pack, in order (its notes). */
+  packIds?: string[];
+};
+
+/** Where the chapters of a book stand, per chapter id: learned, and what comes next in a started one. */
+export type ChapterPlaces = { learned: Record<string, ChapterLearned>; next: Record<string, ChapterNext> };
+
+/** The chapter to go on with today: its topic for `start`, and its next pages. */
+export type NextUp = { topic: PackTopic; from: number; to: number };
 
 function sameTitle(a: unknown, b: string): boolean {
   return typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -60,6 +73,8 @@ export type FoundChapters = {
 /** Pages a `pages` call takes, and the most text one page row holds. */
 export const PHOTO_PAGES_PER_CALL = 6;
 const PAGE_TEXT_LIMIT = 15_000;
+/** A chapter left alone this long isn't offered as today's any more. */
+const NEXT_UP_DAYS = 30;
 
 function toBook(r: any): Book {
   const chapters = Array.isArray(r.book_chapters) ? r.book_chapters[0]?.count ?? 0 : 0;
@@ -217,10 +232,11 @@ export const booksApi = {
     let packs: { done: string; titles: Set<string>; pages: number[] }[] = [];
     if ((rows.data ?? []).some((r) => !r.unit_id)) {
       const p = await query<any[]>(() =>
-        supabase.from('daily_packs').select('topics, sources, done_at').not('done_at', 'is', null).order('done_at', { ascending: false }).limit(500)
+        supabase.from('daily_packs').select('id, topics, sources, done_at').not('done_at', 'is', null).order('done_at', { ascending: false }).limit(500)
       );
       if (p.ok) {
-        packs = (p.data ?? []).map((r) => ({
+        // One day of a chapter isn't the chapter: `chapterPlaces` counts those.
+        packs = (p.data ?? []).filter((r) => partDays(r).length === 0).map((r) => ({
           done: String(r.done_at).slice(0, 10),
           titles: new Set((Array.isArray(r.topics) ? r.topics : []).map((t: any) => String(t?.title ?? '').trim().toLowerCase())),
           pages: (Array.isArray(r.sources) ? r.sources : [])
@@ -263,26 +279,30 @@ export const booksApi = {
   },
 
   /**
-   * Read only: per chapter id, the first finished pack on it (the same match
-   * as `chapters` above, for every chapter: its unit, its title, or its
-   * pages). Chapters with no such pack but a done day get that day.
+   * Read only: where each chapter stands. A chapter gone through day by day
+   * (state/chapterPath) is learned once its last pages are; before that it has
+   * its next pages. Older packs took the whole chapter at once: the first
+   * finished one on it counts (the same match as `chapters` above: its unit,
+   * its title, or its pages). Chapters with no such pack but a done day get
+   * that day.
    */
-  async learnedChapters(
-    book: Pick<Book, 'id' | 'subjectId'>,
-    chapters: BookChapter[]
-  ): Promise<Result<Record<string, ChapterLearned>>> {
+  async chapterPlaces(book: Pick<Book, 'id' | 'subjectId'>, chapters: BookChapter[]): Promise<Result<ChapterPlaces>> {
     const out: Record<string, ChapterLearned> = {};
-    if (chapters.length === 0) return { ok: true, data: out };
+    const next: Record<string, ChapterNext> = {};
+    if (chapters.length === 0) return { ok: true, data: { learned: out, next } };
     const p = await query<any[]>(() =>
       supabase
         .from('daily_packs')
-        .select('id, pack_on, title, topics, sources, done_at')
-        .not('done_at', 'is', null)
-        .order('pack_on', { ascending: true })
+        .select('id, pack_on, created_at, status, title, topics, sources, done_at, mcq_total')
+        .neq('status', 'failed')
+        .order('pack_on', { ascending: false })
         .limit(500)
     );
     if (!p.ok) return p;
-    const packs = (p.data ?? []).map((r) => ({
+    const rows = (p.data ?? []).reverse();
+    const days = rows.flatMap(partDays).filter((d) => d.bookId === book.id);
+    const today = localIso();
+    const packs = rows.filter((r) => r.done_at && partDays(r).length === 0).map((r) => ({
       id: String(r.id),
       on: String(r.pack_on ?? r.done_at).slice(0, 10),
       title: r.title,
@@ -306,10 +326,59 @@ export const booksApi = {
               (from != null && Array.isArray(s.pages) && s.pages.some((n: number) => n >= from && n <= (to ?? from)))
           )
       );
-      if (hit) out[c.id] = { packId: hit.id, learnedOn: hit.on };
+      const place = chapterPlace(days, c.pageFrom, c.pageTo, today);
+      if (place.next) next[c.id] = place.next;
+      const learned = place.learned;
+      if (learned) {
+        // Learned before from an older pack: that day stays, so its revisions do too.
+        const on = hit && hit.on < learned.on ? hit.on : learned.on;
+        out[c.id] = { packId: learned.packIds[learned.packIds.length - 1], learnedOn: on, packIds: learned.packIds };
+      } else if (hit) out[c.id] = { packId: hit.id, learnedOn: hit.on };
       else if (c.doneOn) out[c.id] = { packId: null, learnedOn: c.doneOn };
     }
-    return { ok: true, data: out };
+    return { ok: true, data: { learned: out, next } };
+  },
+
+  /** The chapter the student is part-way through, the one studied last first; null when there is none. */
+  async nextUp(): Promise<Result<NextUp | null>> {
+    const since = localIso(new Date(Date.now() - NEXT_UP_DAYS * 86_400_000));
+    const p = await query<any[]>(() =>
+      supabase
+        .from('daily_packs')
+        .select('id, pack_on, created_at, status, sources, done_at, mcq_total')
+        .neq('status', 'failed')
+        .gte('pack_on', since)
+        .order('pack_on', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(100)
+    );
+    if (!p.ok) return p;
+    const days = (p.data ?? []).flatMap(partDays);
+    if (days.length === 0) return { ok: true, data: null };
+    const books = [...new Set(days.map((d) => d.bookId))].slice(0, 5);
+    const c = await query<any[]>(() =>
+      supabase.from('book_chapters').select('id, book_id, title, page_from, page_to, unit_id, books!inner(subject_id)').in('book_id', books)
+    );
+    if (!c.ok) return c;
+    const today = localIso();
+    const seen = new Set<string>();
+    for (const d of days) {
+      const ch = (c.data ?? []).find((r) => r.book_id === d.bookId && r.page_from != null && d.part.from >= r.page_from && d.part.to <= (r.page_to ?? r.page_from));
+      if (!ch || seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      const next = chapterPlace(days.filter((x) => x.bookId === d.bookId), ch.page_from, ch.page_to, today).next;
+      if (!next) continue;
+      const own = Array.isArray(ch.books) ? ch.books[0] : ch.books;
+      return {
+        ok: true,
+        data: {
+          topic: { title: ch.title, subjectId: own?.subject_id ?? null, unitId: ch.unit_id ?? null, bookId: ch.book_id, chapterId: ch.id },
+          from: next.from,
+          to: next.to,
+        },
+      };
+    }
+    return { ok: true, data: null };
   },
 
   /** The text read from pages `from`..`to` when the book was added (the reader's questions on a photo book). */

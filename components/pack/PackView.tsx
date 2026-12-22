@@ -2,10 +2,11 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Circle } from 'react-native-svg';
 import { PressScale, Rise } from '../home/homeMotion';
-import { Pack, PackSource } from '../../state/studyPack';
+import { Pack, packChapter, PackSource } from '../../state/studyPack';
 import { colors, look } from '../../theme';
 import { card, CircleButton, ErrorNote, font, PlayMark, Sparkle, tint } from '../study/ui';
 import { Art, ArtName, DoneTick, RowLine, TintSpinner, toneAt } from '../books/bookArt';
+import { pagesLabel } from '../books/chapterStatus';
 import { PackAlarmRow } from '../focus/PackAlarmRow';
 import { focusIsLive, startFocus } from '../../state/focus';
 import { recapMinutes, trickMinutes, vivaMinutes } from '../../state/prep';
@@ -66,6 +67,9 @@ export function PackView({
   onClose,
   onOpen,
 }: Props) {
+  // One day of a chapter: "Day 2 of 3 · p. 7–12".
+  const part = packChapter(pack)?.part ?? null;
+  const day = part ? [part.of > 1 ? `Day ${part.no} of ${part.of}` : null, pagesLabel(part.from, part.to)].filter(Boolean).join(' · ') : null;
   const noteCount = recap.length;
   const topicCount = pack.topics.length;
   const writtenMinutes = writtenCount * 4;
@@ -182,6 +186,7 @@ export function PackView({
           <Text style={s.topics} numberOfLines={2}>
             {pack.topics.map((t) => t.title).join(' · ') || pack.title}
           </Text>
+          {day ? <Text style={s.day}>{day}</Text> : null}
         </View>
 
         <View style={s.sheet}>
@@ -327,6 +332,13 @@ const s = StyleSheet.create({
   topics: {
     marginTop: 6,
     fontFamily: font.medium,
+    fontSize: 14,
+    lineHeight: 19,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  day: {
+    marginTop: 2,
+    fontFamily: font.regular,
     fontSize: 14,
     lineHeight: 19,
     color: 'rgba(255,255,255,0.85)',

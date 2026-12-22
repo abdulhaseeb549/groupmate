@@ -21,7 +21,7 @@ import { groupApi } from '../../state/groups';
 import { ShareClassCard } from '../share/ShareClassCard';
 import { ShareSetSheet } from '../share/ShareSetSheet';
 import { Difficulty } from '../../state/studyQuiz';
-import { MarkedAnswer } from '../../state/writtenQuiz';
+import { MarkedAnswer, missedPoints, saveMissed } from '../../state/writtenQuiz';
 import { colors, look } from '../../theme';
 import { useHardwareBackHandler } from '../../utils/hardwareBack';
 import { PillButton } from './bookArt';
@@ -192,9 +192,11 @@ export function ChapterPage({
 
   useEffect(() => {
     if (!learned?.packId) return;
-    void packApi.get(learned.packId).then((out) => {
+    // Learned over several days: the last day's pack, with every day's notes.
+    const days = learned.packIds ?? [];
+    void Promise.all([packApi.get(learned.packId), days.length > 1 ? packApi.notesOf(days) : null]).then(([out, notes]) => {
       if (!alive.current) return;
-      if (out.ok) setPack(out.data);
+      if (out.ok) setPack(notes?.ok && notes.data.length > 0 ? { ...out.data, notes: notes.data } : out.data);
       else {
         setPack(null);
         setError(out.error);
@@ -258,7 +260,13 @@ export function ChapterPage({
     setWritten(out.data && out.data.quiz.questions.length > 0 ? out.data : null);
   }
 
-  const chapterTopic: PackTopic = { title: chapter.title, subjectId: book.subjectId, unitId: chapter.unitId };
+  const chapterTopic: PackTopic = {
+    title: chapter.title,
+    subjectId: book.subjectId,
+    unitId: chapter.unitId,
+    bookId: book.id,
+    chapterId: chapter.id,
+  };
 
   /* ---------------------------- playing ---------------------------- */
 
@@ -485,6 +493,7 @@ export function ChapterPage({
     const total = written.quiz.questions.reduce((n, q) => n + q.marks, 0);
     setPack({ ...pack, writtenMarks: marks, writtenTotal: total });
     void packApi.saveResults(pack.id, { written_marks: marks, written_total: total });
+    void saveMissed(written.id, missedPoints(written.quiz.questions, results));
   }
 
   async function practiseMissed(results: (MarkedAnswer | null)[]) {

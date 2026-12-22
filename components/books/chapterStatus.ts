@@ -1,4 +1,5 @@
 import { Book, BookChapter, ChapterLearned } from '../../state/books';
+import { ChapterNext } from '../../state/chapterPath';
 import { mbbsTone, nmcSubjectCode } from '../../state/mbbs';
 import { ChapterRevision } from '../../state/revision';
 import { shortDate } from '../../state/studyCall';
@@ -6,7 +7,8 @@ import { look } from '../../theme';
 
 /**
  * Where a chapter of a book stands (boards LBook, LRevise): learned or not,
- * learned today, a revision due today, or revised.
+ * learned today, a revision due today, or revised; part-way through it, the
+ * day that comes next ("Day 2 of 3").
  */
 
 export type ChapterStatus = {
@@ -14,6 +16,8 @@ export type ChapterStatus = {
   kind: 'due' | 'fresh' | 'learned' | 'open';
   learned: ChapterLearned | null;
   revision: ChapterRevision | null;
+  /** Part-way through it: the next day's pages. */
+  next: ChapterNext | null;
   /** "p. 45–58 · Revise today" */
   meta: string;
 };
@@ -27,18 +31,21 @@ export function pagesLabel(from: number | null, to: number | null): string {
 export function chapterStatus(
   c: BookChapter,
   learned: ChapterLearned | null | undefined,
-  revision: ChapterRevision | null | undefined
+  revision: ChapterRevision | null | undefined,
+  going?: ChapterNext | null
 ): ChapterStatus {
   const where = pagesLabel(c.pageFrom, c.pageTo) || (c.unitNo ? `Unit ${c.unitNo}` : '');
   const join = (state: string | null) => [where, state].filter(Boolean).join(' · ');
-  if (!learned) return { kind: 'open', learned: null, revision: null, meta: join(null) };
+  const next = going ?? null;
+  if (!learned) return { kind: 'open', learned: null, revision: null, next, meta: join(next && next.of > 1 ? `Day ${next.no} of ${next.of}` : null) };
   const r = revision ?? null;
-  if (r?.due) return { kind: 'due', learned, revision: r, meta: join('Revise today') };
-  if (r?.learnedToday) return { kind: 'fresh', learned, revision: r, meta: join('Learned today') };
+  if (r?.due) return { kind: 'due', learned, revision: r, next, meta: join('Revise today') };
+  if (r?.learnedToday) return { kind: 'fresh', learned, revision: r, next, meta: join('Learned today') };
   return {
     kind: 'learned',
     learned,
     revision: r,
+    next,
     meta: join(r && r.doneCount > 0 ? 'Revised' : `Learned ${shortDate(learned.learnedOn)}`),
   };
 }

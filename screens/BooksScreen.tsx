@@ -16,6 +16,7 @@ import { Spinner } from '../components/study/ui';
 import { useAuth } from '../state/AuthProvider';
 import { bookQuestions, bookReading, CHAPTER_PAGES, missingPages, readMissing, useReadRuns } from '../state/bookPages';
 import { Book, BookChapter, booksApi, ChapterLearned } from '../state/books';
+import { ChapterNext } from '../state/chapterPath';
 import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
 import { openedPdf } from '../state/openedPdf';
@@ -81,6 +82,8 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   // Per chapter id: when it was learned, and its revision road (kept on this phone).
   const [learned, setLearned] = useState<Record<string, ChapterLearned> | null>(null);
   const [revisions, setRevisions] = useState<Record<string, ChapterRevision>>({});
+  // Per chapter id: the next pages of one that has been started.
+  const [nexts, setNexts] = useState<Record<string, ChapterNext>>({});
   const [finding, setFinding] = useState(false);
   const [making, setMaking] = useState(false);
   const runs = useReadRuns();
@@ -167,15 +170,16 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     if (autoFind && out.data.length === 0 && target.status === 'ready' && target.pageCount >= CHAPTER_PAGES) void findChapters(target);
   }
 
-  /** Which chapters were learned (a finished pack on them) and where their revisions stand. */
+  /** Which chapters were learned (or are part-way) and where their revisions stand. */
   async function loadLearned(target: Book, list: BookChapter[]) {
-    const out = await booksApi.learnedChapters(target, list);
+    const out = await booksApi.chapterPlaces(target, list);
     // Can't reach the packs: a chapter whose unit is done still counts, on its done day.
     const map: Record<string, ChapterLearned> = out.ok
-      ? out.data
+      ? out.data.learned
       : Object.fromEntries(list.filter((c) => c.doneOn).map((c) => [c.id, { packId: null, learnedOn: c.doneOn as string }]));
     const days = Object.fromEntries(Object.entries(map).map(([id, l]) => [id, l.learnedOn]));
     setRevisions(await loadBookRevisions(userId, target.id, days));
+    setNexts(out.ok ? out.data.next : {});
     setLearned(map);
   }
 
@@ -257,7 +261,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
 
   const statuses = useMemo<Record<string, ChapterStatus> | null>(() => {
     if (!chapters || !learned) return null;
-    return Object.fromEntries(chapters.map((c) => [c.id, chapterStatus(c, learned[c.id], revisions[c.id])]));
+    return Object.fromEntries(chapters.map((c) => [c.id, chapterStatus(c, learned[c.id], revisions[c.id], nexts[c.id])]));
   }, [chapters, learned, revisions]);
 
   // A book opened straight from a route before the list came in: fetch it on its own.
@@ -277,9 +281,13 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     else setView({ name: 'books' });
   }
 
-  /** A new pack on a chapter (PackScreen); closing it comes back here. */
+  /** A pack on a chapter's next pages (PackScreen); closing it comes back here. */
   function play(target: Book, c: BookChapter, back: PackRoute) {
-    openPack({ name: 'pack', topics: [{ title: c.title, subjectId: target.subjectId, unitId: c.unitId }], back });
+    openPack({
+      name: 'pack',
+      topics: [{ title: c.title, subjectId: target.subjectId, unitId: c.unitId, bookId: target.id, chapterId: c.id }],
+      back,
+    });
   }
 
   const revised = useCallback(

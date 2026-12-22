@@ -25,11 +25,12 @@ import { PackRoute } from '../state/packRoutes';
 import { markTricksDone, prepShape, tricksDoneFor } from '../state/prep';
 import { withoutReported } from '../state/reports';
 import { query, Result } from '../state/studyCall';
-import { Pack, packApi, PackQuiz, PackTopic, PackWritten } from '../state/studyPack';
+import { booksApi, NextUp } from '../state/books';
+import { Pack, packApi, packChapter, PackQuiz, PackTopic, PackWritten } from '../state/studyPack';
 import { ExtractedQuestion } from '../state/studyQuiz';
 import { Subject, syllabusApi, TodaysClass } from '../state/syllabus';
 import { VIVA_DEFAULT, vivaApi, VivaSet } from '../state/viva';
-import { MarkedAnswer } from '../state/writtenQuiz';
+import { MarkedAnswer, missedPoints, saveMissed } from '../state/writtenQuiz';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { pickStudyPhotos, StudyPhoto, takeStudyPhoto } from '../utils/studyPhotos';
@@ -204,6 +205,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
   const [photos, setPhotos] = useState<StudyPhoto[]>([]);
   const [classes, setClasses] = useState<TodaysClass[] | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [nextUp, setNextUp] = useState<NextUp | null>(null);
   const [making, setMaking] = useState<string | null>(null);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -280,8 +282,9 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setPhotos(learnedPreviewSeed.photos);
       learnedPreviewSeed.photos = undefined;
     }
-    const [c, sub] = await Promise.all([syllabusApi.todaysClasses(), syllabusApi.subjects()]);
+    const [c, sub, up] = await Promise.all([syllabusApi.todaysClasses(), syllabusApi.subjects(), booksApi.nextUp()]);
     if (!alive.current) return;
+    setNextUp(up.ok ? up.data : null);
     setClasses(c.ok ? c.data : []);
     if (sub.ok) setSubjects(sub.data);
   }
@@ -353,6 +356,21 @@ export function PackScreen({ route }: { route: PackRoute }) {
   }, []);
 
   /* ---------------------------- BLearned ---------------------------- */
+
+  /** Continue: the next pages of the chapter part-way through (an unfinished day of it opens again). */
+  async function goOn() {
+    if (!nextUp) return;
+    setError(null);
+    setStage('making');
+    const out = await packApi.start({ topics: [nextUp.topic], mcqCount: DEFAULT_MCQS, writtenCount: DEFAULT_WRITTEN });
+    if (!alive.current) return;
+    if (!out.ok) {
+      setError(out.error);
+      setStage('learned');
+      return;
+    }
+    showPack(out.data);
+  }
 
   async function snap(fresh = false) {
     setError(null);
@@ -549,11 +567,13 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setError(out.error);
       return;
     }
-    // A question the student reported stays out; up to 4 old mistakes go in, today's topics first,
-    // in new words where there are some, their options shuffled.
+    // A question the student reported stays out; up to 4 old mistakes go in, the ones from the chapter's
+    // earlier pages first, then today's topics, in new words where there are some, their options shuffled.
     const own = await withoutReported(out.data.questions);
     const topicIds = p.topics.map((t) => t.topicId).filter((x): x is string => !!x);
-    const extra = own.length > 0 ? await asComeBack(await mistakesFor(topicIds, new Set(own.map((q) => q.id ?? '').filter(Boolean)))) : [];
+    const day = packChapter(p);
+    const place = day ? { bookId: day.bookId, from: day.part.from, to: day.part.to } : null;
+    const extra = own.length > 0 ? await asComeBack(await mistakesFor(topicIds, new Set(own.map((q) => q.id ?? '').filter(Boolean)), place)) : [];
     if (!alive.current) return;
     if (own.length === 0) {
       setQuizBuild('failed');
@@ -810,6 +830,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
       results.flatMap((r) => (r ? r.points.filter((p) => p.got < p.marks).map((p) => p.point) : [])).slice(0, 3)
     );
     if (pack) void packApi.saveResults(pack.id, { written_marks: marks, written_total: total });
+    void saveMissed(written.id, missedPoints(written.quiz.questions, results));
     next('written', { written: true });
   }
 
@@ -818,6 +839,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
     setVivaResult({ marks: r.marks, total: r.total });
     setVivaMissed(r.missed);
     if (pack) void packApi.saveResults(pack.id, { viva_marks: r.marks, viva_total: r.total });
+    if (viva) void saveMissed(viva.id, r.byQuestion);
   }
 
   async function openDone(p: Pack | null = pack) {
@@ -854,13 +876,19 @@ export function PackScreen({ route }: { route: PackRoute }) {
           topic: topic ?? { title, subjectId: question.subjectId ?? null, unitId: question.unitId ?? null, topicId: question.topicId ?? null },
         });
     }
+    // One day of a chapter: practice on its slips stays on the pages of that day.
+    const day = pack ? packChapter(pack) : null;
+    const dayTopic: PackTopic | null =
+      day && pack?.topics.length === 1
+        ? { ...pack.topics[0], bookId: day.bookId, chapterId: day.chapterId, pages: [day.part.from, day.part.to] }
+        : null;
     for (const row of byTopic.values()) {
       out.push({
         slip: {
           title: row.title,
           sub: [row.subject, `${row.count} ${row.count === 1 ? 'question' : 'questions'}`].filter(Boolean).join(' · '),
         },
-        topics: [row.topic],
+        topics: [dayTopic ?? row.topic],
       });
     }
     const subjectId = pack?.topics[0]?.subjectId ?? null;
@@ -961,6 +989,8 @@ export function PackScreen({ route }: { route: PackRoute }) {
         read={pagesRead}
         onRetryRead={() => void readUnread(true)}
         onSnapAgain={snapAgain}
+        nextUp={nextUp}
+        onContinue={() => void goOn()}
         classes={classes}
         subjects={subjects}
         unitTitles={unitTitles}
@@ -978,7 +1008,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
         count={DEFAULT_MCQS}
         reading={null}
         pages={null}
-        sourceLabel={route.name === 'pack' && route.topics?.[0]?.title ? route.topics[0].title : "Today's prep"}
+        sourceLabel={(route.name === 'pack' ? route.topics?.[0]?.title : nextUp?.topic.title) || "Today's prep"}
       />
     );
   } else if (stage === 'waitMcq' || stage === 'waitWritten' || stage === 'waitViva') {

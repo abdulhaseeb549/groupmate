@@ -106,6 +106,37 @@ export async function markWritten(
   return { marked: data.marked, error: null };
 }
 
+/** A question that lost marks: its words, and the points missed. */
+export type MissedPoints = { prompt: string; points: string[] };
+
+/** What each question of a set lost, for `saveMissed`; a skipped one (null) lost every point. */
+export function missedPoints(questions: { prompt: string; scheme: SchemePoint[] }[], results: (MarkedAnswer | null)[]): MissedPoints[] {
+  return questions.map((q, i) => {
+    const r = results[i];
+    return { prompt: q.prompt, points: r ? r.points.filter((p) => p.got < p.marks).map((p) => p.point) : q.scheme.map((p) => p.point) };
+  });
+}
+
+/**
+ * Keeps what a pack's written or viva set lost beside its questions, so the
+ * chapter's next day can ask one of them again in new words (study-pack
+ * readAgain). Nothing on screen waits for it.
+ */
+export async function saveMissed(setId: string, missed: MissedPoints[]): Promise<void> {
+  try {
+    const { data, error } = await supabase.from('written_quizzes').select('questions').eq('id', setId).single();
+    if (error || !Array.isArray(data?.questions)) return;
+    const byPrompt = new Map(missed.map((m) => [m.prompt.trim(), m.points.slice(0, 5)]));
+    const questions = data.questions.map((q: any) => {
+      const points = byPrompt.get(String(q?.prompt ?? '').trim());
+      return points ? { ...q, missed: points } : q;
+    });
+    await supabase.from('written_quizzes').update({ questions }).eq('id', setId);
+  } catch {
+    // Offline: the next day just asks new questions.
+  }
+}
+
 export async function commitWritten(quiz: WrittenQuiz): Promise<{ quizId: string | null; error: string | null }> {
   try {
     const {
