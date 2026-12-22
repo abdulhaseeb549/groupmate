@@ -147,6 +147,7 @@ const FAKE_AUTH: any = {
   },
   signUp: async () => ({ error: null }),
   signIn: async () => ({ error: null }),
+  resendConfirm: async () => ({ error: null }),
   signInWithGoogle: async () => ({ error: null }),
   resetPassword: async () => ({ error: null }),
   updatePassword: async () => ({ error: null }),

@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { computeInitials } from '../utils/initials';
 import { emailConfirmRedirectUrl, passwordResetRedirectUrl, useIncomingEmailConfirm } from '../utils/passwordRecovery';
+import { clearPendingEmail } from './confirmEmail';
 import { removeLastPushToken } from './pushNotifications';
 
 // Lets the in-app browser hand control back to the app when the OAuth
@@ -19,7 +20,14 @@ export type Profile = {
   avatarFg: string;
 };
 
-type AuthResult = { error: string | null };
+type AuthResult = {
+  error: string | null;
+  /** 'confirm': the email isn't confirmed yet. 'exists': that email already has an account (nothing was sent). */
+  next?: 'confirm' | 'exists';
+};
+
+const isEmailLimit = (e: { status?: number; code?: string }) => e.status === 429 || e.code === 'over_email_send_rate_limit';
+const EMAIL_LIMIT = 'Wait a minute, then try again.';
 
 type AuthState = {
   /** Undefined until the first getSession() resolves; null once we know there's no session. */
@@ -29,6 +37,8 @@ type AuthState = {
   /** inviteCode, if present and valid, joins that project as a member instead of seeding a new demo project — see handle_new_user() in migration 0011. */
   signUp: (email: string, password: string, fullName: string, inviteCode?: string) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
+  /** Sends the "confirm your email" link again. */
+  resendConfirm: (email: string) => Promise<AuthResult>;
   /** Opens Google's consent screen in a system browser sheet and exchanges the returned code for a session. Cancelling is not an error. */
   signInWithGoogle: () => Promise<AuthResult>;
   /** Emails a reset link — always resolves without error even for an unregistered address, matching Supabase's own anti-enumeration behavior. */
@@ -82,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(null);
       return;
     }
+    void clearPendingEmail();
     let cancelled = false;
     supabase
       .from('profiles')
@@ -97,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user.id]);
 
   async function signUp(email: string, password: string, fullName: string, inviteCode?: string): Promise<AuthResult> {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -106,13 +117,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         emailRedirectTo: emailConfirmRedirectUrl(),
       },
     });
-    return { error: error?.message ?? null };
+    if (error) return { error: isEmailLimit(error) ? EMAIL_LIMIT : error.message };
+    if (data.session) return { error: null };
+    // For an email that already has an account Supabase says "fine", sends nothing and lists no way to sign in.
+    if (data.user && data.user.identities?.length === 0) return { error: null, next: 'exists' };
+    return { error: null, next: 'confirm' };
+  }
+
+  async function resendConfirm(email: string): Promise<AuthResult> {
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: emailConfirmRedirectUrl() } });
+    return { error: error ? (isEmailLimit(error) ? EMAIL_LIMIT : 'Could not send it. Try again.') : null };
   }
 
   async function signIn(email: string, password: string): Promise<AuthResult> {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error && (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message))) {
-      return { error: 'Confirm your email first: tap the link we sent you, then sign in.' };
+      return { error: null, next: 'confirm' };
     }
     return { error: error?.message ?? null };
   }
@@ -186,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         signUp,
         signIn,
+        resendConfirm,
         signInWithGoogle,
         resetPassword,
         updatePassword,

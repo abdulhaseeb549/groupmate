@@ -102,7 +102,7 @@ function AppShell() {
   if (session === null) {
     if (welcomeSeen === undefined) return <LoadingScreen />;
     if (!welcomeSeen && !inviteCode) return <StartScreen />;
-    return <AuthScreen initialInviteCode={inviteCode} />;
+    return <AuthScreen initialInviteCode={inviteCode} resume />;
   }
 
   return (

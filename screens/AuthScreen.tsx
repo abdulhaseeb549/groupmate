@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { CheckEmail, MailArt } from '../components/auth/CheckEmail';
 import { GoogleMark } from '../components/GoogleMark';
 import { Icon } from '../components/Icon';
 import { KeyboardAvoider } from '../components/KeyboardAvoider';
@@ -21,10 +22,12 @@ import { font, Glyph, GlyphName, MiniRing, miniCard, PillButton, tint } from '..
 import { Halo } from '../components/intro/WelcomeScenes';
 import { isGoogleSignInEnabled, supabase } from '../lib/supabase';
 import { useAuth } from '../state/AuthProvider';
+import { clearPendingEmail, loadPendingEmail, savePendingEmail } from '../state/confirmEmail';
 import { colors, look } from '../theme';
+import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { useIncomingInviteCode } from '../utils/inviteLink';
 
-type Mode = 'signIn' | 'signUp' | 'forgotPassword';
+type Mode = 'signIn' | 'signUp' | 'forgotPassword' | 'checkEmail';
 type InviteLookup =
   | { status: 'idle' }
   | { status: 'checking' }
@@ -36,14 +39,17 @@ type Props = {
   initialMode?: 'signIn' | 'signUp';
   /** An invite code that arrived before this screen mounted (while the welcome was up). */
   initialInviteCode?: string | null;
+  /** The app was opened here (App.tsx): back to "Check your email" if this phone is waiting for one. */
+  resume?: boolean;
 };
 
 /**
- * ESignIn / ESignUp boards. Sign in, Create account and Forgot password share
- * one screen: a periwinkle top with the GroupMate mark and floating cards,
+ * ESignIn / ESignUp boards. Sign in, Create account, Forgot password and
+ * Check your email (components/auth/CheckEmail) share one screen: a
+ * periwinkle top with the mark and floating cards,
  * and a sheet over it holding the form.
  */
-export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }: Props) {
+export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null, resume = false }: Props) {
   const insets = useSafeAreaInsets();
   const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -63,7 +69,10 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   const [inviteLookup, setInviteLookup] = useState<InviteLookup>({ status: 'idle' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signedUp, setSignedUp] = useState(false);
+  // Check your email: when its last email went, and (once, on opening the app) whether one is being waited for.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [resuming, setResuming] = useState(resume);
+  const sentTo = useRef('');
   const [resetSent, setResetSent] = useState(false);
 
   // Opened from a shared invite link: jump to Create account with the code
@@ -76,6 +85,27 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
     setInviteOpen(true);
     setMode('signUp');
   }, [incomingCode]);
+
+  useEffect(() => {
+    if (!resume) return;
+    let cancelled = false;
+    void loadPendingEmail().then((pending) => {
+      if (cancelled) return;
+      // A link someone just tapped to join comes first.
+      if (pending && !incomingCode) {
+        setEmail(pending.email);
+        sentTo.current = pending.email;
+        setSentAt(pending.sentAt);
+        setMode('checkEmail');
+      }
+      setResuming(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Once, as the app opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,10 +126,24 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   function switchMode(next: Mode) {
     setMode(next);
     setError(null);
-    setSignedUp(false);
     setResetSent(false);
     setPasswordTouched(false);
   }
+
+  function toCheckEmail(address: string, at: number | null) {
+    void savePendingEmail({ email: address, sentAt: at });
+    sentTo.current = address;
+    setSentAt(at);
+    switchMode('checkEmail');
+  }
+
+  /** The address was wrong: the form again, as they filled it in. */
+  const changeEmail = useCallback(() => {
+    void clearPendingEmail();
+    setError(null);
+    setMode('signUp');
+  }, []);
+  useHardwareBackHandler(changeEmail, mode === 'checkEmail');
 
   // Debounced preview — "You'll join {Project Name}" — so a mistyped code
   // is caught before submitting rather than only surfacing as a silent
@@ -139,6 +183,11 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
 
   async function submit() {
     if (!canSubmit || submitting) return;
+    // "Change", then the same address: its email is already on the way, and another is refused for a minute.
+    if (isSignUp && sentAt !== null && email.trim() === sentTo.current && Date.now() - sentAt < 60_000) {
+      toCheckEmail(sentTo.current, sentAt);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     const result = isForgotPassword
@@ -151,10 +200,13 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
       setError(result.error);
     } else if (isForgotPassword) {
       setResetSent(true);
-    } else if (isSignUp) {
-      // Sign-up without email confirmation logs the user straight in — with
-      // it on, there's no session yet, so say so rather than looking stuck.
-      setSignedUp(true);
+    } else if (result.next === 'exists') {
+      // Nothing was sent: "Check your email" would leave them waiting for ever.
+      switchMode('signIn');
+      setPassword('');
+      setError('That email has an account. Sign in.');
+    } else if (result.next === 'confirm') {
+      toCheckEmail(email.trim(), isSignUp ? Date.now() : null);
     }
   }
 
@@ -165,6 +217,36 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   const strength = passwordStrength(password);
   const tooShort = isSignUp && passwordTouched && password.length > 0 && password.length < 8;
   const showGoogle = googleAvailable && !isForgotPassword;
+
+  if (resuming) return <View style={styles.screen} />;
+
+  if (mode === 'checkEmail') {
+    return (
+      <View style={styles.screen}>
+        <StatusBar style="light" />
+        <View style={styles.lowerFill} />
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View key={mode} style={styles.board}>
+            <AuthTop height={topHeight} topExtra={topExtra} art="mail" />
+            <Rise distance={60} duration={700} style={[styles.sheetWrap, { marginTop: sheetTop }]}>
+              <View style={[styles.sheet, { paddingBottom: 30 + insets.bottom }]}>
+                <CheckEmail
+                  email={email.trim()}
+                  password={password}
+                  sentAt={sentAt}
+                  onChange={changeEmail}
+                  onSignIn={() => {
+                    setPassword('');
+                    switchMode('signIn');
+                  }}
+                />
+              </View>
+            </Rise>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoider style={styles.screen}>
@@ -178,7 +260,7 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
       >
         {/* Each mode is its own board, so switching plays its entrance again. */}
         <View key={mode} style={styles.board}>
-          <AuthTop height={topHeight} topExtra={topExtra} tonight={!isSignUp} />
+          <AuthTop height={topHeight} topExtra={topExtra} art={isSignUp ? 'ready' : 'tonight'} />
 
           <Rise distance={60} duration={700} style={[styles.sheetWrap, { marginTop: sheetTop }]}>
             <View style={[styles.sheet, { paddingBottom: 30 + insets.bottom }]}>
@@ -280,12 +362,6 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
                 ) : null}
-                {signedUp ? (
-                  <View style={styles.noticeBox} accessibilityLiveRegion="polite">
-                    <Icon name="joined" size={16} color={colors.mintText} strokeWidth={2.4} />
-                    <Text style={styles.noticeText}>Account created. Check your email to confirm it, then sign in.</Text>
-                  </View>
-                ) : null}
                 {resetSent ? (
                   <View style={styles.noticeBox} accessibilityLiveRegion="polite">
                     <Icon name="joined" size={16} color={colors.mintText} strokeWidth={2.4} />
@@ -338,8 +414,8 @@ export function AuthScreen({ initialMode = 'signIn', initialInviteCode = null }:
   );
 }
 
-/** auth_top: the periwinkle band, its halo, the GroupMate mark and the floating cards. */
-function AuthTop({ height, topExtra, tonight }: { height: number; topExtra: number; tonight: boolean }) {
+/** auth_top: the periwinkle band, its halo, the mark, and the floating cards or (Check your email) the envelope. */
+function AuthTop({ height, topExtra, art }: { height: number; topExtra: number; art: 'ready' | 'tonight' | 'mail' }) {
   return (
     <View style={[styles.top, { height }]}>
       <Decor style={StyleSheet.absoluteFill}>
@@ -354,23 +430,31 @@ function AuthTop({ height, topExtra, tonight }: { height: number; topExtra: numb
         </Text>
       </Rise>
       <Decor style={StyleSheet.absoluteFill}>
-        <Float style={StyleSheet.absoluteFill}>
-          <Pop delay={350} rotate={5} style={[miniCard, styles.readyCard, { top: 96 + topExtra }]}>
-            <View style={styles.readyRow}>
-              <MiniRing />
-              <View>
-                <Text style={styles.readyTitle}>Ready</Text>
-                <Text style={styles.readySub}>Maths</Text>
-              </View>
-            </View>
-          </Pop>
-          {tonight ? (
-            <Pop delay={500} rotate={-6} style={[miniCard, styles.tonightCard, { top: 150 + topExtra }]}>
-              <Text style={styles.tonightEyebrow}>TONIGHT · 8 PM</Text>
-              <Text style={styles.tonightTitle}>12 questions</Text>
+        {art === 'mail' ? (
+          <Float style={StyleSheet.absoluteFill}>
+            <Pop delay={350} rotate={5} style={[styles.mail, { top: 66 + topExtra }]}>
+              <MailArt />
             </Pop>
-          ) : null}
-        </Float>
+          </Float>
+        ) : (
+          <Float style={StyleSheet.absoluteFill}>
+            <Pop delay={350} rotate={5} style={[miniCard, styles.readyCard, { top: 96 + topExtra }]}>
+              <View style={styles.readyRow}>
+                <MiniRing />
+                <View>
+                  <Text style={styles.readyTitle}>Ready</Text>
+                  <Text style={styles.readySub}>Maths</Text>
+                </View>
+              </View>
+            </Pop>
+            {art === 'tonight' ? (
+              <Pop delay={500} rotate={-6} style={[miniCard, styles.tonightCard, { top: 150 + topExtra }]}>
+                <Text style={styles.tonightEyebrow}>TONIGHT · 8 PM</Text>
+                <Text style={styles.tonightTitle}>12 questions</Text>
+              </Pop>
+            ) : null}
+          </Float>
+        )}
         <Twinkle x={40} y={150 + topExtra} size={16} fill="#FFFFFF" delay={400} />
         <Twinkle x={170} y={70 + topExtra} size={22} fill={look.sun} delay={1000} />
       </Decor>
@@ -572,6 +656,10 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     letterSpacing: -0.3,
     color: '#FFFFFF',
+  },
+  mail: {
+    position: 'absolute',
+    right: 34,
   },
   readyCard: {
     right: 26,
