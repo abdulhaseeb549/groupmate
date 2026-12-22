@@ -569,6 +569,7 @@ function FullHome({ activeTab, onSelectTab }: Props) {
 
             <Rise delay={40}>
               <StatTiles
+                userId={currentUserId}
                 week={focusWeek}
                 mcq={mcq}
                 syllabus={syllabus}

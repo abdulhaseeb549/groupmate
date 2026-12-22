@@ -29,7 +29,7 @@ type Turn =
    */
   | { id: number; who: 'typing'; asked: string; stage?: AskStage | null; done: number | null; thought: boolean; next?: Turn };
 
-const SUGGESTIONS = ["What's due?", 'Explain a topic', 'Add a test', 'I missed class', 'Free time today'];
+const SUGGESTIONS = ["What's due?", 'Explain a topic', 'Add an exam', 'I missed class', 'Free time today'];
 const MAX_CHARS = 300;
 
 /** Kept for the app session, so stepping out to an exam and back keeps the talk. */
@@ -209,7 +209,8 @@ export function AskScreen() {
       input.current?.focus();
       return;
     }
-    if (s === 'Add a test') {
+    // The second is how the server's own chips said it.
+    if (s === 'Add an exam' || s === 'Add a test') {
       openAgent({ name: 'examAdd' });
       return;
     }
@@ -238,7 +239,7 @@ export function AskScreen() {
     quizBusy.current = true;
     try {
       const questions = await loadSlipQuestions(slips.questionIds);
-      if (questions.length) playQuiz({ title: slips.topic ?? 'Slips to fix', questions });
+      if (questions.length) playQuiz({ title: slips.topic ?? 'Mistakes', questions });
     } catch {
       // Stays on Ask; the bar can be tapped again.
     } finally {
@@ -543,7 +544,7 @@ const STARTER: Record<string, { color: string; d: string; dot?: boolean }> = {
     color: '#20A875',
     d: 'M12 6.8C10.4 5.6 8.1 5 5.2 5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1c2.9 0 5.2.6 6.8 1.8 1.6-1.2 3.9-1.8 6.8-1.8a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-2.9 0-5.2.6-6.8 1.8zM12 6.8v13',
   },
-  'Add a test': { color: '#E46A9A', d: 'M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5zM14.5 6.5l3 3' },
+  'Add an exam': { color: '#E46A9A', d: 'M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5zM14.5 6.5l3 3' },
   'I missed class': {
     color: '#D98A1E',
     d: 'M6.5 5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4.5 9.5h15M8.5 3v4M15.5 3v4M10 13l4 4M14 13l-4 4',

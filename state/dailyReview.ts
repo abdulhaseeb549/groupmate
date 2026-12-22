@@ -44,7 +44,7 @@ export async function fetchDueReview(): Promise<ExtractedQuestion[]> {
     .lte('due_on', today())
     .order('due_on', { ascending: true })
     .limit(REVIEW_BATCH);
-  if (error) throw new Error('Could not load your review. Check your internet and try again.');
+  if (error) throw new Error('Could not load your questions. Check your internet and try again.');
   const ids = (data ?? []).map((r: { question_id: string }) => r.question_id);
   // Only questions with four choices play in the quiz player.
   return (await fetchQuestionsByIds(ids)).filter((q) => !!q.id && q.choices.length >= 2);

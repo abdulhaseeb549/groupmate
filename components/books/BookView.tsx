@@ -299,7 +299,7 @@ function ChapterRow({ chapter, status, onPress }: { chapter: BookChapter; status
   const now = kind === 'due';
   const meta = status?.meta ?? pagesLabel(chapter.pageFrom, chapter.pageTo);
   const going = kind === 'open' ? status?.next ?? null : null;
-  const action = going ? 'continue it' : kind === 'open' ? 'make a pack on it' : now ? 'revise it' : 'open it';
+  const action = going ? 'continue it' : kind === 'open' ? "make today's prep" : now ? 'revise it' : 'open it';
   return (
     <PressScale
       onPress={onPress}

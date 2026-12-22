@@ -137,8 +137,8 @@ function PathCard({ countsToday, saved }: { countsToday: boolean; saved: boolean
 
   if (load.status === 'error') {
     return (
-      <PressScale onPress={() => setTries((n) => n + 1)} accessibilityRole="button" accessibilityLabel="Study path did not load. Try again" style={[d.card, d.pathError]}>
-        <Text style={d.cardTitle}>Study path</Text>
+      <PressScale onPress={() => setTries((n) => n + 1)} accessibilityRole="button" accessibilityLabel="Your streak did not load. Try again" style={[d.card, d.pathError]}>
+        <Text style={d.cardTitle}>Streak</Text>
         <View style={d.retry}>
           <Glyph name="refresh" size={14} color={colors.purple} strokeWidth={2.2} />
           <Text style={d.retryText}>Try again</Text>
@@ -171,12 +171,12 @@ function PathCard({ countsToday, saved }: { countsToday: boolean; saved: boolean
       accessible
       accessibilityLabel={
         loading
-          ? 'Study path, loading'
-          : `Study path, ${path.streak} ${path.streak === 1 ? 'day' : 'days'} in a row. Today ${path.todayDone ? 'done' : 'not done yet'}`
+          ? 'Streak, loading'
+          : `Streak, ${path.streak} ${path.streak === 1 ? 'day' : 'days'} in a row. Today ${path.todayDone ? 'done' : 'not done yet'}`
       }
     >
       <View style={d.cardHead}>
-        <Text style={d.cardTitle}>Study path</Text>
+        <Text style={d.cardTitle}>Streak</Text>
         {loading ? null : (
           <View style={d.streak}>
             <Glyph name="flame" size={14} color={look.peachInk} strokeWidth={2} />

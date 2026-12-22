@@ -226,7 +226,7 @@ function SettingsList({
             glyph="camera"
             tile={look.blush}
             ink={look.blushInk}
-            label="Daily snap reminder"
+            label="Prep reminder"
             value={reminder}
             onPress={() => onOpenSetup('reminder')}
           />

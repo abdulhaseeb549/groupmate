@@ -133,7 +133,7 @@ export function OnboardingScreen({ onDone, activeTab, onSelectTab, startMode, on
                 icon="graduation"
                 tileBg={look.butter}
                 tileInk={colors.yellowText}
-                title="Make a practice quiz"
+                title="Make questions"
                 sub="No project needed"
                 onPress={() => onSelectTab('study')}
               />

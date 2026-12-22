@@ -85,7 +85,7 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
     }
     const message = asSet
       ? setShareMessage(setTitle(quiz.title), quiz.questionCount ?? rows?.[0]?.total ?? 0, code)
-      : `Can you beat me on "${quiz.title}"? Open CapBuddy → Study → Join a quiz, and type ${code}.`;
+      : `Can you beat me on "${quiz.title}"? Open CapBuddy → Study → Friend's code, and type ${code}.`;
     try {
       await Share.share({ message });
     } catch {
@@ -111,7 +111,7 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
           {!quiz.joined ? (
             <View style={styles.codeCard}>
               <View style={styles.codeText}>
-                <Text style={styles.lab}>Quiz code</Text>
+                <Text style={styles.lab}>Code for friends</Text>
                 {code ? (
                   <Text style={styles.code} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
                     {code}
@@ -133,7 +133,7 @@ export function LeaderboardSheet({ quiz, onClose }: Props) {
           ) : null}
 
           <View style={styles.labRow}>
-            <Text style={styles.lab}>Friends on this quiz</Text>
+            <Text style={styles.lab}>Friends' scores</Text>
             {rows && rows.length > 0 ? <Text style={styles.lab}>{rows.length} played</Text> : null}
           </View>
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>

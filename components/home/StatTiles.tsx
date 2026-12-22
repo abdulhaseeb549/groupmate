@@ -2,13 +2,15 @@ import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PressScale } from './homeMotion';
 import { MiniRing, WeekBars } from './homeArt';
+import { useKnownCounts } from '../../state/knownCounts';
 import type { FocusWeek, McqScore, SyllabusPercent } from '../../state/weekStats';
 import { colors, look } from '../../theme';
 
 /**
  * Board TToday3's three number tiles, each with a coloured lip: this week's
  * focus time, MCQs right (last 30 days) and the syllabus learned. Real
- * numbers only; "–" and an empty ring until there is something to count.
+ * numbers only, and a tile only once there is something to count (22 Dec):
+ * with none of the three, no row.
  */
 
 const MANROPE_REGULAR = 'InclusiveSans_400Regular';
@@ -21,6 +23,7 @@ const LIP_SYLLABUS = look.sun;
 const RING_SYLLABUS = '#F2B01E';
 
 type Props = {
+  userId: string | undefined;
   /** null while loading (reads as 0 m). */
   week: FocusWeek | null;
   mcq: McqScore | null;
@@ -47,39 +50,58 @@ function spokenTime(minutes: number): string {
   return parts.join(' ');
 }
 
-export function StatTiles({ week, mcq, syllabus, onWeek, onMcq, onSyllabus }: Props) {
+export function StatTiles({ userId, week, mcq, syllabus, onWeek, onMcq, onSyllabus }: Props) {
   const total = week?.totalMinutes ?? 0;
-  const mcqPct = mcq && mcq.total > 0 ? Math.round((mcq.right / mcq.total) * 100) : null;
-  const sylPct = syllabus?.percent ?? null;
+  // -1 = nothing to count: no tile. The last known number stands until this visit's read lands.
+  const known = useKnownCounts('today', userId, {
+    // Once they have ever used Focus the tile stays: every Monday starts at 0 m.
+    focus: total > 0 ? 1 : null,
+    mcq: mcq ? (mcq.total > 0 ? Math.round((mcq.right / mcq.total) * 100) : -1) : null,
+    syllabus: syllabus ? (syllabus.percent ?? -1) : null,
+  });
+  const mcqPct = known.mcq ?? -1;
+  const sylPct = known.syllabus ?? -1;
+  const shown = [!!known.focus, mcqPct >= 0, sylPct >= 0].filter(Boolean).length;
+  if (shown === 0) return null;
+  const alone = shown === 1;
   return (
     <View style={styles.row}>
-      <Tile
-        lip={LIP_WEEK}
-        chart={<WeekBars minutes={week ? week.days.map((d) => d.minutes) : null} todayIndex={week?.todayIndex ?? 6} />}
-        value={focusTime(total)}
-        label="This week"
-        accessibilityLabel={`This week, ${spokenTime(total)} focused`}
-        hint="Opens Focus"
-        onPress={onWeek}
-      />
-      <Tile
-        lip={LIP_MCQ}
-        chart={<MiniRing percent={mcqPct} color={colors.green} track={look.mintPale} />}
-        value={mcqPct === null ? '–' : `${mcqPct}%`}
-        label="MCQs right"
-        accessibilityLabel={mcqPct === null ? 'MCQs right, none answered yet' : `MCQs right, ${mcqPct} percent, ${mcq!.right} of ${mcq!.total}`}
-        hint="Opens Study"
-        onPress={onMcq}
-      />
-      <Tile
-        lip={LIP_SYLLABUS}
-        chart={<MiniRing percent={sylPct} color={RING_SYLLABUS} track={look.butter} />}
-        value={sylPct === null ? '–' : `${sylPct}%`}
-        label="Syllabus"
-        accessibilityLabel={sylPct === null ? 'Syllabus, none added yet' : `Syllabus, ${sylPct} percent learned`}
-        hint="Opens the syllabus"
-        onPress={onSyllabus}
-      />
+      {known.focus ? (
+        <Tile
+          lip={LIP_WEEK}
+          chart={<WeekBars minutes={week ? week.days.map((d) => d.minutes) : null} todayIndex={week?.todayIndex ?? 6} />}
+          value={focusTime(total)}
+          label="This week"
+          accessibilityLabel={`This week, ${spokenTime(total)} focused`}
+          hint="Opens Focus"
+          onPress={onWeek}
+          alone={alone}
+        />
+      ) : null}
+      {mcqPct >= 0 ? (
+        <Tile
+          lip={LIP_MCQ}
+          chart={<MiniRing percent={mcqPct} color={colors.green} track={look.mintPale} />}
+          value={`${mcqPct}%`}
+          label="MCQs right"
+          accessibilityLabel={`MCQs right, ${mcqPct} percent${mcq && mcq.total > 0 ? `, ${mcq.right} of ${mcq.total}` : ''}`}
+          hint="Opens Study"
+          onPress={onMcq}
+          alone={alone}
+        />
+      ) : null}
+      {sylPct >= 0 ? (
+        <Tile
+          lip={LIP_SYLLABUS}
+          chart={<MiniRing percent={sylPct} color={RING_SYLLABUS} track={look.butter} />}
+          value={`${sylPct}%`}
+          label="Syllabus"
+          accessibilityLabel={`Syllabus, ${sylPct} percent learned`}
+          hint="Opens the syllabus"
+          onPress={onSyllabus}
+          alone={alone}
+        />
+      ) : null}
     </View>
   );
 }
@@ -92,6 +114,7 @@ function Tile({
   accessibilityLabel,
   hint,
   onPress,
+  alone,
 }: {
   lip: string;
   chart: ReactNode;
@@ -100,6 +123,8 @@ function Tile({
   accessibilityLabel: string;
   hint: string;
   onPress: () => void;
+  /** The only one of the three: one low row, its chart on the right. */
+  alone: boolean;
 }) {
   return (
     <PressScale
@@ -108,7 +133,7 @@ function Tile({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={hint}
       containerStyle={styles.cell}
-      style={[styles.tile, { boxShadow: `0 4px 0 ${lip}, 0 10px 22px rgba(28,22,51,0.07), 0 0 0 0.5px rgba(17,17,17,0.05)` }]}
+      style={[styles.tile, alone && styles.alone, { boxShadow: `0 4px 0 ${lip}, 0 10px 22px rgba(28,22,51,0.07), 0 0 0 0.5px rgba(17,17,17,0.05)` }]}
     >
       <View style={styles.chart}>{chart}</View>
       <View style={styles.text}>
@@ -138,6 +163,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     padding: 12,
     justifyContent: 'space-between',
+  },
+  alone: {
+    height: 72,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingHorizontal: 16,
   },
   chart: {
     height: 32,

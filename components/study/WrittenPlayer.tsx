@@ -163,7 +163,7 @@ export function WrittenPlayer({ quiz, onFinish, onExit, onPractiseMissed, practi
   return (
     <View style={styles.flex}>
       <View style={[styles.topb, { paddingTop: insets.top + 20 }]}>
-        <CircleButton onPress={onExit} label="Exit quiz" glyph="close" />
+        <CircleButton onPress={onExit} label="Exit" glyph="close" />
         <ProgressLine
           progress={progress}
           label={`${index + 1} / ${total}`}
@@ -539,7 +539,7 @@ function ResultView({
           <>
             <SoftButton label="Done" onPress={onDone} />
             <PrimaryButton
-              label="Practise what I missed"
+              label="Practise my mistakes"
               onPress={onPractise}
               loading={practising}
               style={styles.flex}

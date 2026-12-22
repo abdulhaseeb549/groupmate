@@ -294,7 +294,8 @@ export const packApi = {
       vivaCount: input.vivaCount ?? 3,
       packOn: localIso(),
     });
-    if (!out.ok) return out;
+    // The server still says "pack" in a few errors.
+    if (!out.ok) return { ...out, error: out.error.replace(/\bthe pack\b/g, "today's prep").replace(/\bpacks\b/g, 'preps') };
     return { ok: true, data: fromStart(out.data.pack) };
   },
 

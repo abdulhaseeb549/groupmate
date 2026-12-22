@@ -16,7 +16,7 @@ import { PackNote } from '../../state/studyPack';
 /**
  * Board PrepParts (was BPack): today's prep. A periwinkle hero with the
  * minutes, the sun "start with" card for the next part, the parts in a card
- * (Recap, Remember it, MCQs with old mistakes mixed in, Short answers, the
+ * (Notes, Tricks, MCQs with old mistakes mixed in, Short answers, the
  * Viva call (board VivaPrep, 8 Dec); no row numbers, his 7 Dec ask), what it
  * was made from, and the study alarm's switch. Start also opens focus mode
  * (components/focus).
@@ -30,7 +30,7 @@ type Props = {
   bottomInset: number;
   pack: Pack;
   parts: Record<PartKey, PartState>;
-  /** Recap's cards and Remember it's tricks (state/prep). */
+  /** The Notes cards and the tricks (state/prep). */
   recap: PackNote[];
   trickCount: number;
   /** The prep's minutes: the pack's plus the tricks'. */
@@ -79,9 +79,9 @@ export function PackView({
 
   const startTitle =
     next === 'notes'
-      ? `${noteCount} points to remember`
+      ? `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`
       : next === 'tricks'
-        ? `${trickCount} ${trickCount === 1 ? 'trick' : 'tricks'} to remember`
+        ? `${trickCount} ${trickCount === 1 ? 'trick' : 'tricks'}`
         : next === 'mcq'
           ? `${mcqCount} questions`
           : next === 'written'
@@ -108,8 +108,8 @@ export function PackView({
       art: 'notes',
       bg: look.butter,
       ink: colors.yellowText,
-      title: 'Recap',
-      sub: `${noteCount} ${noteCount === 1 ? 'point' : 'points'}${topicCount > 1 ? ` · ${topicCount} topics` : ''}`,
+      title: 'Notes',
+      sub: `${noteCount} ${noteCount === 1 ? 'card' : 'cards'}${topicCount > 1 ? ` · ${topicCount} topics` : ''}`,
       minutes: recapMinutes(noteCount),
     },
   ];
@@ -119,8 +119,8 @@ export function PackView({
       art: 'bulb',
       bg: look.peach,
       ink: look.peachInk,
-      title: 'Remember it',
-      sub: `${trickCount} ${trickCount === 1 ? 'trick' : 'tricks'}`,
+      title: 'Tricks',
+      sub: `${trickCount} ${trickCount === 1 ? 'card' : 'cards'}`,
       minutes: trickMinutes(trickCount),
     });
   }

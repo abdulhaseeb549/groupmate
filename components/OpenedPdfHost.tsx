@@ -183,7 +183,7 @@ function OpenedPdfReader({
       <View style={[s.bottom, { paddingBottom: 18 + insets.bottom }]}>
         <PressScale onPress={onMakeMcqs} accessibilityRole="button" containerStyle={s.half} style={s.second}>
           <Sparkle size={15} />
-          <Text style={s.secondText}>Make MCQs</Text>
+          <Text style={s.secondText}>Make questions</Text>
         </PressScale>
         <PressScale onPress={onAddBook} accessibilityRole="button" containerStyle={s.half} style={s.main}>
           <LinearGradient colors={gradients.purpleDeep} style={s.mainFill}>

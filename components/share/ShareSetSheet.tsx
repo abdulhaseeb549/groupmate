@@ -63,7 +63,7 @@ export function ShareSetSheet({ visible, onClose, title, meta, targets, sharedTo
       <View style={{ paddingBottom: Math.max(insets.bottom, 0) + 28 }}>
         <View style={s.head}>
           <Text style={s.h2} accessibilityRole="header" numberOfLines={2}>
-            Share these MCQs
+            Share these questions
           </Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={s.close} hitSlop={4}>
             <Glyph name="close" size={18} color={colors.ink} strokeWidth={2.2} />

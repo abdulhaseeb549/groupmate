@@ -10,8 +10,8 @@ import { addDays, fetchCalendar, fromYmd, ymd } from './calendar';
  * Cancelled; back-to-back classes share one), set for the next week and set
  * again on every app open. The answer marks attendance; Yes then asks for
  * the notes (board PlanAskYes, LearnReminderHost). Chosen days with no
- * classes, and every chosen day without a timetable, get "What did you
- * learn today?" at the chosen time, weekly; a tap opens the snap screen.
+ * classes, and every chosen day without a timetable, get "Today's prep"
+ * at the chosen time, weekly; a tap opens the snap screen.
  *
  * Kept on this phone, per account (AsyncStorage), like About you. Its
  * notifications carry the identifier prefix `learn-reminder:` and
@@ -32,8 +32,8 @@ export const LEARN_REMINDER_KIND = 'learn-reminder';
 export const LEARN_REMINDER_CHANNEL = 'daily-snap';
 const ID_PREFIX = 'learn-reminder:';
 
-export const LEARN_REMINDER_TITLE = 'What did you learn today?';
-export const LEARN_REMINDER_BODY = 'Snap your notebook pages';
+export const LEARN_REMINDER_TITLE = "Today's prep";
+export const LEARN_REMINDER_BODY = 'Snap your notes';
 
 /**
  * 5:00 PM, Monday to Saturday (Sunday a holiday). ON until the student

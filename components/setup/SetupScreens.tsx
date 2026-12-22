@@ -9,6 +9,7 @@ import { ActionButton, CircleButton, StartGlyph } from '../start/parts';
 import { CalendarOverlay } from '../../screens/CalendarScreen';
 import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen } from '../../state/aboutYou';
 import { adoptStart, loadFirstDay } from '../../state/firstStart';
+import { loadKnownCounts } from '../../state/knownCounts';
 import { isMedCourse, type MbbsYear, type MedCourse } from '../../state/mbbs';
 import { useNavigation } from '../../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../../state/pushNotifications';
@@ -55,7 +56,7 @@ export function FirstRunGate({ userId, createdAt, children }: { userId: string; 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      await loadFirstDay(userId);
+      await Promise.all([loadFirstDay(userId), loadKnownCounts(userId)]);
       // The course and the five questions from before the account (StartScreen): there is nothing left to ask.
       await adoptStart(userId, createdAt).catch(() => {});
       const [seen, saved] = await Promise.all([loadSetupSeen(userId), loadAboutYou(userId)]);

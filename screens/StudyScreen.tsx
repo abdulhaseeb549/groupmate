@@ -267,6 +267,12 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setPhase('home');
   }
 
+  /** The empty Mistakes page's one button. */
+  function practiseFromMistakes() {
+    setMistakesOpen(false);
+    openList('all');
+  }
+
   /**
    * The Mistakes notebook's Re-test: those questions as a set, in new words
    * where there are some, the options shuffled. Each answer is saved, so two
@@ -281,7 +287,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     setOpenChapter(null);
     setMoreComing(false);
     setExpectedTotal(shown.length);
-    startQuiz({ title: 'Re-test', questions: shown }, null);
+    startQuiz({ title: 'Mistakes', questions: shown }, null);
     setRetesting(true);
   }
 
@@ -290,7 +296,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     try {
       setQuizzes(await fetchQuizzes(userId));
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load your quizzes.');
+      setListError(err instanceof Error ? err.message : 'Could not load your questions.');
       setQuizzes((rows) => rows ?? []);
     }
   }
@@ -325,7 +331,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     };
   }, [userId]);
 
-  /** The Study row's "Daily review": today's due questions in the quiz player. */
+  /** The "questions due" row on Questions: today's due questions in the quiz player. */
   async function startReview() {
     if (reviewLoading) return;
     setReviewLoading(true);
@@ -339,10 +345,10 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       setOpenChapter(null);
       setMoreComing(false);
       setExpectedTotal(questions.length);
-      startQuiz({ title: 'Daily review', questions }, null);
+      startQuiz({ title: 'Questions due', questions }, null);
       setReviewing(true);
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load your review.');
+      setListError(err instanceof Error ? err.message : 'Could not load your questions.');
     } finally {
       setReviewLoading(false);
     }
@@ -360,7 +366,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     else if (page === 'chapter' && chapters[0]) showChapter(chapters.find((c) => c.key === 'brachial plexus') ?? chapters[0]);
   }, [chapters]);
 
-  // The "+" menu's "Make a quiz" sets this from anywhere in the app.
+  // The "+" menu's "Make questions" sets this from anywhere in the app.
   useEffect(() => {
     if (studySetupRequested) {
       setOpenChapter(null);
@@ -377,7 +383,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     void makeFromBook(request);
   }, [bookQuestions]);
 
-  // "Make MCQs" on a PDF opened with CapBuddy from another app: the setup, with that PDF in it.
+  // "Make questions" on a PDF opened with CapBuddy from another app: the setup, with that PDF in it.
   const opened = useOpenedPdf();
   useEffect(() => {
     if (opened?.goingTo !== 'study') return;
@@ -388,7 +394,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     void takePdf(file);
   }, [opened]);
 
-  // Ask's "Quiz me": the slips to fix, played straight away.
+  // Ask's "Mistakes" card: the mistakes to fix, played straight away.
   useEffect(() => {
     if (!quizToPlay) return;
     const quiz = quizToPlay;
@@ -545,7 +551,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       setWrittenRun((n) => n + 1);
       setPhase('written');
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load that quiz.');
+      setListError(err instanceof Error ? err.message : 'Could not load those questions.');
     }
   }
 
@@ -734,7 +740,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       const sat = tried || (!summary.joined && summary.bestScore !== null);
       startQuiz({ title: summary.title, questions }, summary.id, questions.length, sat ? 'practice' : 'first');
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load that quiz.');
+      setListError(err instanceof Error ? err.message : 'Could not load those questions.');
     }
   }
 
@@ -743,13 +749,13 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     try {
       const pages = await fetchQuizNotes(summary.id);
       if (pages.length === 0) {
-        setListError('No points to remember on this one yet.');
+        setListError('No notes on this one yet.');
         return;
       }
       setNotes({ quizId: summary.id, title: summary.title, pages });
       setPhase('notes');
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load the points to remember.');
+      setListError(err instanceof Error ? err.message : 'Could not load the notes.');
     }
   }
 
@@ -785,7 +791,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
     let message: string | null = null;
     if ((q.origin ?? 'study') === 'study') {
       const out = await shareQuiz(q.id);
-      if (out.code) message = `Can you beat me on "${q.title}"? Open CapBuddy → Study → Join a quiz, and type ${out.code}.`;
+      if (out.code) message = `Can you beat me on "${q.title}"? Open CapBuddy → Study → Friend's code, and type ${out.code}.`;
       else setListError(out.error ?? 'Could not make a code. Try again.');
     } else {
       const out = await sharedSetApi.codeFor({ id: q.id, title: q.title, difficulty: q.difficulty });
@@ -1044,13 +1050,13 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             lastOpened={lastOpened}
             error={listError}
             onJoin={() => setJoinOpen(true)}
-            onPractise={() => openList('mcq')}
+            onPractise={() => openList('all')}
             onNotes={() => openList('notes')}
             onMistakes={openMistakes}
             onOpenChapter={showChapter}
           />
         ) : phase === 'mistakes' ? (
-          <MistakesView topInset={top} bottomInset={bottom} onBack={closeMistakes} onRetest={retest} />
+          <MistakesView topInset={top} bottomInset={bottom} onBack={closeMistakes} onRetest={retest} onPractise={practiseFromMistakes} />
         ) : phase === 'list' || (phase === 'chapter' && !chapter) ? (
           <StudyHome
             key={listFilter}
@@ -1166,7 +1172,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
           <QuizResult
             topInset={top}
             bottomInset={bottom}
-            title={fixRound ? `${activeQuiz.title} · Missed ones` : practice ? `${activeQuiz.title} · Practice` : activeQuiz.title}
+            title={fixRound ? (activeQuiz.title === 'Mistakes' ? 'Mistakes' : `${activeQuiz.title} · Mistakes`) : practice ? `${activeQuiz.title} · Practice` : activeQuiz.title}
             total={resultTotal || activeQuiz.questions.length}
             score={score}
             bestStreak={bestStreak}
@@ -1235,7 +1241,7 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
           await refreshList();
           try {
             const [questions, tried] = await Promise.all([fetchQuizQuestions(quizId), hasMyAttempt(quizId).catch(() => false)]);
-            const title = (await fetchQuizzes(userId!)).find((q) => q.id === quizId)?.title ?? 'Quiz';
+            const title = (await fetchQuizzes(userId!)).find((q) => q.id === quizId)?.title ?? "Friend's questions";
             setMoreComing(false);
             setExpectedTotal(questions.length);
             // Leaving the friend's quiz lands on its chapter.
@@ -1243,14 +1249,14 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
             setOpenChapter(keyOf(title));
             startQuiz({ title, questions }, quizId, questions.length, tried ? 'practice' : 'first');
           } catch {
-            setListError('Joined. Open the quiz from your list.');
+            setListError('Joined. Open it from Questions.');
           }
         }}
       />
 
       <ConfirmDialog
         visible={writtenDelete !== null}
-        title="Delete this quiz?"
+        title="Delete these questions?"
         message={writtenDelete ? `"${writtenDelete.title}" will be gone for good.` : undefined}
         confirmLabel={deleting ? 'One moment…' : 'Delete'}
         destructive
@@ -1259,12 +1265,12 @@ export function StudyScreen({ activeTab, onSelectTab }: Props) {
       />
       <ConfirmDialog
         visible={deleteTarget !== null}
-        title={deleteTarget?.joined ? 'Leave this quiz?' : 'Delete this quiz?'}
+        title={deleteTarget?.joined ? 'Leave these questions?' : 'Delete these questions?'}
         message={
           deleteTarget
             ? deleteTarget.joined
               ? `"${deleteTarget.title}" leaves your list. Your score stays on your friend's board.`
-              : `"${deleteTarget.title}" and its leaderboard will be gone for good.`
+              : `"${deleteTarget.title}" and your friends' scores on it will be gone for good.`
             : undefined
         }
         confirmLabel={deleting ? 'One moment…' : deleteTarget?.joined ? 'Leave' : 'Delete'}

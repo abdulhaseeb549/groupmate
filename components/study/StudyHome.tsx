@@ -9,30 +9,28 @@ import { colors } from '../../theme';
 import { Art } from '../books/bookArt';
 import { Chapter, chapterBest, ChapterFilter, ChapterKind, chapterKinds, matchesFilter } from './chapters';
 import { KIND_DECO, KIND_LOOK, KindTags, kindsSpoken } from './kindLook';
-import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, scoreTone, tint } from './ui';
+import { card as cardStyle, CircleButton, ErrorNote, font, Glyph, PrimaryButton, scoreTone, tint } from './ui';
 import { StatusScrim } from '../StatusScrim';
 
 /**
- * Board RStudy: "Your chapters", the filter chips, the purple "Make
- * questions" card and a card per chapter in its kind's colour and icon
- * (MCQ, Written, Notes: kindLook). Since the TStudy2
- * redesign this is a page under the Study tab's first screen (StudyFront),
- * reached from Practise MCQs, the Notes tile and the Continue card, with
- * a back button. The daily review row stays here, under the Make card.
+ * Two pages under the Study tab's first screen (StudyFront), each with a
+ * back button (22 Dec: one tile, one page; they were one list before).
+ * Questions (board RStudy): the kind chips, the purple "Make questions" card,
+ * the questions due today and a card per chapter in its kind's colour and
+ * icon (kindLook). Notes: the chapters that have notes, nothing else.
  */
 
 const FILTERS: { value: ChapterFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'mcq', label: 'MCQ' },
   { value: 'written', label: 'Written' },
-  { value: 'notes', label: 'Notes' },
 ];
 
 const EMPTY_FILTER: Record<ChapterFilter, string> = {
   all: '',
-  mcq: 'No MCQ quizzes yet',
-  written: 'No written answers yet',
-  notes: 'No points to remember yet',
+  mcq: 'No MCQs yet',
+  written: 'No written questions yet',
+  notes: 'No notes yet',
 };
 
 type Props = {
@@ -41,12 +39,12 @@ type Props = {
   /** Null while loading. */
   chapters: Chapter[] | null;
   error: string | null;
-  /** The chip picked when the page opens (Practise MCQs: MCQ, the Notes tile: Notes). */
+  /** 'notes' is the Notes page; anything else is Questions, on that chip. */
   initialFilter?: ChapterFilter;
   onBack: () => void;
   onMake: () => void;
   onOpen: (chapter: Chapter) => void;
-  /** Questions due in the daily review (review_items); the row shows when above 0. */
+  /** Questions made earlier that are due again today (review_items); the row shows when above 0. */
   reviewDue?: number;
   onReview?: () => void;
 };
@@ -64,7 +62,10 @@ export function StudyHome({
   onReview,
 }: Props) {
   const [filter, setFilter] = useState<ChapterFilter>(initialFilter);
-  const shown = chapters ? chapters.filter((c) => matchesFilter(c, filter)) : [];
+  const notesPage = filter === 'notes';
+  // Questions: every chapter with some (one with only notes belongs on Notes).
+  const mine = chapters ? chapters.filter((c) => (notesPage ? matchesFilter(c, 'notes') : c.mcq.length > 0 || c.written.length > 0)) : null;
+  const shown = mine ? mine.filter((c) => matchesFilter(c, filter)) : [];
 
   return (
     <>
@@ -80,51 +81,55 @@ export function StudyHome({
         <View style={styles.head}>
           <CircleButton onPress={onBack} label="Back to Study" glyph="back" />
           <Text style={styles.h1} accessibilityRole="header" numberOfLines={1}>
-            Your chapters
-            {chapters && chapters.length > 0 ? <Text style={styles.count}> {chapters.length}</Text> : null}
+            {notesPage ? 'Notes' : 'Questions'}
+            {mine && mine.length > 0 ? <Text style={styles.count}> {mine.length}</Text> : null}
           </Text>
         </View>
 
-        <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Show">
-          {FILTERS.map((f) => {
-            const on = f.value === filter;
-            return (
-              <Pressable
-                key={f.value}
-                onPress={() => setFilter(f.value)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                style={[styles.chip, on && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{f.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {notesPage || !mine || mine.length === 0 ? null : (
+          <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Show">
+            {FILTERS.map((f) => {
+              const on = f.value === filter;
+              return (
+                <Pressable
+                  key={f.value}
+                  onPress={() => setFilter(f.value)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.chip, on && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{f.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </Rise>
 
-      <Rise delay={40}>
-        <PressScale
-          onPress={onMake}
-          accessibilityRole="button"
-          accessibilityLabel="Make questions from a PDF"
-          style={styles.makeShadow}
-        >
-          <LinearGradient colors={['#8468F0', '#5836D6']} start={{ x: 0.33, y: 0 }} end={{ x: 0.67, y: 1 }} style={styles.make}>
-            <View style={styles.makeArt} pointerEvents="none">
-              <MakeArt />
-            </View>
-            <Text style={styles.makeTitle}>{'Make\nquestions'}</Text>
-            <Text style={styles.makeSub}>MCQs or written answers</Text>
-            <View style={styles.upload}>
-              <Glyph name="upload" size={16} color="#5836D6" strokeWidth={2.2} />
-              <Text style={styles.uploadText}>Upload a PDF</Text>
-            </View>
-          </LinearGradient>
-        </PressScale>
-      </Rise>
+      {notesPage ? null : (
+        <Rise delay={40}>
+          <PressScale
+            onPress={onMake}
+            accessibilityRole="button"
+            accessibilityLabel="Make questions from a PDF"
+            style={styles.makeShadow}
+          >
+            <LinearGradient colors={['#8468F0', '#5836D6']} start={{ x: 0.33, y: 0 }} end={{ x: 0.67, y: 1 }} style={styles.make}>
+              <View style={styles.makeArt} pointerEvents="none">
+                <MakeArt />
+              </View>
+              <Text style={styles.makeTitle}>{'Make\nquestions'}</Text>
+              <Text style={styles.makeSub}>MCQ or written</Text>
+              <View style={styles.upload}>
+                <Glyph name="upload" size={16} color="#5836D6" strokeWidth={2.2} />
+                <Text style={styles.uploadText}>Upload a PDF</Text>
+              </View>
+            </LinearGradient>
+          </PressScale>
+        </Rise>
+      )}
 
-      {reviewDue > 0 && onReview ? (
+      {!notesPage && reviewDue > 0 && onReview ? (
         <Rise delay={60}>
           <ReviewRow due={reviewDue} onPress={onReview} />
         </Rise>
@@ -136,7 +141,11 @@ export function StudyHome({
         {chapters === null ? (
           <ActivityIndicator color={colors.purple} style={styles.loading} />
         ) : shown.length === 0 && filter !== 'all' ? (
-          <Text style={styles.none}>{EMPTY_FILTER[filter]}</Text>
+          <>
+            <Text style={styles.none}>{EMPTY_FILTER[filter]}</Text>
+            {/* Notes come with questions made from a PDF. */}
+            {notesPage && !error ? <PrimaryButton label="Make questions" onPress={onMake} /> : null}
+          </>
         ) : (
           shown.map((ch, i) => (
             <Rise key={ch.key} delay={80 + Math.min(i, 5) * 40}>
@@ -153,17 +162,19 @@ export function StudyHome({
 }
 
 /**
- * The daily review (migration 0024): questions made earlier come back on a
- * spaced schedule. One quiet row: what it is, how many are due, how long.
+ * The questions due today (migration 0024): ones made earlier come back on a
+ * spaced schedule, right or wrong, so they are not "mistakes". One quiet row:
+ * how many, how long.
  */
 function ReviewRow({ due, onPress }: { due: number; onPress: () => void }) {
   const shown = Math.min(due, 10);
-  const meta = `${due} ${due === 1 ? 'question' : 'questions'} due · ${Math.max(1, Math.round(shown / 2))} min`;
+  const title = `${due} ${due === 1 ? 'question' : 'questions'} due`;
+  const meta = `${Math.max(1, Math.round(shown / 2))} min`;
   return (
     <PressScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Daily review, ${meta}`}
+      accessibilityLabel={`${title}, ${meta}`}
       style={[cardStyle, styles.review]}
     >
       <View style={styles.reviewIcon}>
@@ -171,7 +182,7 @@ function ReviewRow({ due, onPress }: { due: number; onPress: () => void }) {
       </View>
       <View style={styles.reviewText}>
         <Text style={styles.reviewTitle} numberOfLines={1}>
-          Daily review
+          {title}
         </Text>
         <Text style={styles.reviewMeta} numberOfLines={1}>
           {meta}

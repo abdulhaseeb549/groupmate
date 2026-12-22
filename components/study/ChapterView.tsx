@@ -111,7 +111,7 @@ export function ChapterView({
               <Pressable
                 onPress={() => onBoard(firstMcq)}
                 accessibilityRole="button"
-                accessibilityLabel="Friends' scores on this quiz"
+                accessibilityLabel="Friends' scores"
                 hitSlop={6}
                 style={({ pressed }) => [styles.boardLink, pressed && styles.pressedLink]}
               >
@@ -253,7 +253,7 @@ function ChapterMenu({
     rows.push({
       key: `d-${q.id}`,
       glyph: 'trash',
-      label: q.joined ? `Leave friend's quiz${tail}` : `Delete MCQ quiz${tail}`,
+      label: q.joined ? `Leave friend's questions${tail}` : `Delete MCQs${tail}`,
       danger: true,
       onPress: () => onDeleteQuiz(q),
     });
@@ -263,7 +263,7 @@ function ChapterMenu({
     rows.push({
       key: `w-${w.id}`,
       glyph: 'trash',
-      label: `Delete written answers${tail}`,
+      label: `Delete written questions${tail}`,
       danger: true,
       onPress: () => onDeleteWritten(w),
     });

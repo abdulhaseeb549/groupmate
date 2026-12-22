@@ -82,8 +82,8 @@ export function YourDay({
   const slipCount = slips?.questionIds.length ?? 0;
   const slipLine = slips
     ? slips.topic
-      ? `${slips.topic} · ${slipCount} ${slipCount === 1 ? 'slip' : 'slips'}`
-      : `${slipCount} ${slipCount === 1 ? 'slip' : 'slips'} to fix`
+      ? `${slips.topic} · ${slipCount} to fix`
+      : `${slipCount} to fix`
     : '';
 
   return (
@@ -122,13 +122,13 @@ export function YourDay({
       ) : null}
       {slips ? (
         <Rise delay={260} style={topic || smalls.length ? s.navyGap : null}>
-          <PressScale onPress={onQuiz} accessibilityRole="button" accessibilityLabel={`Quiz me, ${slipLine}`}>
+          <PressScale onPress={onQuiz} accessibilityRole="button" accessibilityLabel={`Mistakes, ${slipLine}`}>
             <LinearGradient colors={[NAVY[0], NAVY[1]]} style={s.navy}>
               <View style={[s.ic, s.icNavy]}>
                 <Icon name="list" size={20} color={SUN} />
               </View>
               <View style={s.navyWords}>
-                <Text style={s.navyEye}>Quiz me</Text>
+                <Text style={s.navyEye}>Mistakes</Text>
                 <Text style={s.navyTitle} numberOfLines={1}>
                   {slipLine}
                 </Text>

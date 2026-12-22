@@ -277,7 +277,7 @@ export function ExamScreen({ examId }: { examId: string }) {
         {/* Weak spots */}
         {o.weakSpots.length ? (
           <>
-            <Label right="tap to practise">Weak spots</Label>
+            <Label right="tap to practise">Mistakes by topic</Label>
             <View style={styles.spots}>
               {o.weakSpots.map((w) => {
                 const key: Busy = `topic:${w.topicId}`;

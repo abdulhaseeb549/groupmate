@@ -49,7 +49,7 @@ export function TestReview({
   canOpen?: (bookId: string) => boolean;
   /** Explain under a missed question. */
   explain?: boolean;
-  /** Beside "What you missed" (today's prep: "4 saved to Mistakes"). */
+  /** Beside "Mistakes" (today's prep: "4 saved to Mistakes"). */
   missedNote?: string;
 }) {
   const right = items.filter((r) => r.picked === r.correctIndex).length;
@@ -110,7 +110,7 @@ export function TestReview({
         <Rise delay={220}>
           <View style={[t.lab, t.labGap]}>
             <Text style={t.h2} accessibilityRole="header">
-              What you missed
+              Mistakes
             </Text>
             {missedNote ? <Text style={t.cnt}>{missedNote}</Text> : null}
           </View>
@@ -278,7 +278,7 @@ function MissCard({
               ) : null}
               {ex.explained.trick ? (
                 <View style={t.trick}>
-                  <Text style={t.trickLabel}>Remember it</Text>
+                  <Text style={t.trickLabel}>Trick</Text>
                   <Text style={t.trickText}>{ex.explained.trick}</Text>
                 </View>
               ) : null}

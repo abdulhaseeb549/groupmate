@@ -110,7 +110,7 @@ async function startFromAlarm(data: AlarmData, known: Pack | null, nav: Nav) {
   }
   nav.openPack(pack ? { name: 'pack', packId: pack.id } : { name: 'pack' });
   startFocus({
-    title: pack ? pack.topics.map((t) => t.title).join(', ') || pack.title : "Today's study",
+    title: pack ? pack.topics.map((t) => t.title).join(', ') || pack.title : "Today's prep",
     minutes: pack?.minutes || data.minutes,
     packId: pack?.id ?? null,
   });

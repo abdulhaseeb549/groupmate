@@ -873,6 +873,7 @@ function startRoute(): PackRoute | null {
     case 'mySyllabus':
     case 'addBook':
     case 'learned':
+    case 'tricks':
       return { name };
     case 'book':
       // `&stuck=one|some|cap|offline`: a photo book whose reading stopped.

@@ -33,7 +33,7 @@ const RING = {
 } as const;
 type RingKey = keyof typeof RING;
 const ORDER: RingKey[] = ['focus', 'phone', 'path'];
-const HUB_WORD: Record<RingKey, string> = { focus: 'FOCUS', phone: 'PHONE', path: 'PATH' };
+const HUB_WORD: Record<RingKey, string> = { focus: 'FOCUS', phone: 'PHONE', path: 'STREAK' };
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -102,7 +102,7 @@ export function RingsCard(p: RingsCardProps) {
   const label =
     `${p.title}. Focused ${p.span(p.focusMs)}, ${pct('focus')}% of your ${Math.round(p.focusGoalMin / 60)} hour goal. ` +
     `On the phone ${p.span(p.phoneMs)}, ${pct('phone')}% of your ${Math.round(p.phoneLimitMin / 60)} hour limit. ` +
-    `Study path today ${pct('path')}%.`;
+    `Today's part of your streak ${pct('path')}%.`;
 
   return (
     <Pressable onPress={next} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Shows the next ring in the middle" style={s.shadow}>

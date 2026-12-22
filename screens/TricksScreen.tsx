@@ -3,8 +3,9 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrickDeck } from '../components/pack/TrickDeck';
-import { CircleButton, ErrorNote, font } from '../components/study/ui';
+import { CircleButton, ErrorNote, font, PrimaryButton } from '../components/study/ui';
 import { useNavigation } from '../state/NavigationProvider';
+import { packApi } from '../state/studyPack';
 import { loadTricks, Trick } from '../state/tricks';
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
@@ -15,7 +16,7 @@ import { useHardwareBackHandler } from '../utils/hardwareBack';
  */
 export function TricksScreen() {
   const insets = useSafeAreaInsets();
-  const { closePack } = useNavigation();
+  const { closePack, openPack } = useNavigation();
   const [tricks, setTricks] = useState<Trick[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
@@ -37,6 +38,14 @@ export function TricksScreen() {
 
   useHardwareBackHandler(closePack, true);
 
+  /** Today's prep if there is one, else the page that makes it (as the tile on Today). */
+  async function openPrep() {
+    const out = await packApi.today();
+    if (!alive.current) return;
+    const pack = out.ok ? out.data : null;
+    openPack(pack ? { name: 'pack', packId: pack.id, step: pack.doneAt ? 'done' : undefined } : { name: 'learned' });
+  }
+
   if (tricks && tricks.length > 0) {
     return <TrickDeck tricks={tricks} topInset={insets.top} bottomInset={insets.bottom} onClose={closePack} onDone={closePack} />;
   }
@@ -55,7 +64,11 @@ export function TricksScreen() {
       ) : error ? (
         <ErrorNote text={error} style={s.gap} />
       ) : (
-        <Text style={s.none}>No tricks yet</Text>
+        <>
+          <Text style={s.none}>No tricks yet</Text>
+          {/* Tricks are made with the prep's notes. */}
+          <PrimaryButton label="Today's prep" onPress={() => void openPrep()} style={s.go} />
+        </>
       )}
     </View>
   );
@@ -67,5 +80,6 @@ const s = StyleSheet.create({
   h1: { marginTop: 12, fontFamily: font.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.6, color: colors.ink },
   loading: { marginTop: 40 },
   gap: { marginTop: 16 },
+  go: { marginTop: 20 },
   none: { marginTop: 32, textAlign: 'center', fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
 });

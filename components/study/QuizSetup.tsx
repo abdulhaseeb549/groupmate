@@ -139,7 +139,7 @@ export function QuizSetup({
             <CircleButton onPress={onBack} label="Close" glyph="close" />
           </View>
           <Text style={styles.h1} accessibilityRole="header">
-            Make a quiz
+            Make questions
           </Text>
         </Rise>
 

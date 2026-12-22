@@ -15,6 +15,7 @@ import { useNavigation } from '../../state/NavigationProvider';
 import { useOptionalProject } from '../../state/ProjectRepository';
 import { Pack, packApi } from '../../state/studyPack';
 import { loadTricks } from '../../state/tricks';
+import { useKnownCounts } from '../../state/knownCounts';
 import { useSyllabusPercent } from '../../state/weekStats';
 import { daysUntil, ymd } from '../../state/deadlines';
 import { colors, look } from '../../theme';
@@ -25,15 +26,16 @@ import { Ring, subjectHues } from './frontParts';
 import { ClassSetsCard, useSharedSets } from './ClassSets';
 import { GroupWork } from './GroupWork';
 import { LastOpened } from './lastOpened';
-import { useBooks, useUpcomingExams } from './studyFacts';
+import { fetchUpcomingExams, useBooks, useUpcomingExams } from './studyFacts';
 import { card, ErrorNote, font } from './ui';
 
 /**
  * Board TStudy2, the Study tab's first screen: the periwinkle header with
- * "Join a quiz" and the two action cards (Snap your notes, Practise MCQs),
- * then on the sheet: the chapter you were on (Continue), My subjects (from
- * the syllabus), Books / Notes / Syllabus / Exams / Mistakes / Tricks
- * (board PrepStudy, 8 Dec), and Group work.
+ * "Friend's code" and the two action cards (Snap your notes, Practise
+ * questions), then on the sheet: the chapter you were on (Continue), My
+ * subjects (from the syllabus), Books / Notes / Syllabus / Exams / Mistakes /
+ * Tricks (board PrepStudy, 8 Dec), each only once it holds something (22 Dec),
+ * and Group work.
  *
  * On a new student's first day (22 Dec) it is shorter: the first five
  * questions with their mistakes, My subjects, and one row for friends.
@@ -69,7 +71,8 @@ export function StudyFront({
   const { openPack, openAgent, packRoute, agentRoutes } = useNavigation();
   // Read again whenever the books / syllabus / pack screens close.
   const packOpen = packRoute !== null;
-  const first = useFirstDay(useAuth().session?.user.id, packOpen);
+  const userId = useAuth().session?.user.id;
+  const first = useFirstDay(userId, packOpen);
   const hasProject = useOptionalProject() !== null;
   const firstDay = first && !hasProject ? first : null;
   const syllabus = useSyllabusPercent(!packOpen, packOpen);
@@ -114,7 +117,40 @@ export function StudyFront({
   const scrim = useHeaderScrim();
   const continueChapter = chapters && chapters.length > 0 ? chapters.find((c) => c.key === lastOpened?.key) ?? chapters[0] : null;
   const continueAt = continueChapter && lastOpened?.key === continueChapter.key ? lastOpened.at : null;
-  const noteSets = chapters ? chapters.filter((c) => c.notesFrom !== null).length : null;
+  const hasUnits = syllabus ? syllabus.subjects.some((x) => x.units > 0) : null;
+
+  // Each tile's number, the last known one until this visit's read lands.
+  // Null = not known (the list also comes back empty when it couldn't be read).
+  const counts = useKnownCounts('study', userId, {
+    books: books ? books.length : null,
+    notes: chapters && !error ? chapters.filter((c) => c.notesFrom !== null).length : null,
+    // -1: no syllabus yet. 0% is one that is there and not started.
+    syllabus: syllabus ? (hasUnits ? (syllabus.percent ?? 0) : -1) : null,
+    exams: exams ? exams.count : null,
+    mistakes,
+    tricks,
+  });
+  // Tapped before this visit's read has landed: read them first (not "Add an exam" for someone who has one).
+  function openExams() {
+    void Promise.resolve(exams ?? fetchUpcomingExams().catch(() => null)).then((e) => openAgent(e?.nextId ? { name: 'exam', examId: e.nextId } : { name: 'examAdd' }));
+  }
+  // Only what holds something (22 Dec): books and exams are added from "+", the syllabus from My subjects.
+  const tiles = (
+    [
+      { key: 'books', label: 'Books', icon: 'book', hue: SKY, onPress: () => openPack({ name: 'books' }) },
+      { key: 'notes', label: 'Notes', icon: 'note', hue: BUTTER, onPress: onNotes },
+      { key: 'syllabus', label: 'Syllabus', icon: 'checkCircle', hue: MINT, onPress: () => openPack({ name: hasUnits === false ? 'syllabus' : 'mySyllabus' }) },
+      {
+        key: 'exams',
+        label: 'Exams',
+        icon: 'paper',
+        hue: CORAL,
+        onPress: openExams,
+      },
+      { key: 'mistakes', label: 'Mistakes', icon: 'retry', hue: LAV, onPress: onMistakes },
+      { key: 'tricks', label: 'Tricks', icon: 'bulb', hue: PEACH, onPress: () => openPack({ name: 'tricks' }) },
+    ] as { key: keyof typeof counts; label: string; icon: FrontIconName; hue: Hue; onPress: () => void }[]
+  ).filter((t) => (t.key === 'syllabus' ? (counts.syllabus ?? -1) >= 0 : (counts[t.key] ?? 0) > 0));
 
   return (
     <>
@@ -139,11 +175,11 @@ export function StudyFront({
             <PressScale
               onPress={onJoin}
               accessibilityRole="button"
-              accessibilityLabel="Join a friend's quiz with a code"
+              accessibilityLabel="Friend's code"
               style={styles.glass}
             >
               <FrontIcon name="team" size={16} color="#FFFFFF" strokeWidth={2} />
-              <Text style={styles.glassText}>Join a quiz</Text>
+              <Text style={styles.glassText}>Friend's code</Text>
             </PressScale>
           </View>
         </Rise>
@@ -161,8 +197,8 @@ export function StudyFront({
           </Rise>
           <Rise delay={80} style={styles.actWrap}>
             <ActionCard
-              label={'Practise\nMCQs'}
-              a11y="Practise MCQs"
+              label={'Practise\nquestions'}
+              a11y="Practise questions"
               icon="list"
               circle={colors.green}
               ink="#FFFFFF"
@@ -218,56 +254,21 @@ export function StudyFront({
           </Rise>
         ) : (
           <>
-            <View style={styles.lib}>
-              <Tile
-                label="Books"
-                value={books ? String(books.length) : '–'}
-                icon="book"
-                hue={SKY}
-                delay={140}
-                onPress={() => openPack({ name: 'books' })}
-              />
-              <Tile
-                label="Notes"
-                value={noteSets === null ? '–' : String(noteSets)}
-                icon="note"
-                hue={BUTTER}
-                delay={170}
-                onPress={onNotes}
-              />
-              <Tile
-                label="Syllabus"
-                value={syllabus?.percent != null ? `${syllabus.percent}%` : '–'}
-                icon="checkCircle"
-                hue={MINT}
-                delay={200}
-                onPress={() => openPack(syllabus?.subjects.some((x) => x.units > 0) ? { name: 'mySyllabus' } : { name: 'syllabus' })}
-              />
-              <Tile
-                label="Exams"
-                value={exams ? String(exams.count) : '–'}
-                icon="paper"
-                hue={CORAL}
-                delay={230}
-                onPress={() => openAgent(exams?.nextId ? { name: 'exam', examId: exams.nextId } : { name: 'examAdd' })}
-              />
-              <Tile
-                label="Mistakes"
-                value={mistakes === null ? '–' : String(mistakes)}
-                icon="retry"
-                hue={LAV}
-                delay={260}
-                onPress={onMistakes}
-              />
-              <Tile
-                label="Tricks"
-                value={tricks === null ? '–' : String(tricks)}
-                icon="bulb"
-                hue={PEACH}
-                delay={290}
-                onPress={() => openPack({ name: 'tricks' })}
-              />
-            </View>
+            {tiles.length > 0 ? (
+              <View style={styles.lib}>
+                {tiles.map((t, i) => (
+                  <Tile
+                    key={t.key}
+                    label={t.label}
+                    value={t.key === 'syllabus' ? `${counts.syllabus}%` : String(counts[t.key])}
+                    icon={t.icon}
+                    hue={t.hue}
+                    delay={140 + i * 30}
+                    onPress={t.onPress}
+                  />
+                ))}
+              </View>
+            ) : null}
 
             <Rise delay={320}>
               <View style={styles.lab}>

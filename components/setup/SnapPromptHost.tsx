@@ -14,7 +14,7 @@ import { markSnapPrompted, SnapPrompt, snapPromptDue } from '../../state/snapPro
 import { colors, look } from '../../theme';
 
 /**
- * "Snap today's notes" when the app opens (state/snapPrompt.ts says when):
+ * "Snap your notes" when the app opens (state/snapPrompt.ts says when):
  * a small sheet over whatever is on screen, once a day until today's pack is
  * made. Snap notes opens the snap page, as the reminder's tap does. Waits for
  * the loading screen to go, and never comes over the snap page itself, focus
@@ -95,7 +95,7 @@ export function SnapPromptSheet({ prompt, onLater, onSnap }: { prompt: SnapSheet
     if (prompt) setShown(prompt);
   }, [prompt]);
   const names = shown?.names ?? [];
-  const title = shown?.title ?? "Snap today's notes";
+  const title = shown?.title ?? 'Snap your notes';
   const sub = shown?.sub ?? (names.length > 0 ? names.join('  ·  ') : null);
 
   return (

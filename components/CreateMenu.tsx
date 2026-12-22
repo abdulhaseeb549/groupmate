@@ -78,7 +78,7 @@ function Tile({
 
 /**
  * The bar's "+" opens this (board TPlus2): a white panel of five tiles over
- * the dimmed, blurred page — Snap your notes across the top, then Add a test,
+ * the dimmed, blurred page — Snap your notes across the top, then Add an exam,
  * Add a deadline, Add a book and Make a quiz. The bar stays crisp on top and
  * its "+" turns into a dark "×" in the same spot to close it.
  */
@@ -143,12 +143,12 @@ export function CreateMenu({ visible, onClose, active, onSelect, chatUnread }: P
         <View accessibilityRole="menu" accessibilityLabel="Create" style={styles.panel}>
           <Tile label="Snap your notes" tone={BUTTER} path={P_CAMERA} wide onPress={pick(() => openPack({ name: 'learned' }))} />
           <View style={styles.row}>
-            <Tile label="Add a test" tone={CORAL} path={P_FLAG} onPress={pick(() => openAgent({ name: 'examAdd' }))} />
+            <Tile label="Add an exam" tone={CORAL} path={P_FLAG} onPress={pick(() => openAgent({ name: 'examAdd' }))} />
             <Tile label="Add a deadline" tone={LAV} path={P_CAL} onPress={pick(openAddDeadline)} />
           </View>
           <View style={styles.row}>
             <Tile label="Add a book" tone={SKY} path={P_BOOK} onPress={pick(() => openPack({ name: 'addBook' }))} />
-            <Tile label="Make a quiz" tone={MINT} path={P_LIST} onPress={pick(goToNewQuiz)} />
+            <Tile label="Make questions" tone={MINT} path={P_LIST} onPress={pick(goToNewQuiz)} />
           </View>
         </View>
       </Animated.View>

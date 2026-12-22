@@ -537,7 +537,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
       setError('Pick a topic, or snap a page.');
       return;
     }
-    setMaking('Making your pack');
+    setMaking("Making today's prep");
     const saved = await packApi.saveLearned({ notebookText, topics });
     if (!alive.current) return;
     if (!saved.ok) {
@@ -781,7 +781,7 @@ export function PackScreen({ route }: { route: PackRoute }) {
       }, 4000);
     const missed = qs.filter((_, i) => !right[i]);
     setSheet({
-      title: done.kind === 'fix' ? "Today's prep · Missed ones" : "Today's prep",
+      title: done.kind === 'fix' ? "Today's prep · Mistakes" : "Today's prep",
       score,
       total: qs.length,
       bestStreak: best,

@@ -167,12 +167,12 @@ function moodOf(score: number, total: number): Mood {
 /** The line under the headline: only what the numbers say. */
 function subLine(mood: Mood, score: number, total: number): string {
   const missed = Math.max(0, total - score);
-  if (mood === 'great') return missed === 0 ? 'Every one right' : `Only ${missed} missed`;
+  if (mood === 'great') return missed === 0 ? 'Every one right' : `Only ${missed} ${missed === 1 ? 'mistake' : 'mistakes'}`;
   if (mood === 'okay') {
     const need = Math.max(1, Math.ceil(total * 0.8 - 1e-9) - score);
     return `${need} more for Nailed it`;
   }
-  return `${missed} to fix, one at a time`;
+  return `${missed} ${missed === 1 ? 'mistake' : 'mistakes'} to fix`;
 }
 
 export function QuizResult({
@@ -278,7 +278,7 @@ export function QuizResult({
             {quizId ? (
               <View style={children ? styles.friendsGap : null}>
                 <View style={styles.lab}>
-                  <Text style={styles.labText}>Friends on this quiz</Text>
+                  <Text style={styles.labText}>Friends' scores</Text>
                   {rows && rows.length > 0 ? <Text style={styles.labText}>{rows.length} played</Text> : null}
                 </View>
                 <View style={styles.board}>
@@ -325,7 +325,7 @@ export function QuizResult({
         {fixFirst && onFix ? (
           <>
             <SoftButton label="Done" onPress={onDone} />
-            <PrimaryButton label={missed === 1 ? 'Redo the wrong one' : `Redo the ${missed} wrong ones`} onPress={onFix} style={styles.flex} />
+            <PrimaryButton label={`Redo ${missed} ${missed === 1 ? 'mistake' : 'mistakes'}`} onPress={onFix} style={styles.flex} />
           </>
         ) : (
           <>

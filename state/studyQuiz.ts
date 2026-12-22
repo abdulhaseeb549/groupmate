@@ -288,7 +288,7 @@ export async function generateQuiz(input: GenerateQuizInput): Promise<GenerateRe
     return { quiz: null, error: message ?? 'Could not reach the AI right now.' };
   }
   if (!data || data.error || !data.extracted) {
-    return { quiz: null, error: data?.error ?? 'Something went wrong generating that quiz.' };
+    return { quiz: null, error: data?.error ?? 'Something went wrong making the questions.' };
   }
 
   // A figure question gets its picture from the figures this request sent.
@@ -331,7 +331,7 @@ export async function generateNotes(
     return { pages: null, error: error.message ?? 'Could not reach the AI right now.' };
   }
   if (!data || data.error || !data.extracted) {
-    return { pages: null, error: data?.error ?? 'Something went wrong writing those pointers.' };
+    return { pages: null, error: data?.error ?? 'Something went wrong making the notes.' };
   }
   return { pages: data.extracted.pages, error: null };
 }
@@ -397,7 +397,7 @@ export async function commitQuiz(
     const idAt = new Map(((savedRows ?? []) as { id: string; position: number }[]).map((r) => [r.position, r.id]));
     return { quizId: quizRow.id as string, questionIds: rows.map((r) => idAt.get(r.position) ?? null), error: null };
   } catch (err) {
-    return { quizId: null, questionIds: [], error: err instanceof Error ? err.message : 'Could not save this quiz.' };
+    return { quizId: null, questionIds: [], error: err instanceof Error ? err.message : 'Could not save these questions.' };
   }
 }
 
@@ -639,12 +639,12 @@ export async function generateQuizParts(
           questions.push(q);
         }
       }
-      if (questions.length > 0) onProgress({ title: title || 'Quiz', questions: [...questions] }, settled, partCount);
+      if (questions.length > 0) onProgress({ title: title || 'Questions', questions: [...questions] }, settled, partCount);
     })
   );
 
-  if (questions.length === 0) return { quiz: null, error: firstError ?? 'Something went wrong generating that quiz.' };
-  return { quiz: { title: title || 'Quiz', questions }, error: null };
+  if (questions.length === 0) return { quiz: null, error: firstError ?? 'Something went wrong making the questions.' };
+  return { quiz: { title: title || 'Questions', questions }, error: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -695,7 +695,7 @@ export async function joinQuiz(code: string): Promise<{ quizId: string | null; e
     return {
       quizId: null,
       error: notFound
-        ? 'No quiz has that code. Check it and try again.'
+        ? 'That code did not work. Check it and try again.'
         : tooMany
           ? 'Too many wrong codes. Try again in an hour.'
           : 'Could not join. Try again.',

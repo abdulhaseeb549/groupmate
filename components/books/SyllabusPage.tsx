@@ -165,7 +165,7 @@ export function SyllabusPage({
 
       <BottomBar bottomInset={bottomInset}>
         <PrimaryButton
-          label="What I learned today"
+          label="Today's prep"
           onPress={onLearned}
           trailing={<Glyph name="arrowRight" size={20} color="#FFFFFF" strokeWidth={2.4} />}
           style={s.flex}

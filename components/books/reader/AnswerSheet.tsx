@@ -201,7 +201,7 @@ export function AnswerSheet({
                 style={[s.chip, mcqBusy && s.dim]}
               >
                 <CheckCircle />
-                <Text style={s.chipText}>Make 3 MCQs</Text>
+                <Text style={s.chipText}>Make 3 questions</Text>
               </PressScale>
             </View>
           ) : null}

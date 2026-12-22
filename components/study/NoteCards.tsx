@@ -35,7 +35,7 @@ const PANEL_MIN = 132;
 const NAMES: Record<NoteKind, string> = {
   short: 'In short',
   remember: 'Remember',
-  trick: 'Memory trick',
+  trick: 'Trick',
   question: 'Quick question',
 };
 

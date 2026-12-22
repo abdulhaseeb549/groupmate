@@ -245,7 +245,7 @@ export function setShareMessage(title: string, count: number, code: string): str
   return (
     `Try my "${title}" MCQs on CapBuddy: ${count} questions, the same for everyone.\n` +
     `${setLink(code)}\n\n` +
-    `No link? Open CapBuddy, tap Study, then Join a quiz, and type ${code}.`
+    `No link? Open CapBuddy, tap Study, then Friend's code, and type ${code}.`
   );
 }
 

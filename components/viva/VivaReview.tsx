@@ -199,7 +199,7 @@ export function VivaReview({
         <Rise delay={220}>
           <View style={[r.lab, r.labGap]}>
             <Text style={r.h2} accessibilityRole="header">
-              What you missed
+              Mistakes
             </Text>
           </View>
           <View style={r.cards}>
@@ -329,7 +329,7 @@ function MissCard({
               </View>
               {ex.explained.trick ? (
                 <View style={r.trick}>
-                  <Text style={r.trickLabel}>Remember it</Text>
+                  <Text style={r.trickLabel}>Trick</Text>
                   <Text style={r.trickText}>{ex.explained.trick}</Text>
                 </View>
               ) : null}

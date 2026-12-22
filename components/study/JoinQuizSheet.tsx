@@ -48,7 +48,7 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
         <View style={styles.head}>
           <View style={styles.headText}>
             <Text style={styles.h2} accessibilityRole="header">
-              Join a quiz
+              Friend's code
             </Text>
           </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.circle} hitSlop={4}>
@@ -56,7 +56,6 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
           </Pressable>
         </View>
         <View style={styles.body}>
-          <Text style={styles.lab}>Your friend's code</Text>
           <TextInput
             value={clean}
             onChangeText={setCode}
@@ -68,7 +67,7 @@ export function JoinQuizSheet({ visible, onClose, onJoined }: Props) {
             placeholderTextColor={look.soft}
             selectionColor={colors.purple}
             style={styles.input}
-            accessibilityLabel="Quiz code"
+            accessibilityLabel="Friend's code"
             onSubmitEditing={join}
           />
           {error ? <Text style={[styles.m, styles.error]}>{error}</Text> : null}

@@ -152,7 +152,7 @@ export function QuizPlayer({
               <View style={styles.pDecoInner} />
             </View>
             <View style={styles.pTop}>
-              <CircleButton onPress={onExit} label="Exit quiz" glyph="close" tone="onColor" />
+              <CircleButton onPress={onExit} label="Exit" glyph="close" tone="onColor" />
               <Segments total={total} index={index} />
               {clock ? <ClockRing leftMs={timeLeftMs} totalMs={timeTotalMs} paused={clockPaused} /> : null}
             </View>
@@ -219,7 +219,7 @@ export function QuizPlayer({
   return (
     <View style={styles.flex}>
       <View style={[styles.topb, { paddingTop: topInset + 20 }]}>
-        <CircleButton onPress={onExit} label="Exit quiz" glyph="close" />
+        <CircleButton onPress={onExit} label="Exit" glyph="close" />
         <ProgressLine
           progress={(index + (locked ? 1 : 0)) / Math.max(1, total)}
           label={`${index + 1} / ${total}`}

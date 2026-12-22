@@ -18,8 +18,8 @@ function todayYmd(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Exams from today on, soonest first. */
-export async function fetchUpcomingExams(): Promise<UpcomingExams> {
+/** Exams from today on, soonest first; null when they couldn't be read. */
+export async function fetchUpcomingExams(): Promise<UpcomingExams | null> {
   if (studyFactsDevOverrides.upcomingExams) return studyFactsDevOverrides.upcomingExams();
   const { data, error } = await supabase
     .from('exams')
@@ -27,18 +27,18 @@ export async function fetchUpcomingExams(): Promise<UpcomingExams> {
     .gte('exam_on', todayYmd())
     .order('exam_on')
     .limit(50);
-  if (error || !data) return { count: 0, nextId: null };
+  if (error || !data) return null;
   return { count: data.length, nextId: (data[0]?.id as string | undefined) ?? null };
 }
 
-/** Null until the first read lands; read again whenever `refreshKey` changes. */
+/** Null until the first read lands (or if it fails); read again whenever `refreshKey` changes. */
 export function useUpcomingExams(refreshKey?: unknown): UpcomingExams | null {
   const [value, setValue] = useState<UpcomingExams | null>(null);
   useEffect(() => {
     let alive = true;
     fetchUpcomingExams()
-      .then((v) => alive && setValue(v))
-      .catch(() => alive && setValue({ count: 0, nextId: null }));
+      .then((v) => alive && v && setValue(v))
+      .catch(() => {});
     return () => {
       alive = false;
     };

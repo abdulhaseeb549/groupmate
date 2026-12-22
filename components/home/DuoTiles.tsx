@@ -3,6 +3,8 @@ import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PressScale } from './homeMotion';
 import { Flame, LineIcon, MiniRoad, NotePage, TimetableArt } from './homeArt';
+import { useAuth } from '../../state/AuthProvider';
+import { useKnownCounts } from '../../state/knownCounts';
 import { useNavigation } from '../../state/NavigationProvider';
 import { prepShape } from '../../state/prep';
 import { VIVA_DEFAULT } from '../../state/viva';
@@ -12,9 +14,10 @@ import { colors, look } from '../../theme';
 
 /**
  * Board TToday3's two tall tiles: Today's prep (butter, the notebook page
- * with a camera; board PrepToday: its minutes and parts) and Study path
+ * with a camera; board PrepToday: its minutes and parts) and Streak
  * (lavender, the short road). Before there is a timetable, the prep's place
- * offers the timetable photo instead.
+ * offers the timetable photo instead. The streak comes with the first study
+ * day (22 Dec: no empty tiles); until then the first tile has the full width.
  */
 
 const MANROPE = {
@@ -36,10 +39,14 @@ type Props = {
 };
 
 export function DuoTiles({ noTimetable, onTimetable, studyPath, onStudyPath }: Props) {
+  const userId = useAuth().session?.user.id;
+  // Any study day in the last weeks: a streak running, or one that broke.
+  const known = useKnownCounts('streak', userId, { days: studyPath ? (studyPath.streak > 0 || studyPath.broken ? 1 : 0) : null });
+  const wide = !known.days;
   return (
     <View style={styles.duo}>
-      {noTimetable ? <TimetableTile onPress={onTimetable} /> : <PackTile />}
-      <StudyPathTile path={studyPath} onPress={onStudyPath} />
+      {noTimetable ? <TimetableTile onPress={onTimetable} wide={wide} /> : <PackTile wide={wide} />}
+      {wide ? null : <StreakTile path={studyPath} onPress={onStudyPath} />}
     </View>
   );
 }
@@ -62,8 +69,8 @@ export function FirstDayTiles({ onTimetable, syllabusSub, onSyllabus }: { onTime
   );
 }
 
-/** Today's prep: opens it (or "What did you learn today?" before there is one), as the old pack card did. */
-function PackTile() {
+/** Today's prep: opens it, or the page that makes it before there is one. */
+function PackTile({ wide }: { wide: boolean }) {
   const { openPack, packRoute } = useNavigation();
   const [pack, setPack] = useState<Pack | null | undefined>(undefined);
   const load = useCallback(async () => {
@@ -76,22 +83,21 @@ function PackTile() {
   }, [packRoute, load]);
 
   const done = !!pack?.doneAt;
-  // The prep's parts (PackView): Recap, Remember it when it has tricks, MCQs, and short answers and the viva call when it has them.
+  // The prep's parts (PackView): Notes, Tricks when it has some, MCQs, and short answers and the viva call when it has them.
   const hasWritten = !!pack && (!!pack.writtenQuizId || (pack.writtenCount ?? 0) > 0);
   const vivaCount = pack ? (pack.vivaCount ?? (pack.vivaQuizId ? VIVA_DEFAULT : 0)) : 0;
   const shape = pack ? prepShape(pack, hasWritten, vivaCount) : null;
-  const sub = pack && shape ? (done ? 'Done for today' : `${shape.minutes} min · ${shape.parts} parts`) : 'What did you learn?';
+  const sub = pack && shape ? (done ? 'Done for today' : `${shape.minutes} min · ${shape.parts} parts`) : 'Snap your notes';
 
   return (
     <Tall
       tone={BUTTER}
       onPress={() => openPack(pack ? { name: 'pack', packId: pack.id, step: done ? 'done' : undefined } : { name: 'learned' })}
-      accessibilityLabel={
-        pack ? `Today's prep. ${sub}` : "Today's prep. What did you learn today?"
-      }
+      wide={wide}
+      accessibilityLabel={`Today's prep. ${sub}`}
       accessibilityHint={pack ? "Opens today's prep" : 'Snap your notebook or pick the topics'}
       art={
-        <View style={styles.pageWrap} pointerEvents="none">
+        <View style={wide ? styles.pageWrapWide : styles.pageWrap} pointerEvents="none">
           <View style={styles.page}>
             <NotePage />
             <View style={styles.cam}>
@@ -107,14 +113,15 @@ function PackTile() {
   );
 }
 
-function TimetableTile({ onPress }: { onPress: () => void }) {
+function TimetableTile({ onPress, wide = false }: { onPress: () => void; wide?: boolean }) {
   return (
     <Tall
       tone={BUTTER}
       onPress={onPress}
+      wide={wide}
       accessibilityLabel="Snap your timetable. One photo fills in every class for the term"
       art={
-        <View style={styles.pageWrap} pointerEvents="none">
+        <View style={wide ? styles.pageWrapWide : styles.pageWrap} pointerEvents="none">
           <View style={[styles.page, styles.timetable]}>
             <TimetableArt />
             <View style={styles.cam}>
@@ -140,8 +147,8 @@ function Road({ past, todayDone }: { past: boolean[]; todayDone: boolean }) {
   );
 }
 
-/** Study path: the last three days, today and tomorrow, and the streak. Same tap as before. */
-function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () => void }) {
+/** The streak: the last three days, today and tomorrow, and the days in a row. */
+function StreakTile({ path, onPress }: { path: StudyPath | null; onPress: () => void }) {
   const streak = path?.streak ?? null;
   const todayDone = path?.todayDone ?? false;
   const sub =
@@ -151,10 +158,10 @@ function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () 
     <Tall
       tone={LAV}
       onPress={onPress}
-      accessibilityLabel={['Study path', sub.trim(), spokenStreak].filter(Boolean).join('. ')}
+      accessibilityLabel={['Streak', sub.trim(), spokenStreak].filter(Boolean).join('. ')}
       accessibilityHint={path?.todayPack ? "Opens today's prep" : 'Opens Study'}
       art={<Road past={path ? path.past.map((d) => d.done) : [false, false, false]} todayDone={todayDone} />}
-      title="Study path"
+      title="Streak"
       sub={sub}
       big={streak === null ? null : { n: streak, word: streak === 1 ? 'day' : 'days', flame: true }}
     />
@@ -170,6 +177,7 @@ function Tall({
   title,
   sub,
   big,
+  wide = false,
 }: {
   tone: [string, string];
   onPress: () => void;
@@ -179,6 +187,8 @@ function Tall({
   title: string;
   sub: string;
   big: { n: number; word: string; flame?: boolean } | null;
+  /** Alone on its row: shorter, its picture on the right. */
+  wide?: boolean;
 }) {
   return (
     <PressScale
@@ -187,7 +197,7 @@ function Tall({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       containerStyle={styles.cell}
-      style={styles.tile}
+      style={[styles.tile, wide && styles.tileWide]}
     >
       <LinearGradient pointerEvents="none" colors={tone} style={[StyleSheet.absoluteFill, styles.fill]} />
       {art}
@@ -239,6 +249,9 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     padding: 14,
   },
+  tileWide: {
+    height: 136,
+  },
   fill: {
     borderRadius: 26,
     zIndex: -1,
@@ -247,6 +260,12 @@ const styles = StyleSheet.create({
   pageWrap: {
     position: 'absolute',
     left: 16,
+    top: -14,
+  },
+  // Alone on its row: on the right, clear of the arrow in the corner.
+  pageWrapWide: {
+    position: 'absolute',
+    right: 88,
     top: -14,
   },
   page: {

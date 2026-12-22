@@ -278,7 +278,7 @@ export function SharedSetScreen({ quizId, back: backTo = null }: { quizId: strin
       <QuizResult
         topInset={insets.top}
         bottomInset={insets.bottom}
-        title={result.wasFix ? `${set.title} · Missed ones` : set.title}
+        title={result.wasFix ? `${set.title} · Mistakes` : set.title}
         total={result.total}
         score={result.score}
         bestStreak={result.bestStreak}

@@ -184,19 +184,19 @@ export function nextPart(parts: ChapterPart[]): ChapterPart | null {
 export function partText(p: ChapterPart, ch: Chapter): { title: string; sub: string } {
   if (p.kind === 'notes') {
     const n = p.quiz.noteCount;
-    return { title: 'Points to remember', sub: `${n} ${n === 1 ? 'card' : 'cards'}` };
+    return { title: 'Notes', sub: `${n} ${n === 1 ? 'card' : 'cards'}` };
   }
   if (p.kind === 'mcq') {
     const q = p.quiz;
     const many = ch.mcq.length > 1;
     const level = q.difficulty.charAt(0).toUpperCase() + q.difficulty.slice(1);
-    const title = q.joined ? "Friend's MCQ quiz" : many ? `MCQ quiz · ${level}` : 'MCQ quiz';
+    const title = q.joined ? "Friend's MCQs" : many ? `MCQs · ${level}` : 'MCQs';
     const tail = q.bestScore != null ? `best ${q.bestScore}/${q.questionCount}` : level;
     return { title, sub: `${q.questionCount} questions · ${tail}` };
   }
   const w = p.written;
   const minutes = Math.max(1, Math.round((w.totalMarks * SECONDS_PER_MARK) / 60));
-  const title = MISSED.test(w.title.trim()) ? 'Practise what I missed' : 'Written answers';
+  const title = MISSED.test(w.title.trim()) ? 'Your mistakes' : 'Written questions';
   const tail = w.bestMarks != null ? `best ${formatMarks(w.bestMarks)}/${w.totalMarks}` : `about ${minutes} min`;
   return { title, sub: `${w.questionCount} questions · ${tail}` };
 }

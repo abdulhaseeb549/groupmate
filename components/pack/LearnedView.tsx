@@ -279,7 +279,7 @@ export function LearnedView({
               </View>
             </View>
             <Text style={s.title} accessibilityRole="header">
-              What you learned today
+              Today's prep
             </Text>
 
             {photos.length === 0 ? (
@@ -421,7 +421,7 @@ export function LearnedView({
 
       <BottomBar bottomInset={bottomInset}>
         <PrimaryButton
-          label={making ?? 'Make notes and MCQs'}
+          label={making ?? "Make today's prep"}
           onPress={() => onMake(kept)}
           disabled={!canMake && !busy}
           loading={busy}

@@ -8,13 +8,13 @@ import { PressScale, Rise } from '../home/homeMotion';
 import { loadMistakes, Mistake, mistakeState, RETEST_SIZE, whenGroup } from '../../state/mistakes';
 import { ExtractedQuestion } from '../../state/studyQuiz';
 import { colors, look } from '../../theme';
-import { CircleButton, ErrorNote, font, tint } from './ui';
+import { CircleButton, ErrorNote, font, PrimaryButton, tint } from './ui';
 import { useRecordScreen } from '../../state/appEvents';
 
 /**
  * Board PrepMistakes (his pick 8 Dec): the Mistakes notebook, a page under
  * the Study tab. Every MCQ still open (state/mistakes), a chip per subject,
- * the Re-test card (the newest ten, played as a set: each answer is saved,
+ * the Redo card (the newest ten, played as a set: each answer is saved,
  * so two rights take a mistake out), then the mistakes by day: what was
  * picked, the right answer, why, and where it is in the book.
  */
@@ -23,8 +23,10 @@ type Props = {
   topInset: number;
   bottomInset: number;
   onBack: () => void;
-  /** Re-test: these questions as a set. */
+  /** Redo: these questions as a set. */
   onRetest: (questions: ExtractedQuestion[]) => void;
+  /** With no mistakes: to Questions. */
+  onPractise: () => void;
 };
 
 /** The quiz clock gives 40 s a question (StudyScreen's SECONDS_PER_QUESTION). */
@@ -53,7 +55,7 @@ function Icon({ d, size, color, sw = 2, fill = false }: { d: string; size: numbe
   );
 }
 
-export function MistakesView({ topInset, bottomInset, onBack, onRetest }: Props) {
+export function MistakesView({ topInset, bottomInset, onBack, onRetest, onPractise }: Props) {
   useRecordScreen('mistakes');
   const [list, setList] = useState<Mistake[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,14 +153,19 @@ export function MistakesView({ topInset, bottomInset, onBack, onRetest }: Props)
       {list === null ? (
         <ActivityIndicator color={colors.purple} style={styles.loading} />
       ) : shown.length === 0 ? (
-        error ? null : <Text style={styles.none}>No mistakes yet</Text>
+        error ? null : (
+          <>
+            <Text style={styles.none}>No mistakes yet</Text>
+            <PrimaryButton label="Practise questions" onPress={onPractise} style={styles.noneGo} />
+          </>
+        )
       ) : (
         <>
           <Rise delay={40}>
             <PressScale
               onPress={() => onRetest(retest)}
               accessibilityRole="button"
-              accessibilityLabel={`Re-test ${retest.length} of your mistakes, ${retestMinutes(retest.length)} minutes`}
+              accessibilityLabel={`Redo ${retest.length} of your mistakes, ${retestMinutes(retest.length)} minutes`}
               style={styles.retestShadow}
             >
               <LinearGradient colors={['#F3F2FF', look.lavender]} style={styles.retest}>
@@ -166,7 +173,7 @@ export function MistakesView({ topInset, bottomInset, onBack, onRetest }: Props)
                   <Icon d={ICON.redo} size={30} color={look.lavenderInk} />
                 </View>
                 <View style={styles.retestText}>
-                  <Text style={styles.retestEyebrow}>RE-TEST</Text>
+                  <Text style={styles.retestEyebrow}>REDO</Text>
                   <Text style={styles.retestTitle}>
                     {retest.length === 1 ? '1 of your mistakes' : `${retest.length} of your mistakes`}
                   </Text>
@@ -289,6 +296,7 @@ const styles = StyleSheet.create({
   chipCountOn: { color: 'rgba(255,255,255,0.72)' },
   errorGap: { marginTop: 16 },
   loading: { marginTop: 40 },
+  noneGo: { marginTop: 20 },
   none: { marginTop: 32, textAlign: 'center', fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
   retestShadow: {
     marginTop: 20,

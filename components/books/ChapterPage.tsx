@@ -356,7 +356,7 @@ export function ChapterPage({
       difficulty: done.difficulty,
       title:
         done.kind === 'fix'
-          ? `${chapter.title} · Missed ones`
+          ? `${chapter.title} · Mistakes`
           : done.kind === 'set'
           ? `${chapter.title} · ${difficultyWord(done.difficulty)}`
           : done.kind === 'mcq'
@@ -634,9 +634,9 @@ export function ChapterPage({
 
   let bottom: { label: string; onPress: () => void; loading?: boolean; icon?: GlyphName } | null = null;
   if (shownTab === 'revise') {
-    bottom = { label: `Test yourself · ${TEST_COUNT} MCQs`, onPress: () => void test(), loading: testLoading };
+    bottom = { label: `Revise · ${TEST_COUNT} MCQs`, onPress: () => void test(), loading: testLoading };
   } else if (!pack && pack !== undefined) {
-    bottom = { label: 'Make a pack on it', onPress: onPlay, icon: 'sparkles' };
+    bottom = { label: "Make today's prep", onPress: onPlay, icon: 'sparkles' };
   } else if (shownTab === 'notes' && pack && pack.notes.length > 0) {
     bottom = { label: 'Study the cards', onPress: () => setStage('notes') };
   } else if (shownTab === 'mcq' && pack) {
@@ -728,10 +728,10 @@ export function ChapterPage({
           ) : pack === undefined ? (
             <Loading />
           ) : !pack ? (
-            <Text style={s.empty}>No pack on this chapter yet.</Text>
+            <Text style={s.empty}>No prep yet</Text>
           ) : shownTab === 'notes' ? (
             pack.notes.length === 0 ? (
-              <Text style={s.empty}>No notes in this pack.</Text>
+              <Text style={s.empty}>No notes yet</Text>
             ) : (
               <Rise delay={80}>
                 <NotesPage notes={pack.notes} tone={tone} />
@@ -807,7 +807,7 @@ export function ChapterPage({
             />
             <MenuRow
               glyph="sparkles"
-              label="Make a new pack on it"
+              label="Make a new prep"
               rule
               onPress={() => {
                 setMenu(false);

@@ -132,7 +132,7 @@ export function slipFor(q: ExtractedQuestion, chosen: number | null, fromServer?
   return s || null;
 }
 
-/** BQuestion's white card: a navy star tile, "Your slip: …", and the explanation. */
+/** BQuestion's white card: a navy star tile, "Your mistake: …", and the explanation. */
 export function SlipCard({ slip, explanation }: { slip: string; explanation: string }) {
   return (
     <View style={[card, s.slip]} role="status">
@@ -140,7 +140,7 @@ export function SlipCard({ slip, explanation }: { slip: string; explanation: str
         <View style={s.slipMark}>
           <Sparkle size={14} color={look.sun} />
         </View>
-        <Text style={s.slipTitle}>Your slip: {slip}</Text>
+        <Text style={s.slipTitle}>Your mistake: {slip}</Text>
       </View>
       {explanation ? <Text style={s.slipBody}>{explanation}</Text> : null}
     </View>

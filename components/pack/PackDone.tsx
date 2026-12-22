@@ -129,7 +129,7 @@ export function PackDone({
           {slips.length > 0 ? (
             <>
               <Label right={<Text style={s.labRight}>come back tomorrow</Text>}>
-                {`${slips.length} ${slips.length === 1 ? 'slip' : 'slips'} to fix`}
+                {`${slips.length} ${slips.length === 1 ? 'mistake' : 'mistakes'} to fix`}
               </Label>
               <View style={[card, s.list]}>
                 {slips.map((slip, i) => (

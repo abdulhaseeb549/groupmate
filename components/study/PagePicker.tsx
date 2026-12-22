@@ -23,7 +23,7 @@ export function rangeProblem(range: PageRange | null, pageCount: number, limit: 
   if (!range) return 'Pick the pages to cover.';
   if (range.from < 1 || range.to > pageCount || range.from > range.to) return `Pages go from 1 to ${pageCount}.`;
   const n = range.to - range.from + 1;
-  if (n > limit) return `That's ${n} pages. Pick up to ${limit} for one quiz.`;
+  if (n > limit) return `That's ${n} pages. Pick up to ${limit}.`;
   return null;
 }
 

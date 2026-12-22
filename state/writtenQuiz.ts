@@ -151,7 +151,7 @@ export async function commitWritten(quiz: WrittenQuiz): Promise<{ quizId: string
     if (error) throw error;
     return { quizId: data.id as string, error: null };
   } catch (err) {
-    return { quizId: null, error: err instanceof Error ? err.message : 'Could not save this quiz.' };
+    return { quizId: null, error: err instanceof Error ? err.message : 'Could not save these questions.' };
   }
 }
 
