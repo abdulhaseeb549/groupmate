@@ -16,6 +16,8 @@ export type PackRoute =
   | { name: 'reader'; bookId: string }
   /** FSyllabus: add (or redo) the syllabus. */
   | { name: 'syllabus' }
+  /** A first-day MBBS, BAMS or BHMS student: the year, then its ready syllabus (CourseSyllabus). */
+  | { name: 'courseSyllabus' }
   /** The Syllabus page: subjects, units with ticks, a unit's topics. */
   | { name: 'mySyllabus' }
   /** Add a book from a PDF or photos. `opened`: with the PDF opened from another app (state/openedPdf). */

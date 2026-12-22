@@ -11,7 +11,7 @@ const MAX_BASE64 = 6_500_000;
 /** One page from the camera (a notebook page, a syllabus, a book page). */
 export async function takeStudyPhoto(): Promise<{ photo: StudyPhoto | null; error: string | null }> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) return { photo: null, error: 'GroupMate needs the camera to read your page.' };
+  if (!permission.granted) return { photo: null, error: 'CapBuddy needs the camera to read your page.' };
   const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.6, mediaTypes: ['images'] });
   if (result.canceled || !result.assets?.[0]) return { photo: null, error: null };
   return toPhoto(result.assets[0]);
@@ -20,7 +20,7 @@ export async function takeStudyPhoto(): Promise<{ photo: StudyPhoto | null; erro
 /** Several pages from the gallery, in the order picked. */
 export async function pickStudyPhotos(max: number): Promise<{ photos: StudyPhoto[]; error: string | null }> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) return { photos: [], error: 'GroupMate needs your photos to read those pages.' };
+  if (!permission.granted) return { photos: [], error: 'CapBuddy needs your photos to read those pages.' };
   const result = await ImagePicker.launchImageLibraryAsync({
     base64: true,
     quality: 0.6,

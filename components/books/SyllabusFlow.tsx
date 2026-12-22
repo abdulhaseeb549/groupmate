@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoider } from '../KeyboardAvoider';
 import { PressScale, Rise } from '../home/homeMotion';
+import { ReadRun, useReadRuns } from '../../state/bookPages';
 import { Book } from '../../state/books';
 import { ParsedSyllabus, subjectInitials, syllabusApi } from '../../state/syllabus';
 import { colors, look } from '../../theme';
@@ -288,7 +289,8 @@ function PickStep({
 
 function CheckStep({ parsed, sourceName, books }: { parsed: ParsedSyllabus; sourceName: string; books: Book[] }) {
   const units = parsed.subjects.reduce((n, x) => n + x.units.length, 0);
-  const statuses = parsed.subjects.map((x) => bookChip(x.existingSubjectId, books));
+  const runs = useReadRuns();
+  const statuses = parsed.subjects.map((x) => bookChip(x.existingSubjectId, books, runs));
   const withBook = statuses.filter((c) => c.kind !== 'add').length;
   return (
     <>
@@ -347,11 +349,11 @@ function CheckStep({ parsed, sourceName, books }: { parsed: ParsedSyllabus; sour
 
 type ChipKind = { kind: 'book' | 'notes' | 'reading' | 'add' };
 
-function bookChip(subjectId: string | null, books: Book[]): ChipKind {
+function bookChip(subjectId: string | null, books: Book[], runs: ReadonlyMap<string, ReadRun>): ChipKind {
   const mine = subjectId ? books.filter((b) => b.subjectId === subjectId) : [];
   if (mine.length === 0) return { kind: 'add' };
   if (mine.some((b) => b.status === 'ready' && b.kind !== 'notes')) return { kind: 'book' };
-  if (mine.some((b) => b.status === 'reading')) return { kind: 'reading' };
+  if (mine.some((b) => runs.get(b.id)?.running)) return { kind: 'reading' };
   if (mine.some((b) => b.kind === 'notes')) return { kind: 'notes' };
   return { kind: 'book' };
 }

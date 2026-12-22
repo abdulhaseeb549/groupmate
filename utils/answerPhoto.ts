@@ -11,7 +11,7 @@ export type AnswerPhoto = { base64: string; uri: string };
 export async function getAnswerPhoto(): Promise<{ photo: AnswerPhoto | null; error: string | null }> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) {
-    return { photo: null, error: 'GroupMate needs the camera to read your page.' };
+    return { photo: null, error: 'CapBuddy needs the camera to read your page.' };
   }
   const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.5, mediaTypes: ['images'] });
   if (result.canceled || !result.assets?.[0]) return { photo: null, error: null };

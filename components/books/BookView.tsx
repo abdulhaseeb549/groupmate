@@ -3,10 +3,11 @@ import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { PressScale, Rise } from '../home/homeMotion';
+import { BookReading, CHAPTER_PAGES } from '../../state/bookPages';
 import { Book, BookChapter } from '../../state/books';
 import { colors, look } from '../../theme';
-import { BottomBar, CircleButton, ErrorNote, font, Glyph, PlayMark, PrimaryButton, Sparkle, Spinner } from '../study/ui';
-import { CoverDrawing, coverMark, PillButton, ReviseIcon, Ring, TintSpinner } from './bookArt';
+import { BottomBar, CircleButton, ErrorNote, font, Glyph, PlayMark, PrimaryButton, SoftButton, Sparkle, Spinner } from '../study/ui';
+import { Art, CoverDrawing, coverMark, PillButton, ReviseIcon, Ring, TintSpinner } from './bookArt';
 import { bookSubjectCode, bookTone, ChapterStatus, pagesLabel, splitVolume } from './chapterStatus';
 
 /**
@@ -16,6 +17,10 @@ import { bookSubjectCode, bookTone, ChapterStatus, pagesLabel, splitVolume } fro
  * then every chapter with where it stands; "Open the book" at the bottom.
  * A chapter not learned yet plays (a pack on it); a learned one opens its
  * chapter page (board LRevise).
+ *
+ * A page that couldn't be read says so, with Try again (22 Dec): the wheel
+ * turns only while pages are really being read. A book with no chapters (a
+ * page or two of notes) makes questions on all of it.
  */
 
 type Props = {
@@ -27,6 +32,10 @@ type Props = {
   statuses: Record<string, ChapterStatus> | null;
   /** Finding the chapters right now. */
   finding: boolean;
+  /** Pages being read, stopped with some missing, or all in. */
+  reading: BookReading;
+  /** Getting its pages together for questions. */
+  making: boolean;
   error: string | null;
   onBack: () => void;
   onMore: () => void;
@@ -34,6 +43,12 @@ type Props = {
   onPlay: (chapter: BookChapter) => void;
   onOpenChapter: (chapter: BookChapter, tab?: 'revise') => void;
   onRead: () => void;
+  /** Reads only the pages still missing. */
+  onReadAgain: () => void;
+  /** Photos (or the PDF) for the pages still missing. */
+  onNewPages: (from: 'camera' | 'gallery') => void;
+  /** Questions on the whole book. */
+  onMakeQuestions: () => void;
 };
 
 const HEAD = 300;
@@ -46,6 +61,8 @@ export function BookView({
   chapters,
   statuses,
   finding,
+  reading,
+  making,
   error,
   onBack,
   onMore,
@@ -53,12 +70,18 @@ export function BookView({
   onPlay,
   onOpenChapter,
   onRead,
+  onReadAgain,
+  onNewPages,
+  onMakeQuestions,
 }: Props) {
   const list = chapters ?? [];
   const ready = chapters !== null && statuses !== null && !finding;
   const status = (c: BookChapter) => statuses?.[c.id] ?? null;
   const learnedCount = ready ? list.filter((c) => status(c)?.kind !== 'open').length : 0;
-  const reading = book.status === 'reading';
+  const running = reading.kind === 'running';
+  // No chapters to pick from: the questions come from the whole book.
+  const whole = chapters !== null && chapters.length === 0 && !finding && !running;
+  const canFind = whole && Math.max(book.pagesRead, reading.kind === 'stopped' ? reading.total - reading.missing : book.pageCount) >= CHAPTER_PAGES;
   const { name, volume } = splitVolume(book.title);
   const tone = bookTone(book);
 
@@ -67,8 +90,8 @@ export function BookView({
   const next = ready && !due ? list.find((c) => status(c)?.kind === 'open') ?? null : null;
   const dueDay = due ? status(due)?.revision?.due?.day : null;
 
-  const chip = reading
-    ? `Page ${book.pagesRead} of ${book.pageCount}`
+  const chip = running
+    ? `Page ${reading.done} of ${reading.total}`
     : ready && list.length > 0
       ? `${learnedCount} of ${list.length} learned`
       : null;
@@ -97,7 +120,7 @@ export function BookView({
             {volume ? <Text style={s.line}>{volume}</Text> : null}
             {chip ? (
               <View style={s.glass} accessibilityLabel={chip}>
-                {reading ? (
+                {running ? (
                   <View style={s.glassSpin}>
                     <TintSpinner size={18} color="#FFFFFF" />
                   </View>
@@ -141,24 +164,29 @@ export function BookView({
 
         <View style={[s.sheet, !(due || next) && { marginTop: 24 }]}>
           {error ? <ErrorNote text={error} style={s.error} /> : null}
+          {reading.kind === 'stopped' ? (
+            <Rise>
+              <StoppedCard book={book} reading={reading} onReadAgain={onReadAgain} onNewPages={onNewPages} />
+            </Rise>
+          ) : null}
           {chapters === null || finding || (chapters.length > 0 && statuses === null) ? (
             <View style={s.center}>
               {finding ? <TintSpinner size={22} color={look.periwinkle} /> : <Spinner light={false} />}
               {finding ? <Text style={s.findingText}>Finding chapters</Text> : null}
             </View>
           ) : chapters.length === 0 ? (
-            <View style={s.empty}>
-              {reading ? (
-                <View style={s.center}>
-                  <TintSpinner size={22} color={look.periwinkle} />
-                  <Text style={s.findingText}>
-                    Reading · {book.pagesRead} of {book.pageCount}
-                  </Text>
-                </View>
-              ) : (
-                <PrimaryButton label="Find chapters" onPress={onFindChapters} />
-              )}
-            </View>
+            running ? (
+              <View style={s.center}>
+                <TintSpinner size={22} color={look.periwinkle} />
+                <Text style={s.findingText}>
+                  Reading · {reading.done} of {reading.total}
+                </Text>
+              </View>
+            ) : canFind ? (
+              <View style={s.empty}>
+                <SoftButton label="Find chapters" onPress={onFindChapters} />
+              </View>
+            ) : null
           ) : (
             <>
               <Rise delay={100}>
@@ -190,14 +218,85 @@ export function BookView({
       </ScrollView>
 
       <BottomBar bottomInset={bottomInset}>
-        <PillButton
-          label="Open the book"
-          onPress={onRead}
-          leading={<Glyph name="book" size={19} color="#FFFFFF" strokeWidth={2} />}
-          style={s.flex}
-        />
+        {whole ? (
+          <>
+            <SoftButton label="Open the book" onPress={onRead} />
+            <PrimaryButton label="Make questions" onPress={onMakeQuestions} loading={making} style={s.grow} />
+          </>
+        ) : (
+          <PillButton
+            label="Open the book"
+            onPress={onRead}
+            leading={<Glyph name="book" size={19} color="#FFFFFF" strokeWidth={2} />}
+            style={s.grow}
+          />
+        )}
       </BottomBar>
     </View>
+  );
+}
+
+type Stopped = Extract<BookReading, { kind: 'stopped' }>;
+
+/** "Couldn't read this page", "Couldn't read 2 of 6 pages", or what stopped the reading. */
+function stoppedWords(book: Book, r: Stopped): { title: string; sub: string | null } {
+  const left = r.total === 1 ? null : `${r.missing} of ${r.total} pages left`;
+  if (r.stop === 'cap') return { title: "Today's 150 pages are used", sub: left ? `${left} · try tomorrow` : 'Try tomorrow' };
+  if (r.stop === 'offline') return { title: 'No internet', sub: left };
+  if (r.stop === 'no_copy') return { title: book.source === 'pdf' ? "The PDF isn't on this phone" : "The photos aren't on this phone", sub: left };
+  if (r.missing < r.total) return { title: `Couldn't read ${r.missing} of ${r.total} pages`, sub: null };
+  return { title: r.total === 1 ? "Couldn't read this page" : "Couldn't read these pages", sub: null };
+}
+
+/** Pages are missing and nothing is reading them: what happened, and the way on. */
+function StoppedCard({
+  book,
+  reading,
+  onReadAgain,
+  onNewPages,
+}: {
+  book: Book;
+  reading: Stopped;
+  onReadAgain: () => void;
+  onNewPages: (from: 'camera' | 'gallery') => void;
+}) {
+  const { title, sub } = stoppedWords(book, reading);
+  const one = reading.missing === 1;
+  const photos = book.source === 'photos';
+  return (
+    <View style={s.stopped}>
+      <View style={s.stoppedTop}>
+        <View style={s.stoppedIcon}>
+          <Art name={photos ? 'image' : 'file'} size={20} color={colors.redText} strokeWidth={2} />
+        </View>
+        <View style={s.flexText} accessibilityRole="alert">
+          <Text style={s.contTitle}>{title}</Text>
+          {sub ? <Text style={s.contSub}>{sub}</Text> : null}
+        </View>
+      </View>
+      <View style={s.stoppedRow}>
+        {reading.stop === 'no_copy' ? (
+          <SmallPill label={photos ? (one ? 'Pick the photo again' : 'Pick the photos again') : 'Pick the PDF again'} onPress={() => onNewPages('gallery')} />
+        ) : (
+          <>
+            <SmallPill label="Try again" onPress={onReadAgain} />
+            {photos && reading.stop !== 'cap' && reading.stop !== 'offline' ? (
+              <SmallPill label={one ? 'New photo' : 'New photos'} onPress={() => onNewPages(one ? 'camera' : 'gallery')} />
+            ) : null}
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function SmallPill({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} accessibilityRole="button" containerStyle={s.grow} style={s.smallPill}>
+      <Text style={s.smallPillText} numberOfLines={1}>
+        {label}
+      </Text>
+    </PressScale>
   );
 }
 
@@ -395,4 +494,33 @@ const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 36, gap: 12 },
   findingText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.muted },
   empty: { paddingTop: 8, paddingHorizontal: 6 },
+  grow: { flex: 1 },
+  stopped: {
+    marginHorizontal: 6,
+    marginBottom: 16,
+    padding: 14,
+    gap: 12,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 10px 24px rgba(28,22,51,0.07), 0 0 0 0.5px rgba(17,17,17,0.05)',
+  },
+  stoppedTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stoppedIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.redSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stoppedRow: { flexDirection: 'row', gap: 8 },
+  smallPill: {
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    backgroundColor: colors.purpleSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smallPillText: { fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.purple },
 });

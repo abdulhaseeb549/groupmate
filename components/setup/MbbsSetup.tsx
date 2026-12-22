@@ -109,6 +109,7 @@ export function AboutStep({
   initial,
   stepsFor,
   nextLabel,
+  courseOnly,
   onNext,
   onBack,
   onSkip,
@@ -118,6 +119,8 @@ export function AboutStep({
   stepsFor: (track: StudyTrack | null) => number;
   /** "Next", or "Save" where a pick ends here. */
   nextLabel?: (track: StudyTrack | null) => string;
+  /** A new student's second page (StartScreen): only the course, and Next waits for a pick. */
+  courseOnly?: boolean;
   onNext: (about: AboutYou) => void;
   /** The on-screen back (Settings: close). None on the first run. */
   onBack?: () => void;
@@ -130,7 +133,7 @@ export function AboutStep({
   useHardwareBackHandler(onBack ?? onSkip);
 
   const picked = tileOf(track);
-  const needsClass = picked !== null && !isMedCourse(picked);
+  const needsClass = !courseOnly && picked !== null && !isMedCourse(picked);
   const total = stepsFor(track);
 
   function next() {
@@ -151,7 +154,7 @@ export function AboutStep({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <SetupHead topInset={insets.top} step={1} total={total} onBack={onBack} style={{ height: insets.top + 262 }}>
+        <SetupHead topInset={insets.top} step={1} total={total} onBack={onBack} bare={courseOnly} style={{ height: insets.top + 262 }}>
           <Rise>
             <HeadTitle style={st.titleGap}>{'What are you\nstudying?'}</HeadTitle>
           </Rise>
@@ -185,7 +188,7 @@ export function AboutStep({
       </ScrollView>
 
       <BottomZone bottomInset={insets.bottom}>
-        <SetupButton label={nextLabel ? nextLabel(track) : 'Next'} onPress={next} />
+        <SetupButton label={nextLabel ? nextLabel(track) : 'Next'} onPress={next} disabled={courseOnly && track === null} />
       </BottomZone>
     </KeyboardAvoider>
   );
@@ -299,12 +302,15 @@ export function YearStep({
   course,
   initialYear,
   initialCollege,
+  steps = 5,
   onNext,
   onBack,
 }: {
   course: MedCourse;
   initialYear: MbbsYear | null;
   initialCollege: string | null;
+  /** How many steps the bar shows (0 = no bar: CourseSyllabus). */
+  steps?: number;
   onNext: (year: MbbsYear, college: string | null) => void;
   onBack: () => void;
 }) {
@@ -325,7 +331,7 @@ export function YearStep({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <SetupHead topInset={insets.top} step={2} total={5} onBack={onBack} style={{ paddingBottom: 52 }}>
+        <SetupHead topInset={insets.top} step={2} total={steps} onBack={onBack} style={{ paddingBottom: 52 }}>
           <Rise style={st.yearTitleRow}>
             <HeadTitle>Which year?</HeadTitle>
             <View style={st.glass}>
@@ -473,6 +479,7 @@ export function SyllabusStep({
   userId,
   course = 'mbbs',
   year,
+  steps = 5,
   onNext,
   onBack,
   previewOpen,
@@ -481,6 +488,8 @@ export function SyllabusStep({
   /** MBBS (NMC), BAMS (NCISM) or BHMS (NCH). */
   course?: MedCourse;
   year: MbbsYear;
+  /** How many steps the bar shows (0 = no bar: CourseSyllabus). */
+  steps?: number;
   onNext: () => void;
   onBack: () => void;
   /** The web preview only: start with every topic shown. */
@@ -581,7 +590,7 @@ export function SyllabusStep({
     <View style={st.screen}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={[st.grow, { paddingBottom: bottomRoom(insets.bottom, false) + (error ? 70 : 0) }]} showsVerticalScrollIndicator={false}>
-        <SetupHead topInset={insets.top} step={3} total={5} onBack={busy ? undefined : onBack}>
+        <SetupHead topInset={insets.top} step={3} total={steps} onBack={busy ? undefined : onBack}>
           <View style={[st.clip, { top: insets.top + 62 }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Rise delay={100}>
               <ClipArt size={94} />

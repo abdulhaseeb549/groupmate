@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { PressScale, usePop } from './homeMotion';
 import { SHEEN, Sheen } from './Sheen';
@@ -171,7 +171,63 @@ export function UpNextHero({ pill, title, sub, art, action, countdown, note, sty
   );
 }
 
+/**
+ * A new student's first day (22 Dec): the same yellow card with the one thing
+ * to do, a page of their own notes turned into questions. Alone on the page,
+ * so it is full width.
+ */
+export function SnapHero({ busy, onSnap, onPdf }: { busy: boolean; onSnap: () => void; onPdf: () => void }) {
+  return (
+    <View style={styles.hero}>
+      <Sheen fill={SHEEN.sun} radius={28} />
+      <View style={styles.decor} pointerEvents="none">
+        <Dial />
+      </View>
+      <View style={styles.art} pointerEvents="none">
+        <QuestionCards />
+      </View>
+      <View style={styles.head} accessible accessibilityLabel="Snap a page of your notes. 5 questions">
+        <View style={styles.pill}>
+          <LineIcon name="clock" size={15} color={look.navy} strokeWidth={2.2} />
+          <Text style={styles.pillText}>5 questions</Text>
+        </View>
+        <Text style={styles.title}>{'Snap a page of\nyour notes'}</Text>
+      </View>
+      <View style={styles.actionRow}>
+        <PressScale
+          onPress={onSnap}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Snap a page of your notes"
+          accessibilityState={{ busy, disabled: busy }}
+          style={styles.btn}
+        >
+          <Sheen fill={SHEEN.navy} radius={24} />
+          {busy ? <ActivityIndicator size={18} color={look.sun} /> : <LineIcon name="camera" size={18} color={look.sun} strokeWidth={2} />}
+          <Text style={styles.btnText}>Snap</Text>
+        </PressScale>
+        <PressScale onPress={onPdf} disabled={busy} accessibilityRole="button" style={styles.plain}>
+          <Text style={styles.plainText}>Use a PDF</Text>
+        </PressScale>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // A second way beside the navy button: words only, 44 to tap.
+  plain: {
+    height: 44,
+    marginLeft: 6,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
+  plainText: {
+    fontFamily: MANROPE.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: look.navy,
+  },
   hero: {
     borderRadius: 28,
     backgroundColor: look.sun,

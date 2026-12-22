@@ -131,6 +131,20 @@ export const booksApi = {
     return { ok: true, data: rows.length };
   },
 
+  /** The page numbers whose text is saved. */
+  async readPageNos(bookId: string, pageCount: number): Promise<Result<number[]>> {
+    const have: number[] = [];
+    for (let from = 0; from < pageCount; from += 1000) {
+      const out = await query<{ page_no: number }[]>(() =>
+        supabase.from('book_pages').select('page_no').eq('book_id', bookId).order('page_no').range(from, from + 999)
+      );
+      if (!out.ok) return out;
+      have.push(...(out.data ?? []).map((r) => r.page_no));
+      if ((out.data ?? []).length < 1000) break;
+    }
+    return { ok: true, data: have };
+  },
+
   /** Scanned pages or photos (JPEG base64), at most PHOTO_PAGES_PER_CALL. Counts against 150 pages a day. */
   async readPhotos(
     bookId: string,

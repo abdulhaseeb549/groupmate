@@ -32,9 +32,9 @@ type InviteLookup =
   | { status: 'not_found' };
 
 type Props = {
-  /** Which form to open on: the welcome slides' "Get started" opens Create account, "Skip" opens Sign in. */
+  /** Which form to open on: the score page (StartScreen) opens Create account, "I have an account" opens Sign in. */
   initialMode?: 'signIn' | 'signUp';
-  /** An invite code that arrived before this screen mounted (while the welcome slides were up). */
+  /** An invite code that arrived before this screen mounted (while the welcome was up). */
   initialInviteCode?: string | null;
 };
 

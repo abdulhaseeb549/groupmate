@@ -44,6 +44,24 @@ export function DuoTiles({ noTimetable, onTimetable, studyPath, onStudyPath }: P
   );
 }
 
+/** A new student's first day (22 Dec): the two photos that fill the app in. */
+export function FirstDayTiles({ onTimetable, syllabusSub, onSyllabus }: { onTimetable: () => void; syllabusSub: string; onSyllabus: () => void }) {
+  return (
+    <View style={[styles.duo, styles.duoFirst]}>
+      <TimetableTile onPress={onTimetable} />
+      <Tall
+        tone={LAV}
+        onPress={onSyllabus}
+        accessibilityLabel={`Your syllabus. ${syllabusSub}`}
+        art={<Road past={[false, false, false]} todayDone={false} />}
+        title="Your syllabus"
+        sub={syllabusSub}
+        big={null}
+      />
+    </View>
+  );
+}
+
 /** Today's prep: opens it (or "What did you learn today?" before there is one), as the old pack card did. */
 function PackTile() {
   const { openPack, packRoute } = useNavigation();
@@ -112,9 +130,18 @@ function TimetableTile({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** The short road across a tile, as wide as the tile. */
+function Road({ past, todayDone }: { past: boolean[]; todayDone: boolean }) {
+  const [width, setWidth] = useState(0);
+  return (
+    <View style={styles.road} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))} pointerEvents="none">
+      {width > 0 ? <MiniRoad width={width} past={past} todayDone={todayDone} /> : null}
+    </View>
+  );
+}
+
 /** Study path: the last three days, today and tomorrow, and the streak. Same tap as before. */
 function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () => void }) {
-  const [width, setWidth] = useState(0);
   const streak = path?.streak ?? null;
   const todayDone = path?.todayDone ?? false;
   const sub =
@@ -126,11 +153,7 @@ function StudyPathTile({ path, onPress }: { path: StudyPath | null; onPress: () 
       onPress={onPress}
       accessibilityLabel={['Study path', sub.trim(), spokenStreak].filter(Boolean).join('. ')}
       accessibilityHint={path?.todayPack ? "Opens today's prep" : 'Opens Study'}
-      art={
-        <View style={styles.road} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))} pointerEvents="none">
-          {width > 0 ? <MiniRoad width={width} past={path ? path.past.map((d) => d.done) : [false, false, false]} todayDone={todayDone} /> : null}
-        </View>
-      }
+      art={<Road past={path ? path.past.map((d) => d.done) : [false, false, false]} todayDone={todayDone} />}
       title="Study path"
       sub={sub}
       big={streak === null ? null : { n: streak, word: streak === 1 ? 'day' : 'days', flame: true }}
@@ -203,6 +226,10 @@ const styles = StyleSheet.create({
     marginTop: 22,
     flexDirection: 'row',
     gap: 12,
+  },
+  // Right under the yellow card, with no dots or number tiles between.
+  duoFirst: {
+    marginTop: 37,
   },
   cell: {
     flex: 1,

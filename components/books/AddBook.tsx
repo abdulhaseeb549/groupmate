@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoider } from '../KeyboardAvoider';
 import { PressScale, Rise } from '../home/homeMotion';
-import { booksApi, BookKind, PHOTO_PAGES_PER_CALL } from '../../state/books';
+import { CHAPTER_PAGES, readNewPhotos, readOpenPdf, useReadRuns } from '../../state/bookPages';
+import { Book, booksApi, BookKind } from '../../state/books';
 import { Subject } from '../../state/syllabus';
 import { colors, look } from '../../theme';
 import { bookFiles } from '../../utils/bookFiles';
 import { pickStudyPdf, PickedStudyPdf } from '../../utils/pdfPicker';
-import { pdfReader, readerErrorText } from '../../utils/pdfReader/reader';
+import { pdfReader, readerErrorText, ReaderInfo } from '../../utils/pdfReader/reader';
 import { pickStudyPhotos } from '../../utils/studyPhotos';
 import { stripPdf } from '../study/QuizSetup';
 import { card, CircleButton, ErrorNote, font, Glyph, Label, Seg } from '../study/ui';
@@ -17,8 +18,9 @@ import { StatusScrim } from '../StatusScrim';
 /**
  * Add a book (no board of its own; built from FSyllabus's pieces). A PDF with
  * a text layer is read on the phone and saved page by page at no AI cost;
- * scans and photos go to `read-study` six pages at a time. Then the chapters
- * are found and the book opens.
+ * scans and photos go to `read-study` six pages at a time (state/bookPages).
+ * Then the chapters are found and the book opens; a page that couldn't be
+ * read is on the book's page, with Try again.
  */
 
 type Props = {
@@ -39,11 +41,11 @@ type Props = {
   file?: PickedStudyPdf | null;
 };
 
-/** Text pages read per reader call, and photos per gallery pick. */
-const TEXT_CHUNK = 25;
+/** Photos per gallery pick. */
 const MAX_PHOTOS = 60;
 
-type Progress = { done: number; total: number; stage: 'reading' | 'chapters' };
+/** opening: the PDF, or the new book's row; reading and chapters: that book. */
+type Stage = { name: 'opening' } | { name: 'reading' | 'chapters'; bookId: string };
 
 export function AddBook({
   topInset,
@@ -62,16 +64,32 @@ export function AddBook({
     initialSubjectId !== undefined ? initialSubjectId : subjects[0]?.id ?? null
   );
   const [kind, setKind] = useState<BookKind>(initialKind ?? 'textbook');
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const busy = progress !== null;
+  const busy = stage !== null;
+  const run = useReadRuns().get(stage && stage.name !== 'opening' ? stage.bookId : '') ?? null;
+  const done = run?.done ?? 0;
+  const total = run?.total ?? 0;
+
+  // Left while the pages were still being read (the phone's back): the book goes on, and nobody is pulled back to it.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   /** Finds the chapters, then opens the book. A failure here still opens it (it can try again there). */
-  async function finish(bookId: string) {
-    setProgress((p) => (p ? { ...p, stage: 'chapters' } : p));
-    await booksApi.findChapters(bookId);
-    setProgress(null);
-    onDone(bookId);
+  async function finish(book: Book) {
+    if (!here.current) return;
+    if (book.pageCount >= CHAPTER_PAGES) {
+      setStage({ name: 'chapters', bookId: book.id });
+      await booksApi.findChapters(book.id);
+    }
+    if (!here.current) return;
+    setStage(null);
+    onDone(book.id);
   }
 
   async function fromPdf(given?: PickedStudyPdf) {
@@ -79,59 +97,35 @@ export function AddBook({
     const { pdf, error: e } = given ? { pdf: given, error: null } : await pickStudyPdf();
     if (e) return setError(e);
     if (!pdf) return;
-    setProgress({ done: 0, total: 0, stage: 'reading' });
-    let bookId: string | null = null;
+    setStage({ name: 'opening' });
+    let info: ReaderInfo;
     try {
-      const info = await pdfReader.open(pdf.source);
-      const created = await booksApi.create({
-        title: title.trim() || stripPdf(pdf.name),
-        subjectId,
-        kind,
-        pageCount: info.pages,
-        source: 'pdf',
-      });
-      if (!created.ok) {
-        setError(created.error);
-        setProgress(null);
-        return;
-      }
-      bookId = created.data.id;
-      // The reader reads the PDF from this phone: keep a copy (the server keeps only the text).
-      if (pdf.uri) await bookFiles.savePdf(bookId, pdf.uri);
-      const total = Math.min(info.pages, 3000);
-      setProgress({ done: 0, total, stage: 'reading' });
-
-      if (!info.scanned) {
-        for (let from = 1; from <= total; from += TEXT_CHUNK) {
-          const to = Math.min(total, from + TEXT_CHUNK - 1);
-          const out = await pdfReader.extract(from, to, { maxScans: 0, maxFigures: 0 });
-          const got = new Map(out.pages.map((p) => [p.n, p.text]));
-          const pages = Array.from({ length: to - from + 1 }, (_, i) => ({ n: from + i, text: got.get(from + i) ?? '' }));
-          const saved = await booksApi.savePageTexts(bookId, pages);
-          if (!saved.ok) throw new Error(saved.error);
-          setProgress({ done: to, total, stage: 'reading' });
-        }
-      } else {
-        // Scans: pictures of six pages a call, until the book is in or today's limit stops it.
-        for (let from = 1; from <= total; from += PHOTO_PAGES_PER_CALL) {
-          const to = Math.min(total, from + PHOTO_PAGES_PER_CALL - 1);
-          const out = await pdfReader.extract(from, to, { maxScans: PHOTO_PAGES_PER_CALL, maxFigures: 0 });
-          const read = await booksApi.readPhotos(bookId, out.scans.map((sc) => ({ page: sc.page, data: sc.data })));
-          if (!read.ok) {
-            setError(read.error);
-            break;
-          }
-          setProgress({ done: to, total, stage: 'reading' });
-        }
-      }
-      pdfReader.close();
-      await finish(bookId);
+      info = await pdfReader.open(pdf.source);
     } catch (err) {
       pdfReader.close();
-      setProgress(null);
-      setError(err instanceof Error && !('code' in err) ? err.message : readerErrorText(err));
-      if (bookId) onDone(bookId);
+      setStage(null);
+      setError(readerErrorText(err));
+      return;
     }
+    const created = await booksApi.create({
+      title: title.trim() || stripPdf(pdf.name),
+      subjectId,
+      kind,
+      pageCount: info.pages,
+      source: 'pdf',
+    });
+    if (!created.ok) {
+      pdfReader.close();
+      setError(created.error);
+      setStage(null);
+      return;
+    }
+    const book = created.data;
+    setStage({ name: 'reading', bookId: book.id });
+    // The reader reads the PDF from this phone: keep a copy (the server keeps only the text).
+    if (pdf.uri) await bookFiles.savePdf(book.id, pdf.uri);
+    await readOpenPdf(book, info);
+    await finish(book);
   }
 
   async function fromPhotos() {
@@ -139,7 +133,7 @@ export function AddBook({
     const { photos, error: e } = await pickStudyPhotos(MAX_PHOTOS);
     if (e) return setError(e);
     if (photos.length === 0) return;
-    setProgress({ done: 0, total: photos.length, stage: 'reading' });
+    setStage({ name: 'opening' });
     const created = await booksApi.create({
       title: title.trim() || 'My book',
       subjectId,
@@ -149,22 +143,15 @@ export function AddBook({
     });
     if (!created.ok) {
       setError(created.error);
-      setProgress(null);
+      setStage(null);
       return;
     }
-    const bookId = created.data.id;
+    const book = created.data;
+    setStage({ name: 'reading', bookId: book.id });
     // The reader shows these photos: keep them on this phone (the server keeps only the text).
-    await bookFiles.savePhotos(bookId, photos);
-    for (let i = 0; i < photos.length; i += PHOTO_PAGES_PER_CALL) {
-      const batch = photos.slice(i, i + PHOTO_PAGES_PER_CALL).map((p, k) => ({ page: i + k + 1, data: p.base64 }));
-      const read = await booksApi.readPhotos(bookId, batch);
-      if (!read.ok) {
-        setError(read.error);
-        break;
-      }
-      setProgress({ done: Math.min(photos.length, i + PHOTO_PAGES_PER_CALL), total: photos.length, stage: 'reading' });
-    }
-    await finish(bookId);
+    await bookFiles.savePhotos(book.id, photos);
+    await readNewPhotos(book, photos);
+    await finish(book);
   }
 
   // Opened to start from a PDF or photos: the picker once, straight away.
@@ -213,14 +200,14 @@ export function AddBook({
               </View>
               <View style={s.navyText}>
                 <Text style={[art.eyebrow, { color: look.sun }]}>
-                  {progress.stage === 'chapters' ? 'FINDING CHAPTERS' : 'READING'}
+                  {stage?.name === 'chapters' ? 'FINDING CHAPTERS' : 'READING'}
                 </Text>
                 <Text style={s.navyBig}>
-                  {progress.total > 0 ? `Page ${progress.done} of ${progress.total}` : 'Opening'}
+                  {total > 0 ? `Page ${done} of ${total}` : 'Opening'}
                 </Text>
-                {progress.total > 0 ? (
+                {total > 0 ? (
                   <View style={s.bar}>
-                    <View style={[s.barFill, { width: `${Math.round((progress.done / progress.total) * 100)}%` }]} />
+                    <View style={[s.barFill, { width: `${Math.round((done / total) * 100)}%` }]} />
                   </View>
                 ) : null}
               </View>

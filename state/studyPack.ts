@@ -319,6 +319,22 @@ export const packApi = {
     };
   },
 
+  /** Several answers in one go: the ones given while a new quiz was still being saved (StudyScreen). */
+  async recordAnswers(answers: { questionId: string; chosen: number; correct: boolean; seconds: number }[]): Promise<Result<null>> {
+    if (answers.length === 0) return { ok: true, data: null };
+    const rows = answers.map((a) => ({
+      kind: 'mcq',
+      question_id: a.questionId,
+      score: a.correct ? 1 : 0,
+      out_of: 1,
+      chosen: a.chosen,
+      seconds: Math.max(0, Math.min(7200, Math.round(a.seconds))),
+    }));
+    const out = await query(() => supabase.from('practice_results').insert(rows));
+    if (!out.ok) return out;
+    return { ok: true, data: null };
+  },
+
   async saveResults(packId: string, patch: PackResults): Promise<Result<null>> {
     const out = await query(() => supabase.from('daily_packs').update(patch).eq('id', packId));
     if (!out.ok) return out;

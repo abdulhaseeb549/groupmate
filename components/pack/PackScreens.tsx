@@ -5,6 +5,8 @@ import { SharedSetScreen } from '../../screens/SharedSetScreen';
 import { GroupsScreen } from '../../screens/GroupsScreen';
 import { GroupChatScreen } from '../../screens/GroupChatScreen';
 import { TricksScreen } from '../../screens/TricksScreen';
+import { CourseSyllabus } from '../setup/SetupScreens';
+import { useAuth } from '../../state/AuthProvider';
 import { useNavigation } from '../../state/NavigationProvider';
 import { isBooksRoute } from '../../state/packRoutes';
 import { colors } from '../../theme';
@@ -15,7 +17,8 @@ import { colors } from '../../theme';
  * (state/packRoutes.ts). A new route mounts its screen fresh.
  */
 export function PackScreens() {
-  const { packRoute } = useNavigation();
+  const { packRoute, closePack } = useNavigation();
+  const userId = useAuth().session?.user.id;
   if (!packRoute) return null;
   const key = JSON.stringify(packRoute);
   return (
@@ -28,6 +31,8 @@ export function PackScreens() {
         <GroupChatScreen key={key} groupId={packRoute.groupId} />
       ) : packRoute.name === 'tricks' ? (
         <TricksScreen key={key} />
+      ) : packRoute.name === 'courseSyllabus' ? (
+        userId ? <CourseSyllabus key={key} userId={userId} onClose={closePack} /> : null
       ) : isBooksRoute(packRoute) ? (
         <BooksScreen key={key} route={packRoute} />
       ) : (

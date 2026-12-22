@@ -96,7 +96,9 @@ function hhmm(t: string): string {
 export function homeCase(): 'later' | 'empty' | null {
   try {
     const search = (globalThis as { location?: { search?: string } }).location?.search;
-    const v = search ? new URLSearchParams(search).get('home') : null;
+    const params = search ? new URLSearchParams(search) : null;
+    // The first day (?firstDay=1) has nothing in it either.
+    const v = params?.has('firstDay') ? 'empty' : params?.get('home');
     return v === 'later' || v === 'empty' ? v : null;
   } catch {
     return null;

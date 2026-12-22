@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../Icon';
@@ -29,16 +30,19 @@ const MANROPE = {
 };
 const CABINET_XB = 'CabinetGrotesk-Bold';
 
-type Props = {
+type TopProps = {
   /** The status bar's height; 12px of air is added under it (the board, drawn without a status bar, has 24 from the top). */
   topInset: number;
   initials: string;
   firstName: string;
   today: Date;
-  hasUnseen: boolean;
+  hasUnseen?: boolean;
   onAvatar: () => void;
   /** The activity bell; left out with no group project (there is no team activity). */
   onBell?: () => void;
+};
+
+type Props = TopProps & {
   /** Opens the calendar from the week's date range (not on the board: the calendar's one way in without a class today). */
   onWeek?: () => void;
   /** Line one of the headline ("4 things due" / "Nothing due"). */
@@ -55,24 +59,8 @@ type Props = {
   onSelect: (index: number) => void;
 };
 
-export function HomeHeaderB({
-  topInset,
-  initials,
-  firstName,
-  today,
-  hasUnseen,
-  onAvatar,
-  onBell,
-  onWeek,
-  headline,
-  headlineTail,
-  onHeadline,
-  week,
-  tones,
-  selected,
-  todayIndex,
-  onSelect,
-}: Props) {
+/** The header's ground and its first row: who you are, the date and the bell. */
+function HeaderTop({ topInset, initials, firstName, today, hasUnseen, onAvatar, onBell, children }: TopProps & { children: ReactNode }) {
   const padTop = topInset + 12;
   return (
     <View style={[styles.top, { paddingTop: padTop }]}>
@@ -118,6 +106,38 @@ export function HomeHeaderB({
         ) : null}
       </View>
 
+      {children}
+    </View>
+  );
+}
+
+/** A new student's first day (22 Dec): two plain lines, and no week to pick from yet. */
+export function FirstDayHeader({ headline, ...top }: TopProps & { headline: string }) {
+  return (
+    <HeaderTop {...top}>
+      <View style={styles.headline}>
+        <Text style={styles.h1} accessibilityRole="header">
+          {headline}
+        </Text>
+      </View>
+    </HeaderTop>
+  );
+}
+
+export function HomeHeaderB({
+  onWeek,
+  headline,
+  headlineTail,
+  onHeadline,
+  week,
+  tones,
+  selected,
+  todayIndex,
+  onSelect,
+  ...top
+}: Props) {
+  return (
+    <HeaderTop {...top}>
       <Pressable
         onPress={onHeadline}
         accessible
@@ -189,7 +209,7 @@ export function HomeHeaderB({
           );
         })}
       </View>
-    </View>
+    </HeaderTop>
   );
 }
 

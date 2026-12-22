@@ -53,6 +53,8 @@ type Props = {
   previous?: { score: number; total: number } | null;
   /** The sheet's own content where there is no friends board (a chapter's test: TestReview). */
   children?: ReactNode;
+  /** No buttons at the bottom: the sheet's content has them (StartScreen's "Save your score"). */
+  noBar?: boolean;
 };
 
 /** "Up from 7" (same length), "Up from 60%" (another length); null unless this one is better. */
@@ -189,6 +191,7 @@ export function QuizResult({
   onFix,
   previous,
   children,
+  noBar,
 }: Props) {
   const reduce = useReduceMotion();
   const mood = moodOf(score, total);
@@ -251,7 +254,7 @@ export function QuizResult({
   return (
     <View style={styles.flex}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 + bottomInset }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: (noBar ? 24 : 120) + bottomInset }} showsVerticalScrollIndicator={false}>
         <ResultHero
           mood={mood}
           topInset={topInset}
@@ -318,7 +321,7 @@ export function QuizResult({
         </View>
       </ScrollView>
 
-      <BottomBar bottomInset={bottomInset}>
+      {noBar ? null : <BottomBar bottomInset={bottomInset}>
         {fixFirst && onFix ? (
           <>
             <SoftButton label="Done" onPress={onDone} />
@@ -330,7 +333,7 @@ export function QuizResult({
             <PrimaryButton label="Done" onPress={onDone} style={styles.flex} />
           </>
         )}
-      </BottomBar>
+      </BottomBar>}
     </View>
   );
 }

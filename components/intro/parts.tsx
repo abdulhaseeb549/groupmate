@@ -5,7 +5,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { colors, gradients, look, type } from '../../theme';
 
 /**
- * Pieces shared by the welcome slides and the sign-in screens (agentbuild3.py:
+ * Pieces shared by the welcome page and the sign-in screens (agentbuild3.py:
  * slide, auth_top, b_signin, b_signup). Values are the mockup's own.
  */
 

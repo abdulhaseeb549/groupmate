@@ -48,7 +48,7 @@ export async function readPickedBytes(asset: { base64?: string | null; uri: stri
 export async function pickMedia(kind: 'image' | 'video'): Promise<{ file: PickedFile | null; error: string | null }> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    return { file: null, error: 'GroupMate needs permission to open your gallery.' };
+    return { file: null, error: 'CapBuddy needs permission to open your gallery.' };
   }
 
   const result = await ImagePicker.launchImageLibraryAsync({

@@ -8,7 +8,11 @@ import { Book } from '../../state/books';
 import { makeMistakeRewords } from '../../state/mistakeRewords';
 import { makeMistakeTricks } from '../../state/mistakeTricks';
 import { countMistakes } from '../../state/mistakes';
+import { useAuth } from '../../state/AuthProvider';
+import { useFirstDay } from '../../state/firstStart';
+import { isMedCourse } from '../../state/mbbs';
 import { useNavigation } from '../../state/NavigationProvider';
+import { useOptionalProject } from '../../state/ProjectRepository';
 import { Pack, packApi } from '../../state/studyPack';
 import { loadTricks } from '../../state/tricks';
 import { useSyllabusPercent } from '../../state/weekStats';
@@ -30,6 +34,9 @@ import { card, ErrorNote, font } from './ui';
  * then on the sheet: the chapter you were on (Continue), My subjects (from
  * the syllabus), Books / Notes / Syllabus / Exams / Mistakes / Tricks
  * (board PrepStudy, 8 Dec), and Group work.
+ *
+ * On a new student's first day (22 Dec) it is shorter: the first five
+ * questions with their mistakes, My subjects, and one row for friends.
  */
 
 type Props = {
@@ -62,6 +69,9 @@ export function StudyFront({
   const { openPack, openAgent, packRoute, agentRoutes } = useNavigation();
   // Read again whenever the books / syllabus / pack screens close.
   const packOpen = packRoute !== null;
+  const first = useFirstDay(useAuth().session?.user.id, packOpen);
+  const hasProject = useOptionalProject() !== null;
+  const firstDay = first && !hasProject ? first : null;
   const syllabus = useSyllabusPercent(!packOpen, packOpen);
   const books = useBooks(packOpen);
   const exams = useUpcomingExams(agentRoutes.length);
@@ -167,7 +177,11 @@ export function StudyFront({
       <View onLayout={scrim.onEdgeLayout} style={styles.sheet}>
         {error ? <ErrorNote text={error} style={styles.error} /> : null}
 
-        {continueChapter ? (
+        {continueChapter && firstDay ? (
+          <Rise delay={60}>
+            <FirstCard chapter={continueChapter} mistakes={mistakes} onPress={() => onOpenChapter(continueChapter)} onMistakes={onMistakes} />
+          </Rise>
+        ) : continueChapter ? (
           <Rise delay={60}>
             <ContinueCard chapter={continueChapter} at={continueAt} onPress={() => onOpenChapter(continueChapter)} />
           </Rise>
@@ -180,70 +194,91 @@ export function StudyFront({
         ) : null}
 
         {syllabus ? (
-          <Rise delay={100}>
-            <SubjectsCard subjects={syllabus.subjects} books={books} onOpen={(route) => openPack(route)} />
+          <Rise delay={100} style={firstDay && continueChapter ? styles.firstGap : undefined}>
+            <SubjectsCard
+              subjects={syllabus.subjects}
+              books={books}
+              // MBBS, BAMS and BHMS have theirs ready to pick by year.
+              onOpen={(route) => openPack(route.name === 'syllabus' && isMedCourse(firstDay?.track) ? { name: 'courseSyllabus' } : route)}
+            />
           </Rise>
         ) : null}
 
-        <View style={styles.lib}>
-          <Tile
-            label="Books"
-            value={books ? String(books.length) : '–'}
-            icon="book"
-            hue={SKY}
-            delay={140}
-            onPress={() => openPack({ name: 'books' })}
-          />
-          <Tile
-            label="Notes"
-            value={noteSets === null ? '–' : String(noteSets)}
-            icon="note"
-            hue={BUTTER}
-            delay={170}
-            onPress={onNotes}
-          />
-          <Tile
-            label="Syllabus"
-            value={syllabus?.percent != null ? `${syllabus.percent}%` : '–'}
-            icon="checkCircle"
-            hue={MINT}
-            delay={200}
-            onPress={() => openPack(syllabus?.subjects.some((x) => x.units > 0) ? { name: 'mySyllabus' } : { name: 'syllabus' })}
-          />
-          <Tile
-            label="Exams"
-            value={exams ? String(exams.count) : '–'}
-            icon="paper"
-            hue={CORAL}
-            delay={230}
-            onPress={() => openAgent(exams?.nextId ? { name: 'exam', examId: exams.nextId } : { name: 'examAdd' })}
-          />
-          <Tile
-            label="Mistakes"
-            value={mistakes === null ? '–' : String(mistakes)}
-            icon="retry"
-            hue={LAV}
-            delay={260}
-            onPress={onMistakes}
-          />
-          <Tile
-            label="Tricks"
-            value={tricks === null ? '–' : String(tricks)}
-            icon="bulb"
-            hue={PEACH}
-            delay={290}
-            onPress={() => openPack({ name: 'tricks' })}
-          />
-        </View>
+        {firstDay ? (
+          <Rise delay={140} style={styles.firstFriends}>
+            <PressScale onPress={() => openPack({ name: 'groups' })} accessibilityRole="button" style={[card, styles.friends]}>
+              <View style={styles.friendsPlus}>
+                <FrontIcon name="plus" size={20} color="#5A5FD6" strokeWidth={2} />
+              </View>
+              <Text style={[styles.sname, styles.stext]} numberOfLines={1}>
+                Study with friends
+              </Text>
+              <FrontIcon name="chevron" size={18} color="#B5B1C2" strokeWidth={2.2} />
+            </PressScale>
+          </Rise>
+        ) : (
+          <>
+            <View style={styles.lib}>
+              <Tile
+                label="Books"
+                value={books ? String(books.length) : '–'}
+                icon="book"
+                hue={SKY}
+                delay={140}
+                onPress={() => openPack({ name: 'books' })}
+              />
+              <Tile
+                label="Notes"
+                value={noteSets === null ? '–' : String(noteSets)}
+                icon="note"
+                hue={BUTTER}
+                delay={170}
+                onPress={onNotes}
+              />
+              <Tile
+                label="Syllabus"
+                value={syllabus?.percent != null ? `${syllabus.percent}%` : '–'}
+                icon="checkCircle"
+                hue={MINT}
+                delay={200}
+                onPress={() => openPack(syllabus?.subjects.some((x) => x.units > 0) ? { name: 'mySyllabus' } : { name: 'syllabus' })}
+              />
+              <Tile
+                label="Exams"
+                value={exams ? String(exams.count) : '–'}
+                icon="paper"
+                hue={CORAL}
+                delay={230}
+                onPress={() => openAgent(exams?.nextId ? { name: 'exam', examId: exams.nextId } : { name: 'examAdd' })}
+              />
+              <Tile
+                label="Mistakes"
+                value={mistakes === null ? '–' : String(mistakes)}
+                icon="retry"
+                hue={LAV}
+                delay={260}
+                onPress={onMistakes}
+              />
+              <Tile
+                label="Tricks"
+                value={tricks === null ? '–' : String(tricks)}
+                icon="bulb"
+                hue={PEACH}
+                delay={290}
+                onPress={() => openPack({ name: 'tricks' })}
+              />
+            </View>
 
-        <Rise delay={320}>
-          <View style={styles.lab}>
-            <Text style={styles.h2} accessibilityRole="header">
-              Group work
-            </Text>
-          </View>
-          <GroupWork />
-        </Rise>
+            <Rise delay={320}>
+              <View style={styles.lab}>
+                <Text style={styles.h2} accessibilityRole="header">
+                  Group work
+                </Text>
+              </View>
+              <GroupWork />
+            </Rise>
+          </>
+        )}
       </View>
     </ScrollView>
     {/* Behind the clock once the sheet reaches it (the clock turns dark). */}
@@ -372,6 +407,75 @@ function ContinueCard({ chapter, at, onPress }: { chapter: Chapter; at: string |
         </View>
       ) : null}
     </PressScale>
+  );
+}
+
+/**
+ * The first day's own card: the five questions from before the account, and
+ * the wrong ones waiting in Mistakes. Two places to go, so two buttons beside
+ * each other rather than one card that is a button.
+ */
+function FirstCard({
+  chapter,
+  mistakes,
+  onPress,
+  onMistakes,
+}: {
+  chapter: Chapter;
+  mistakes: number | null;
+  onPress: () => void;
+  onMistakes: () => void;
+}) {
+  const kinds = kindsLine(chapter);
+  const tried = chapter.mcq.find((q) => q.bestScore != null);
+  return (
+    <View style={[card, styles.cont]}>
+      <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={`Open ${chapter.title}${tried ? ', done' : ''}`}>
+        <View style={styles.tagRow}>
+          {kinds ? (
+            <View style={[styles.tag, { backgroundColor: chapter.tint.card }]}>
+              <Text style={[styles.tagText, { color: chapter.tint.deco }]} numberOfLines={1}>
+                {kinds}
+              </Text>
+            </View>
+          ) : null}
+          {tried ? (
+            <View style={[styles.tag, { backgroundColor: colors.mint }]}>
+              <Text style={[styles.tagText, { color: colors.mintText }]}>Done</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={[styles.ct, styles.firstTitle]} numberOfLines={2}>
+          {chapter.title}
+        </Text>
+      </PressScale>
+      {tried ? (
+        <View style={styles.boxes}>
+          <PressScale
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={`MCQs right, ${tried.bestScore} of ${tried.questionCount}`}
+            containerStyle={styles.stext}
+            style={styles.box}
+          >
+            <Text style={styles.boxLabel}>MCQs right</Text>
+            <Text style={styles.boxValue}>{`${tried.bestScore} of ${tried.questionCount}`}</Text>
+          </PressScale>
+          {mistakes ? (
+            <PressScale
+              onPress={onMistakes}
+              accessibilityRole="button"
+              accessibilityLabel={`Mistakes, ${mistakes} to redo`}
+              containerStyle={styles.stext}
+              style={styles.box}
+            >
+              <Text style={styles.boxLabel}>Mistakes</Text>
+              <Text style={styles.boxValue}>{`${mistakes} to redo`}</Text>
+            </PressScale>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -605,6 +709,32 @@ const styles = StyleSheet.create({
   },
   error: {
     marginBottom: 16,
+  },
+  // The first day has few cards, so they stand further apart.
+  firstGap: {
+    marginTop: 16,
+  },
+  firstTitle: {
+    marginTop: 8,
+  },
+  firstFriends: {
+    marginTop: 32,
+  },
+  friends: {
+    minHeight: 64,
+    paddingLeft: 12,
+    paddingRight: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  friendsPlus: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: look.lavender,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cont: {
     paddingTop: 14,

@@ -571,13 +571,44 @@ const WRITTEN: PackWritten = {
   },
 };
 
+/** Photo books that stopped being read (22 Dec): one page not read, and 2 of 6. */
+const STUCK_BOOKS: Book[] = queryParam('stuck')
+  ? [
+      { id: 'book-one', subjectId: 'sub-physio', subjectName: 'Physiology', title: 'My book', kind: 'notes', pageCount: 1, pagesRead: 0, status: 'reading', source: 'photos', chapterCount: 0 },
+      { id: 'book-some', subjectId: 'sub-physio', subjectName: 'Physiology', title: 'Class notes', kind: 'notes', pageCount: 6, pagesRead: 4, status: 'reading', source: 'photos', chapterCount: 0 },
+    ]
+  : [];
+
+function queryParam(name: string): string | null {
+  try {
+    const search = (globalThis as { location?: { search?: string } }).location?.search;
+    return search ? new URLSearchParams(search).get(name) : null;
+  } catch {
+    return null;
+  }
+}
+
 let installed = false;
 
 export function installPackFixtures() {
   if (installed) return;
   installed = true;
   installReaderFixtures();
-  let books = [...BOOKS];
+  let books = [...BOOKS, ...STUCK_BOOKS];
+  // Which pages of each book are in; Try again on a stuck book fails once, then works (?stuck=… says how).
+  const pagesIn = new Map<string, Set<number>>(books.map((b) => [b.id, new Set(Array.from({ length: b.pagesRead }, (_, i) => i + 1))]));
+  const pageIn = (id: string, pages: number[]) => {
+    const set = pagesIn.get(id) ?? new Set<number>();
+    pages.forEach((n) => set.add(n));
+    pagesIn.set(id, set);
+    books = books.map((b) => (b.id === id ? { ...b, pagesRead: set.size, status: set.size >= b.pageCount ? 'ready' : b.status } : b));
+  };
+  let failsLeft = 1;
+  const stuck = queryParam('stuck');
+  booksApi.readPageNos = async (id) => {
+    await wait(150);
+    return ok([...(pagesIn.get(id) ?? [])]);
+  };
 
   booksApi.list = async () => {
     await wait(300);
@@ -590,7 +621,7 @@ export function installPackFixtures() {
   };
   booksApi.chapters = async (book) => {
     await wait(300);
-    return ok(book.id === 'book-reading' ? [] : chaptersFor(book.id));
+    return ok(book.id === 'book-reading' || STUCK_BOOKS.some((b) => b.id === book.id) ? [] : chaptersFor(book.id));
   };
   booksApi.learnedChapters = async (book) => {
     await wait(150);
@@ -619,12 +650,20 @@ export function installPackFixtures() {
     books = [...books, b];
     return ok(b);
   };
-  booksApi.savePageTexts = async (_id, pages) => {
+  booksApi.savePageTexts = async (id, pages) => {
     await wait(300);
+    pageIn(id, pages.map((p) => p.n));
     return ok(pages.length);
   };
-  booksApi.readPhotos = async (_id, pages) => {
+  booksApi.readPhotos = async (id, pages) => {
     await wait(900);
+    if (stuck && failsLeft > 0) {
+      failsLeft -= 1;
+      if (stuck === 'cap') return { ok: false, error: "That's today's 150 pages. Try again tomorrow.", code: 'cap' };
+      if (stuck === 'offline') return { ok: false, error: 'No internet.', code: 'offline' };
+      return { ok: false, error: "Couldn't read those pages.", code: 'unreadable' };
+    }
+    pageIn(id, pages.map((p) => p.page));
     return ok({ saved: pages.map((p) => p.page), missed: [], pagesRead: pages.length, status: 'ready' as const });
   };
   booksApi.remove = async (id) => {
@@ -724,6 +763,10 @@ export function installPackFixtures() {
     await wait(3500);
     return ok(WRITTEN);
   };
+  packApi.recordAnswers = async () => {
+    await wait(200);
+    return ok(null);
+  };
   packApi.recordAnswer = async (id, chosen) => {
     await wait(400);
     const q = [...QUESTIONS, ...ANAT_QUESTIONS].find((x) => x.id === id || (!!x.id && id.startsWith(`${x.id}-`)));
@@ -804,7 +847,8 @@ function startRoute(): PackRoute | null {
     case 'learned':
       return { name };
     case 'book':
-      return { name: 'book', bookId: 'book-anat' };
+      // `&stuck=one|some|cap|offline`: a photo book whose reading stopped.
+      return { name: 'book', bookId: queryParam('stuck') ? (queryParam('stuck') === 'one' ? 'book-one' : 'book-some') : 'book-anat' };
     case 'chapter': {
       // `&tab=notes|revise|mcq|written` (unknown tabs are ignored by PreviewGate), `&rev=done`: nothing due.
       const tab = new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('tab');

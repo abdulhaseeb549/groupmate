@@ -189,10 +189,13 @@ export function SetupHead({
   total,
   onBack,
   backLabel,
+  bare,
   children,
   style,
 }: {
   topInset: number;
+  /** No top row at all: the title starts where the back button would be (StartScreen's course page). */
+  bare?: boolean;
   step: number;
   total: number;
   onBack?: () => void;
@@ -205,7 +208,7 @@ export function SetupHead({
       <View style={s.headDeco} pointerEvents="none">
         <View style={s.headDecoInner} />
       </View>
-      <View style={s.top}>
+      {bare ? null : <View style={s.top}>
         {onBack ? <GlassBack onPress={onBack} label={backLabel} /> : <View style={s.backSpace} />}
         {total > 0 ? (
           <>
@@ -217,7 +220,7 @@ export function SetupHead({
             <Text style={s.of} accessibilityLabel={`Step ${step} of ${total}`}>{`${step} of ${total}`}</Text>
           </>
         ) : null}
-      </View>
+      </View>}
       {children}
     </LinearGradient>
   );
@@ -260,6 +263,7 @@ export function SetupButton({
   onPress,
   arrow = true,
   busy,
+  disabled,
   progress,
   accessibilityLabel,
 }: {
@@ -267,17 +271,18 @@ export function SetupButton({
   onPress: () => void;
   arrow?: boolean;
   busy?: boolean;
+  disabled?: boolean;
   progress?: number | null;
   accessibilityLabel?: string;
 }) {
   return (
     <PressScale
       onPress={onPress}
-      disabled={busy}
+      disabled={busy || disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ busy: !!busy, disabled: !!busy }}
-      style={s.btn}
+      accessibilityState={{ busy: !!busy, disabled: !!busy || !!disabled }}
+      style={[s.btn, disabled && s.btnOff]}
     >
       <LinearGradient colors={gradients.purpleDeep} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={s.btnFill}>
         {progress != null ? (
@@ -349,7 +354,7 @@ function DrawnBook({ x, y, w, h, fill, line, band }: { x: number; y: number; w: 
   );
 }
 
-/** art_study(): three first-year books in their subject colours, a stethoscope on top. 188 × 158. */
+/** art_study(): three books in their subject colours. 188 × 158. No stethoscope: every course sees it (22 Dec). */
 export function StudyArt() {
   return (
     <Svg width={188} height={158} viewBox="0 0 188 158">
@@ -364,12 +369,6 @@ export function StudyArt() {
       <DrawnBook x={22} y={120} w={140} h={27} fill="#E46A9A" line="#F5BED3" band="#C94F80" />
       <DrawnBook x={34} y={95} w={122} h={25} fill="#4A86E0" line="#BCD4F6" band="#3569BF" />
       <DrawnBook x={26} y={72} w={112} h={23} fill="#20A875" line="#B2E3CB" band="#178A5F" />
-      <Path d="M123 14v9c0 12 6 21 17 21s17-9 17-21v-9" fill="none" stroke={look.navy} strokeWidth={4.2} strokeLinecap="round" />
-      <Circle cx={123} cy={12} r={4.4} fill={look.sun} />
-      <Circle cx={157} cy={12} r={4.4} fill={look.sun} />
-      <Path d="M140 44c0 16-9 23-24 23H86c-6 0-11 .4-15 1.6" fill="none" stroke={look.navy} strokeWidth={4.2} strokeLinecap="round" />
-      <Circle cx={60} cy={68} r={13} fill="#FFFFFF" />
-      <Circle cx={60} cy={68} r={8.5} fill="#E9E8FF" stroke="#C3C5F7" strokeWidth={1.6} />
       <Path d={spark(30, 30, 8)} fill="#FFFFFF" />
       <Path d={spark(178, 58, 5)} fill={look.sun} />
       <Path d={spark(84, 20, 4)} fill="#FFFFFF" opacity={0.85} />
@@ -611,6 +610,10 @@ const s = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     boxShadow: '0 12px 24px rgba(88,54,214,0.28)',
+  },
+  btnOff: {
+    opacity: 0.45,
+    boxShadow: 'none',
   },
   btnFill: {
     flex: 1,

@@ -8,7 +8,8 @@ import { Pop, Rise } from '../intro/motion';
 import { ActionButton, CircleButton, StartGlyph } from '../start/parts';
 import { CalendarOverlay } from '../../screens/CalendarScreen';
 import { AboutYou, loadAboutYou, loadSetupSeen, saveAboutYou, saveSetupSeen } from '../../state/aboutYou';
-import { isMedCourse, type MedCourse } from '../../state/mbbs';
+import { adoptStart, loadFirstDay } from '../../state/firstStart';
+import { isMedCourse, type MbbsYear, type MedCourse } from '../../state/mbbs';
 import { useNavigation } from '../../state/NavigationProvider';
 import { registerForPushNotificationsAsync, savePushToken } from '../../state/pushNotifications';
 import { useHardwareBackHandler } from '../../utils/hardwareBack';
@@ -20,9 +21,10 @@ import { StatusScrim } from '../StatusScrim';
  * The setup (boards MAbout, then EAllow for most, or MYear, MSyllabus,
  * LBooks, LSnap for MBBS): shown once per account on this phone, right
  * after a new account is made, and once to an existing account that has
- * never seen it. Every step can be skipped: Next works with nothing picked,
- * and "Not now" goes to Home. Android back goes back a step; on the first
- * it skips the setup.
+ * never seen it. Not shown to a student who came through StartScreen (22
+ * Dec): the course is known by then. Every step can be skipped: Next works
+ * with nothing picked, and "Not now" goes to Home. Android back goes back a
+ * step; on the first it skips the setup.
  *
  *   College, Class 11–12, NEET · JEE: About → Reminders (EAllow) → the
  *   timetable photo (board ASnap, the calendar's own screen) or Home.
@@ -46,13 +48,17 @@ const font = {
 const TRACK_IDLE = '#E4E1EC';
 const BELL_INK = '#5A5FD6';
 
-export function FirstRunGate({ userId, children }: { userId: string; children: ReactNode }) {
+export function FirstRunGate({ userId, createdAt, children }: { userId: string; /** When the account was made. */ createdAt?: string; children: ReactNode }) {
   const [state, setState] = useState<'loading' | 'setup' | 'done'>('loading');
   const done = useCallback(() => setState('done'), []);
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadSetupSeen(userId), loadAboutYou(userId)]).then(([seen, saved]) => {
+    void (async () => {
+      await loadFirstDay(userId);
+      // The course and the five questions from before the account (StartScreen): there is nothing left to ask.
+      await adoptStart(userId, createdAt).catch(() => {});
+      const [seen, saved] = await Promise.all([loadSetupSeen(userId), loadAboutYou(userId)]);
       if (!alive) return;
       // Already filled in (or already shown): straight in.
       if (seen || saved) {
@@ -61,11 +67,11 @@ export function FirstRunGate({ userId, children }: { userId: string; children: R
       }
       void saveSetupSeen(userId);
       setState('setup');
-    });
+    })();
     return () => {
       alive = false;
     };
-  }, [userId]);
+  }, [userId, createdAt]);
 
   if (state === 'done') return <>{children}</>;
   if (state === 'loading') return <LoadingScreen />;
@@ -184,6 +190,44 @@ export function SetupFlow({
         setStep('timetable');
       }}
       onNotNow={onClose}
+    />
+  );
+}
+
+/**
+ * "Your syllabus" for an MBBS, BAMS or BHMS student who started with the five
+ * questions (first-day Today and Study): the year, then that year's syllabus,
+ * and back. Drawn by PackScreens.
+ */
+export function CourseSyllabus({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const [about, setAbout] = useState<AboutYou | null>(null);
+  const [year, setYear] = useState<MbbsYear | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void loadAboutYou(userId).then((a) => {
+      if (alive) setAbout(a ?? { track: 'mbbs', className: null, mbbsYear: null });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  if (!about) return <View style={styles.screen} />;
+  const course: MedCourse = isMedCourse(about.track) ? about.track : 'mbbs';
+  if (year !== null) return <SyllabusStep userId={userId} course={course} year={year} steps={0} onBack={() => setYear(null)} onNext={onClose} />;
+  return (
+    <YearStep
+      course={course}
+      initialYear={about.mbbsYear ?? null}
+      initialCollege={about.className}
+      steps={0}
+      onBack={onClose}
+      onNext={(picked, college) => {
+        const next: AboutYou = { track: course, className: college, mbbsYear: picked };
+        setAbout(next);
+        void saveAboutYou(userId, next);
+        setYear(picked);
+      }}
     />
   );
 }

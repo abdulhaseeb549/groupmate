@@ -336,18 +336,22 @@ export async function generateNotes(
   return { pages: data.extracted.pages, error: null };
 }
 
-/** Saves a generated quiz as a new row so it's there next time and can track a best score. */
+/**
+ * Saves a generated quiz as a new row so it's there next time and can track a
+ * best score. `questionIds`: each question's id, in the quiz's order (null when
+ * it couldn't be read back), so the answers already given can be saved.
+ */
 export async function commitQuiz(
   quiz: ExtractedQuiz,
   difficulty: Difficulty,
   /** Null when generate-notes failed — the quiz is still worth saving without them. */
   notes: NotePage[] | null = null
-): Promise<{ quizId: string | null; error: string | null }> {
+): Promise<{ quizId: string | null; questionIds: (string | null)[]; error: string | null }> {
   try {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return { quizId: null, error: 'Not authenticated.' };
+    if (!user) return { quizId: null, questionIds: [], error: 'Not authenticated.' };
 
     const { data: quizRow, error: quizError } = await supabase
       .from('quizzes')
@@ -387,12 +391,13 @@ export async function commitQuiz(
       position: i + 1,
       image_path: imagePaths[i],
     }));
-    const { error: questionsError } = await supabase.from('quiz_questions').insert(rows);
+    const { data: savedRows, error: questionsError } = await supabase.from('quiz_questions').insert(rows).select('id, position');
     if (questionsError) throw questionsError;
 
-    return { quizId: quizRow.id as string, error: null };
+    const idAt = new Map(((savedRows ?? []) as { id: string; position: number }[]).map((r) => [r.position, r.id]));
+    return { quizId: quizRow.id as string, questionIds: rows.map((r) => idAt.get(r.position) ?? null), error: null };
   } catch (err) {
-    return { quizId: null, error: err instanceof Error ? err.message : 'Could not save this quiz.' };
+    return { quizId: null, questionIds: [], error: err instanceof Error ? err.message : 'Could not save this quiz.' };
   }
 }
 

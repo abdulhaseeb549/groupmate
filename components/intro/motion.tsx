@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { fadeLayer, shadowRoom } from '../fadeLayer';
 
 /**
- * Motion for the welcome slides and the sign-in screens, copied from the
+ * Motion for the welcome page and the sign-in screens, copied from the
  * mockup keyframes (agentbuild3.py CSS3): e-rise, e-pop, e-float, e-tw,
  * e-sheet. Opacity and transform only, so everything here runs on the
  * native driver. When the phone asks for reduced motion, every piece
@@ -245,23 +245,6 @@ export function Twinkle({
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x, top: y }, motion]}>
       <Sparkle size={size} fill={fill} />
-    </Animated.View>
-  );
-}
-
-/**
- * e-wig (2.8s): still for 60% of the loop, then a quick ring-ring.
- * The origin sits near the top, where a bell hangs from.
- */
-export function Wiggle({ children, play = true, style }: { children: ReactNode; play?: boolean; style?: StyleProp<ViewStyle> }) {
-  const { clock, reduce } = useLoopClock(2800, play);
-  const rotate = clock.interpolate({
-    inputRange: [0, 0.6, 0.68, 0.76, 0.84, 0.92, 1],
-    outputRange: ['0deg', '0deg', '-14deg', '12deg', '-8deg', '5deg', '0deg'],
-  });
-  return (
-    <Animated.View style={[style, { transformOrigin: '50% 20%' }, reduce ? null : { transform: [{ rotate }] }]}>
-      {children}
     </Animated.View>
   );
 }

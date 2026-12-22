@@ -240,6 +240,9 @@ function photoPage(n: number): string {
 
 let installed = false;
 
+const TINY_JPEG =
+  '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
 export function installReaderFixtures() {
   if (installed) return;
   installed = true;
@@ -269,6 +272,8 @@ export function installReaderFixtures() {
   bookFiles.savePdf = async () => true;
   bookFiles.savePhotos = async () => true;
   bookFiles.remove = async () => {};
+  // The smallest JPEG there is: enough to be sent again ("Try again" on a photo book).
+  bookFiles.photo = async () => TINY_JPEG;
 
   booksApi.pageTexts = async (id, from, to) => {
     await wait(150);

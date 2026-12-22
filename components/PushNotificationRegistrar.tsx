@@ -6,6 +6,7 @@ import { configureNotificationHandler, registerForPushNotificationsAsync, savePu
 import { useOptionalProject, useProjectLoader } from '../state/ProjectRepository';
 import { useIncomingSetLinks } from '../utils/setLink';
 import { useIncomingGroupLinks } from '../state/groups';
+import { useFirstDay } from '../state/firstStart';
 import { OpenedPdfHost } from './OpenedPdfHost';
 
 type NotificationData = {
@@ -32,9 +33,13 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
   // gets the morning summary push), so the project is optional here.
   const currentProjectId = useOptionalProject()?.project.id ?? null;
   const { switchProject } = useProjectLoader();
+  // The phone's "Allow notifications?" waits until a new student's first day is over:
+  // it would be the first thing they see on Today.
+  const firstDay = useFirstDay(userId) !== null;
 
   useEffect(() => {
     configureNotificationHandler();
+    if (firstDay) return;
     let cancelled = false;
     registerForPushNotificationsAsync().then((token) => {
       if (!cancelled && token) void savePushToken(token);
@@ -42,7 +47,7 @@ export function PushNotificationRegistrar({ userId }: { userId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, firstDay]);
 
   // A message push received while the app is open is also a cue that the
   // thread has something new: the push can beat the Realtime insert, or the

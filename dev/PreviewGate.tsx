@@ -17,6 +17,7 @@ import { AddDeadlineFlow } from '../components/deadlines/AddDeadlineFlow';
 import { AgentScreens } from '../components/agent/AgentScreens';
 import { AgentPreviewStart, installAgentFixtures } from './agentFixtures';
 import { CalendarOverlay } from '../screens/CalendarScreen';
+import { installFirstDayFixtures, isFirstDayPreview, startFromQuery, StartPreview } from './firstStartFixtures';
 import { CalendarPreviewStart, homeCase, installCalendarFixtures } from './calendarFixtures';
 import { PackScreens } from '../components/pack/PackScreens';
 import { installPackFixtures, PackPreviewStart } from './packFixtures';
@@ -34,6 +35,7 @@ import { ResultPreview, resultFromQuery } from './resultPreview';
 import { VivaPreview, vivaFromQuery } from './vivaPreview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SnapPromptHost } from '../components/setup/SnapPromptHost';
+import { PhotoShrinkHost } from '../components/study/PhotoShrinkHost';
 import { AfterClassPreview } from '../components/setup/AfterClass';
 import { snapPromptDevOverrides } from '../state/snapPrompt';
 import { Deadline, DeadlinesContext, deadlineDevOverrides, newDraftKey } from '../state/deadlines';
@@ -90,6 +92,16 @@ export function PreviewGate() {
   installShareFixtures();
   // Study groups (0043); ?group=list|chat|empty|join|none opens one.
   installGroupFixtures();
+  // A new student's first day on Today and Study; ?firstDay=1.
+  installFirstDayFixtures();
+  // ?start=full|welcome|course|score: the first two minutes, before the account.
+  const start = startFromQuery();
+  if (start)
+    return (
+      <AuthContext.Provider value={FAKE_AUTH}>
+        <StartPreview page={start} />
+      </AuthContext.Provider>
+    );
   // ?result=9/10 on web: the result screen alone (each score's mood), no test to play first.
   // ?viva=call|you|follow|paused|mic|marking|result|answer: one moment of the viva call, no microphone needed.
   const viva = vivaFromQuery();
@@ -128,8 +140,8 @@ const FAKE_AUTH: any = {
   session: { user: { id: PREVIEW_USER_ID, email: 'preview@groupmate.local' } },
   profile: {
     id: PREVIEW_USER_ID,
-    fullName: 'Sk Rahman',
-    initials: 'SK',
+    fullName: isFirstDayPreview() ? 'Asha Verma' : 'Sk Rahman',
+    initials: isFirstDayPreview() ? 'AV' : 'SK',
     avatarBg: '#EDE7FF',
     avatarFg: '#6D4AFF',
   },
@@ -236,7 +248,7 @@ function FakeProject() {
 
   // ?noProject=1 on web: a study-only student (no group project).
   const search = (globalThis as { location?: { search?: string } }).location?.search;
-  const noProject = !!search && new URLSearchParams(search).has('noProject');
+  const noProject = isFirstDayPreview() || (!!search && new URLSearchParams(search).has('noProject'));
   // ?snapPrompt=1 on web: "Snap today's notes" as on opening the app, against the fake
   // timetable and today's pack (today's "shown" mark is cleared first, so it shows every load).
   // ?snapPrompt=17:30 plays it at that time today.
@@ -277,6 +289,7 @@ function FakeProject() {
           <FocusPreviewStart />
           <FocusTimerPreviewStart />
           <FocusTimerLayer />
+          <PhotoShrinkHost />
           {snapPrompt ? <SnapPromptHost /> : null}
           {afterClass ? <AfterClassPreview mode={afterClass} /> : null}
         </View>

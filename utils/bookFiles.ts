@@ -60,6 +60,19 @@ export const bookFiles = {
     }
   },
 
+  /** Page `page`'s photo as JPEG base64, or null when this phone has none. */
+  async photo(bookId: string, page: number): Promise<string | null> {
+    const dir = dirOf(bookId);
+    if (!dir) return null;
+    try {
+      const info = await FS.getInfoAsync(`${dir}p${page}.jpg`);
+      if (!info.exists) return null;
+      return await FS.readAsStringAsync(info.uri, { encoding: FS.EncodingType.Base64 });
+    } catch {
+      return null;
+    }
+  },
+
   /** Copies a picked PDF (the picker's cache copy) into the book's folder. */
   async savePdf(bookId: string, fromUri: string): Promise<boolean> {
     const dir = dirOf(bookId);

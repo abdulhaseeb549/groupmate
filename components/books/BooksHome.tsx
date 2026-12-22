@@ -2,6 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PressScale, Rise } from '../home/homeMotion';
+import { bookReading, useReadRuns } from '../../state/bookPages';
 import { Book } from '../../state/books';
 import { lastRead, ReadingSpot } from '../../state/bookReading';
 import { SubjectProgress } from '../../state/syllabus';
@@ -225,17 +226,20 @@ function BookTile({
   onRead: () => void;
 }) {
   const tone = toneFor(book.subjectId, order);
-  const reading = book.status === 'reading';
-  const failed = book.status === 'failed';
+  const state = bookReading(book, useReadRuns().get(book.id));
+  const reading = state.kind === 'running';
+  const failed = state.kind === 'stopped';
   const photos = book.source === 'photos';
   const meta = reading
-    ? `Page ${book.pagesRead} of ${book.pageCount}`
+    ? `Page ${state.done} of ${state.total}`
     : failed
-      ? "Couldn't read it"
+      ? state.missing === state.total
+        ? "Couldn't read it"
+        : `${state.missing} ${state.missing === 1 ? 'page' : 'pages'} not read`
       : spot
         ? `p. ${Math.min(spot.page, spot.total)} of ${spot.total}`
         : photos
-          ? `${book.pageCount} photos`
+          ? `${book.pageCount} ${book.pageCount === 1 ? 'photo' : 'photos'}`
           : book.chapterCount > 0
             ? `${book.chapterCount} chapters`
             : `${book.pageCount} pages`;
@@ -263,7 +267,7 @@ function BookTile({
               <View
                 style={[
                   s.barFill,
-                  { backgroundColor: tone.ink, width: `${Math.round((book.pagesRead / Math.max(1, book.pageCount)) * 100)}%` },
+                  { backgroundColor: tone.ink, width: `${Math.round((state.done / Math.max(1, state.total)) * 100)}%` },
                 ]}
               />
             </View>

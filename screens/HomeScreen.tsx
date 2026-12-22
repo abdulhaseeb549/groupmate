@@ -10,6 +10,7 @@ import { TaskDetailModal } from '../components/TaskDetailModal';
 import { InviteModal } from '../components/InviteModal';
 import { HomeHeaderB } from '../components/home/HomeHeaderB';
 import { AgentCard } from '../components/home/AgentCard';
+import { FirstDayHome } from '../components/home/FirstDayHome';
 import { clockOf, countdown, minutesUntil, nextClass, nextSession, useTodayClasses } from '../components/home/NextClassBar';
 import { HeroAction, HeroArt, UpNextHero } from '../components/home/UpNextHero';
 import { StatTiles } from '../components/home/StatTiles';
@@ -36,6 +37,7 @@ import { useTimerSession } from '../state/focusTimer';
 import { buildDueSoon, DUE_SOON_DAYS } from '../state/today';
 import { fetchTodos, setTodoDone, sortTodos, Todo } from '../state/todos';
 import { useAgentNotice } from '../state/studyAgent';
+import { useFirstDay } from '../state/firstStart';
 import { useFocusWeek, useMcqScore, useSyllabusPercent } from '../state/weekStats';
 import { colors, look } from '../theme';
 
@@ -61,6 +63,16 @@ type Hero = {
   at: { date: string; time: string } | null;
 };
 
+/** A new student's first day has its own short page, until they have something of their own (state/firstStart). */
+export function HomeScreen(props: Props) {
+  const userId = useAuth().session?.user.id;
+  const { packRoute, calendarPage, agentRoutes } = useNavigation();
+  // Looked at again each time a page over Home closes.
+  const firstDay = useFirstDay(userId, packRoute === null && calendarPage === null && agentRoutes.length === 0);
+  const hasProject = useOptionalProject() !== null;
+  return firstDay && !hasProject ? <FirstDayHome {...props} track={firstDay.track} /> : <FullHome {...props} />;
+}
+
 /**
  * Today (board TToday3 / TToday3Long, PlanSwipe): the periwinkle header with
  * the week's headline and a day picker, then a sheet with Up next (the
@@ -73,7 +85,7 @@ type Hero = {
  * the swipe row: progress, team chat) need one. Projects and team chat
  * live under Study.
  */
-export function HomeScreen({ activeTab, onSelectTab }: Props) {
+function FullHome({ activeTab, onSelectTab }: Props) {
   const insets = useSafeAreaInsets();
   const scrim = useHeaderScrim(SHEET_BG);
   const repo = useOptionalProject();

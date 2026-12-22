@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { ReaderView } from '../components/books/reader/ReaderView';
 import { PdfReaderHost } from '../components/study/PdfReaderHost';
 import { Spinner } from '../components/study/ui';
 import { useAuth } from '../state/AuthProvider';
+import { bookQuestions, bookReading, CHAPTER_PAGES, missingPages, readMissing, useReadRuns } from '../state/bookPages';
 import { Book, BookChapter, booksApi, ChapterLearned } from '../state/books';
 import { readingApi, ReadingSpot } from '../state/bookReading';
 import { useNavigation } from '../state/NavigationProvider';
@@ -24,6 +25,8 @@ import { OutlineSubject, Subject, SubjectProgress, syllabusApi } from '../state/
 import { colors } from '../theme';
 import { useHardwareBackHandler } from '../utils/hardwareBack';
 import { bookFiles } from '../utils/bookFiles';
+import { pickStudyPdf } from '../utils/pdfPicker';
+import { pickStudyPhotos, takeStudyPhoto } from '../utils/studyPhotos';
 
 /**
  * Books and syllabus (boards BBooks, LBook, LRevise, FSyllabus, and Add a
@@ -79,6 +82,8 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   const [learned, setLearned] = useState<Record<string, ChapterLearned> | null>(null);
   const [revisions, setRevisions] = useState<Record<string, ChapterRevision>>({});
   const [finding, setFinding] = useState(false);
+  const [making, setMaking] = useState(false);
+  const runs = useReadRuns();
   const [bookError, setBookError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -101,6 +106,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     setProgress(p.ok ? p.data : []);
     if (sub.ok) setSubjects(sub.data);
     if (b.ok && p.ok) setError(null);
+    return b.ok ? b.data : null;
   }
 
   useEffect(() => {
@@ -158,7 +164,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     setChapters(out.data);
     void loadLearned(target, out.data);
     // A ready book with no chapters yet: find them once, straight away.
-    if (autoFind && out.data.length === 0 && target.status === 'ready') void findChapters(target);
+    if (autoFind && out.data.length === 0 && target.status === 'ready' && target.pageCount >= CHAPTER_PAGES) void findChapters(target);
   }
 
   /** Which chapters were learned (a finished pack on them) and where their revisions stand. */
@@ -185,6 +191,61 @@ export function BooksScreen({ route }: { route: PackRoute }) {
     }
     void load();
     await loadChapters(target, false);
+  }
+
+  // A book's reading just ended: its new page count, and its chapters if it is the one on screen.
+  const wasRunning = useRef<string[]>([]);
+  useEffect(() => {
+    const now = [...runs].filter(([, r]) => r.running).map(([id]) => id);
+    const ended = wasRunning.current.filter((id) => !now.includes(id));
+    wasRunning.current = now;
+    if (ended.length === 0) return;
+    const shown = view.name === 'book' && ended.includes(view.bookId) && (chapters?.length ?? 0) === 0 ? view.bookId : null;
+    void load().then((list) => {
+      const target = shown ? list?.find((b) => b.id === shown) : null;
+      if (target?.status === 'ready' && target.pageCount >= CHAPTER_PAGES) void findChapters(target);
+    });
+    // Only when a reading starts or ends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runs]);
+
+  /** New photos (or the PDF) for the pages still missing, kept on this phone, then read. */
+  async function newPages(target: Book, from: 'camera' | 'gallery') {
+    setBookError(null);
+    if (target.source === 'pdf') {
+      const { pdf, error: e } = await pickStudyPdf();
+      if (e) return setBookError(e);
+      if (!pdf) return;
+      const kept = pdf.uri ? await bookFiles.savePdf(target.id, pdf.uri) : false;
+      pdf.source.close?.();
+      if (!kept) return setBookError("Couldn't keep that PDF on this phone. Try again.");
+    } else {
+      const missing = await missingPages(target);
+      if (!missing.ok) return setBookError(missing.error);
+      const picked =
+        from === 'camera'
+          ? await takeStudyPhoto().then((r) => ({ photos: r.photo ? [r.photo] : [], error: r.error }))
+          : await pickStudyPhotos(Math.max(1, Math.min(60, missing.data.length)));
+      if (picked.error) return setBookError(picked.error);
+      if (picked.photos.length === 0) return;
+      for (let i = 0; i < Math.min(picked.photos.length, missing.data.length); i++) {
+        if (!(await bookFiles.savePhotos(target.id, [picked.photos[i]], missing.data[i]))) {
+          return setBookError("Couldn't keep those photos on this phone. Try again.");
+        }
+      }
+    }
+    void readMissing(target);
+  }
+
+  /** Questions on a book with no chapters to pick from. */
+  async function questionsOnBook(target: Book) {
+    if (making) return;
+    setMaking(true);
+    setBookError(null);
+    const out = await bookQuestions(target);
+    setMaking(false);
+    if (!out.ok) return setBookError(out.error);
+    makeBookQuestions({ label: target.title, material: out.data.material, count: out.data.count, focus: null });
   }
 
   const chapterBookId = view.name === 'book' || view.name === 'chapter' ? view.bookId : null;
@@ -252,6 +313,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
   const top = insets.top;
   const bottom = insets.bottom;
   const glanceBook = glance ? books?.find((b) => b.id === glance.bookId) ?? null : null;
+  const readingPdf = !!books?.some((b) => b.source === 'pdf' && runs.get(b.id)?.running);
 
   return (
     <View style={s.screen}>
@@ -280,6 +342,8 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           chapters={chapters}
           statuses={statuses}
           finding={finding}
+          reading={bookReading(book, runs.get(book.id))}
+          making={making}
           error={bookError}
           onBack={back}
           onMore={() => setConfirmDelete(true)}
@@ -287,6 +351,12 @@ export function BooksScreen({ route }: { route: PackRoute }) {
           onPlay={(c) => play(book, c, { name: 'book', bookId: book.id })}
           onOpenChapter={(c, tab) => setView({ name: 'chapter', bookId: book.id, chapterId: c.id, tab })}
           onRead={() => setView({ name: 'reader', bookId: book.id, from: { name: 'book', bookId: book.id } })}
+          onReadAgain={() => {
+            setBookError(null);
+            void readMissing(book);
+          }}
+          onNewPages={(from) => void newPages(book, from)}
+          onMakeQuestions={() => void questionsOnBook(book)}
         />
       ) : view.name === 'chapter' && book ? (
         (() => {
@@ -376,7 +446,7 @@ export function BooksScreen({ route }: { route: PackRoute }) {
       ) : null}
 
       {/* The on-phone PDF reader, while a PDF may be read. */}
-      {view.name === 'syllabus' || view.name === 'addBook' ? <PdfReaderHost /> : null}
+      {view.name === 'syllabus' || view.name === 'addBook' || readingPdf ? <PdfReaderHost /> : null}
 
       <ConfirmDialog
         visible={confirmDelete}

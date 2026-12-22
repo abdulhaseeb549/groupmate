@@ -20,7 +20,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupNeededScreen } from './screens/SetupNeededScreen';
 import { StudyScreen } from './screens/StudyScreen';
 import { FocusTab } from './screens/FocusTab';
-import { WelcomeExit, WelcomeScreen } from './screens/WelcomeScreen';
+import { StartScreen } from './screens/StartScreen';
 import { AuthProvider, useAuth } from './state/AuthProvider';
 import { NavigationProvider, useNavigation } from './state/NavigationProvider';
 import { ProjectProvider, useOptionalProject, useProjectLoader } from './state/ProjectRepository';
@@ -36,6 +36,7 @@ import { FocusTimerLayer } from './components/focus/timer/FocusTimerLayer';
 import { StudyAlarmHost } from './components/focus/StudyAlarmHost';
 import { LearnReminderHost } from './components/setup/LearnReminderHost';
 import { SnapPromptHost } from './components/setup/SnapPromptHost';
+import { PhotoShrinkHost } from './components/study/PhotoShrinkHost';
 import { useIncomingPasswordRecovery } from './utils/passwordRecovery';
 import { useIncomingInviteCode } from './utils/inviteLink';
 import { useHardwareBackHandler } from './utils/hardwareBack';
@@ -61,11 +62,10 @@ function AppShell() {
 
   const { session } = useAuth();
   const recovery = useIncomingPasswordRecovery();
-  // The welcome slides show once per phone, before the first sign-in.
-  // undefined = not read from storage yet.
+  // The welcome and the first five questions (StartScreen) come once per
+  // phone, before the first sign-in. undefined = not read from storage yet.
   const [welcomeSeen, setWelcomeSeen] = useState<boolean | undefined>(undefined);
-  const [authStart, setAuthStart] = useState<WelcomeExit>('signIn');
-  // An invite link goes straight to Create account, slides or not.
+  // An invite link goes straight to Create account, welcome or not.
   const inviteCode = useIncomingInviteCode();
 
   useEffect(() => {
@@ -78,9 +78,11 @@ function AppShell() {
     };
   }, []);
 
-  // Someone already signed in on this phone never needs the slides after signing out.
+  // Someone already signed in on this phone never needs the welcome after signing out.
   useEffect(() => {
-    if (session) void saveWelcomeSeen();
+    if (!session) return;
+    setWelcomeSeen(true);
+    void saveWelcomeSeen();
   }, [session]);
 
   // Checked before the normal session split: tapping a reset-password
@@ -99,25 +101,16 @@ function AppShell() {
 
   if (session === null) {
     if (welcomeSeen === undefined) return <LoadingScreen />;
-    if (!welcomeSeen && !inviteCode) {
-      return (
-        <WelcomeScreen
-          onDone={(exit) => {
-            setAuthStart(exit);
-            setWelcomeSeen(true);
-            void saveWelcomeSeen();
-          }}
-        />
-      );
-    }
-    return <AuthScreen initialMode={authStart} initialInviteCode={inviteCode} />;
+    if (!welcomeSeen && !inviteCode) return <StartScreen />;
+    return <AuthScreen initialInviteCode={inviteCode} />;
   }
 
   return (
     <NavigationProvider>
       <DeadlinesProvider userId={session.user.id}>
-        {/* First-run setup (EAbout, EAllow), once per account; the app mounts after it. */}
-        <FirstRunGate userId={session.user.id}>
+        {/* What a new student did before the account goes into it here, and the
+            first-run setup (EAbout, EAllow) for accounts made another way; the app mounts after it. */}
+        <FirstRunGate userId={session.user.id} createdAt={session.user.created_at}>
           <ProjectProvider>
             <PushNotificationRegistrar userId={session.user.id} />
             <ProjectTabs />
@@ -132,6 +125,8 @@ function AppShell() {
             <FocusTimerLayer />
           </ProjectProvider>
         </FirstRunGate>
+        {/* Makes page photos small enough to send; nothing on screen. */}
+        <PhotoShrinkHost />
       </DeadlinesProvider>
     </NavigationProvider>
   );

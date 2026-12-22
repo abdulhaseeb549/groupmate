@@ -26,7 +26,7 @@ export async function getTimetablePhoto(
   if (!permission.granted) {
     return {
       photo: null,
-      error: from === 'camera' ? 'GroupMate needs the camera to read your timetable.' : 'GroupMate needs your photos to read your timetable.',
+      error: from === 'camera' ? 'CapBuddy needs the camera to read your timetable.' : 'CapBuddy needs your photos to read your timetable.',
     };
   }
   const options: ImagePicker.ImagePickerOptions = { base64: true, quality: 0.75, mediaTypes: ['images'] };
